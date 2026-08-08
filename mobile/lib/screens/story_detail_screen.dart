@@ -1,0 +1,425 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import '../models/story.dart';
+import '../providers/auth_provider.dart';
+import '../providers/chat_provider.dart';
+import '../theme/app_theme.dart';
+import '../widgets/gradient_button.dart';
+import '../widgets/story_comments_section.dart';
+import 'chat_screen.dart';
+import 'auth_screen.dart';
+import '../utils/page_transitions.dart';
+
+class StoryDetailScreen extends StatefulWidget {
+  final Story story;
+
+  const StoryDetailScreen({super.key, required this.story});
+
+  @override
+  State<StoryDetailScreen> createState() => _StoryDetailScreenState();
+}
+
+class _StoryDetailScreenState extends State<StoryDetailScreen> {
+  final PageController _galleryController = PageController();
+  int _currentGalleryPage = 0;
+
+  @override
+  void dispose() {
+    _galleryController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final story = widget.story;
+    final hasGallery = story.galleryImageUrls.isNotEmpty;
+
+    return Scaffold(
+      backgroundColor: AppTheme.background,
+      body: CustomScrollView(
+        slivers: [
+          // ── Hero Cover Image ────────────────────────────────────────────
+          SliverAppBar(
+            expandedHeight: MediaQuery.of(context).size.height * 0.45,
+            pinned: true,
+            backgroundColor: AppTheme.background,
+            elevation: 0,
+            leading: Padding(
+              padding: const EdgeInsets.all(8),
+              child: GestureDetector(
+                onTap: () => Navigator.pop(context),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(0.5),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white.withOpacity(0.15)),
+                  ),
+                  child: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 16),
+                ),
+              ),
+            ),
+            flexibleSpace: FlexibleSpaceBar(
+              background: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Cover image (vertical/portrait preferred)
+                  CachedNetworkImage(
+                    imageUrl: story.verticalCoverUrl ?? story.coverUrl ?? 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=600&q=80',
+                    fit: BoxFit.cover,
+                    fadeInDuration: const Duration(milliseconds: 150),
+                    placeholder: (_, __) => Container(color: AppTheme.surface),
+                    errorWidget: (_, __, ___) => Container(
+                      color: AppTheme.surface,
+                      child: const Center(child: Icon(Icons.auto_stories_rounded, size: 72, color: AppTheme.primary)),
+                    ),
+                  ),
+                  // Gradient overlay
+                  Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Colors.black.withOpacity(0.2),
+                          Colors.transparent,
+                          Colors.black.withOpacity(0.4),
+                          AppTheme.background,
+                        ],
+                        stops: const [0.0, 0.3, 0.7, 1.0],
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                      ),
+                    ),
+                  ),
+                  // Genre tags overlay on cover
+                  Positioned(
+                    bottom: 24,
+                    left: 20,
+                    child: Wrap(
+                      spacing: 6,
+                      children: story.genres.take(3).map((g) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withOpacity(0.55),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.white.withOpacity(0.2)),
+                          ),
+                          child: Text(g, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // ── Title ──────────────────────────────────────────────────
+                  Text(
+                    story.title,
+                    style: const TextStyle(
+                      color: AppTheme.textHigh,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      height: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(Icons.chat_bubble_outline_rounded, color: AppTheme.textMuted, size: 13),
+                      const SizedBox(width: 4),
+                      Text('${story.messageCount} plays', style: const TextStyle(color: AppTheme.textMuted, fontSize: 12)),
+                      const SizedBox(width: 12),
+                      const Icon(Icons.monetization_on_outlined, color: AppTheme.primary, size: 13),
+                      const SizedBox(width: 4),
+                      Text('${story.costPerMessage} coins/turn', style: const TextStyle(color: AppTheme.primary, fontSize: 12)),
+                    ],
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  // ── About ───────────────────────────────────────────────────
+                  // Moved ahead of Role/Goal/Scene Images: the player should
+                  // learn what the story is about first, before their role,
+                  // their objective, and only then a preview of the scenes.
+                  _SectionHeader(title: 'About'),
+                  const SizedBox(height: 10),
+                  Text(
+                    story.about ?? 'Step into this living story world where your choices shape the narrative.',
+                    style: const TextStyle(color: AppTheme.textMuted, fontSize: 14, height: 1.6),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // ── Player Role Section ─────────────────────────────────────
+                  // Deliberately NOT listing the story's NPCs here. Kavana's
+                  // detail page shows only the player's own role — every other
+                  // character is discovered naturally inside the story itself,
+                  // through narration and dialogue, not a cast roster upfront.
+                  if (story.playerRoleName != null || story.playerRoleDescription != null) ...[
+                    _SectionHeader(title: 'Your Role'),
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primary.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppTheme.primary.withOpacity(0.25)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (story.playerRoleName != null)
+                            Row(
+                              children: [
+                                const Icon(Icons.person_pin_rounded, color: AppTheme.primary, size: 18),
+                                const SizedBox(width: 8),
+                                Text(
+                                  story.playerRoleName!,
+                                  style: const TextStyle(color: AppTheme.primary, fontWeight: FontWeight.bold, fontSize: 15),
+                                ),
+                              ],
+                            ),
+                          if (story.playerRoleDescription != null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              story.playerRoleDescription!,
+                              style: const TextStyle(color: AppTheme.textMuted, fontSize: 13, height: 1.5),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+
+                  // ── Goal — distinct from "Your Role" above. Role is WHO the
+                  // player is; Goal is WHAT they're trying to accomplish. These
+                  // used to show near-identical text (both pulled from
+                  // playerRoleDescription) — Goal now comes from the story's
+                  // first scene objective, which is always story-specific.
+                  if (story.goalText != null) ...[
+                    _SectionHeader(title: 'Goal'),
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppTheme.surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.white.withOpacity(0.08)),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.my_location_rounded, color: AppTheme.primary, size: 18),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              story.goalText!,
+                              style: const TextStyle(color: AppTheme.textHigh, fontSize: 14, height: 1.5),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+
+                  // ── Image Gallery (Scene Images) ────────────────────────────
+                  // Now comes AFTER About/Your Role/Goal — the player learns
+                  // what the story is about, who they are, and what they're
+                  // trying to do before seeing scene previews.
+                  if (hasGallery) ...[
+                    _buildGallery(story),
+                    const SizedBox(height: 20),
+                  ],
+
+                  // Story Variables and Personality traits are gameplay-only
+                  // information — they belong inside the active story where
+                  // they actually update, not on this pre-read page. Removed
+                  // to keep the details screen focused on what a player needs
+                  // before starting.
+
+                  // ── Play Guide — genuine "how to play" tips, distinct from
+                  // the Role and Goal sections above. ─────────────────────────
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppTheme.primary.withOpacity(0.25)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.lightbulb_rounded, color: AppTheme.primary, size: 18),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            story.playGuideText ??
+                                'Act in-character, respond naturally, and let the story unfold through your choices.',
+                            style: const TextStyle(color: AppTheme.narrationText, fontSize: 12, height: 1.4),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+
+                  // ── Comments ─────────────────────────────────────────────
+                  StoryCommentsSection(storyId: story.id),
+
+                  // Bottom padding so the last content clears the sticky
+                  // CTA bar living in bottomNavigationBar below — the button
+                  // itself no longer scrolls away with the page.
+                  const SizedBox(height: 100),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: _buildStickyCta(context, story),
+    );
+  }
+
+  // ── Sticky Bottom CTA ────────────────────────────────────────────────────
+  // Always reachable without scrolling — a subtle gradient fade behind it
+  // keeps content underneath legible instead of a hard-edged bar.
+
+  Widget _buildStickyCta(BuildContext context, Story story) {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [AppTheme.background.withOpacity(0.0), AppTheme.background, AppTheme.background],
+          stops: const [0.0, 0.35, 1.0],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
+      child: SafeArea(
+        top: false,
+        child: GradientButton(
+          text: 'BEGIN STORY',
+          icon: Icons.play_arrow_rounded,
+          onPressed: () async {
+            final authProvider = Provider.of<AuthProvider>(context, listen: false);
+            final chatProvider = Provider.of<ChatProvider>(context, listen: false);
+
+            // Proactively refreshed if the access token is stale — the
+            // socket gateway now rejects unverifiable/expired tokens
+            // outright instead of silently accepting them, so this has to
+            // be current before the socket ever tries to connect.
+            final token = await authProvider.getValidAccessToken();
+            if (!context.mounted) return;
+            if (token == null) {
+              // getValidAccessToken returns null in exactly one case now:
+              // the session's token was genuinely dead and couldn't be
+              // refreshed, so it force-logged-out. Say so and send them
+              // to log back in, rather than leaving the button looking
+              // like it silently did nothing on a screen where nothing
+              // else will work either now that they're signed out.
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Your session expired. Please log in again.')),
+              );
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(builder: (_) => const AuthScreen()),
+                (route) => false,
+              );
+              return;
+            }
+
+            chatProvider.initConversation(
+              story,
+              token,
+              (updatedCoins) => authProvider.updateUserCoins(updatedCoins),
+            );
+
+            Navigator.push(context, fastRoute(const ChatScreen()));
+          },
+        ),
+      ),
+    );
+  }
+
+  // ── Gallery Widget ──────────────────────────────────────────────────────────
+
+  Widget _buildGallery(Story story) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SectionHeader(title: 'Scenes'),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 180,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: PageView.builder(
+              controller: _galleryController,
+              itemCount: story.galleryImageUrls.length,
+              onPageChanged: (i) => setState(() => _currentGalleryPage = i),
+              itemBuilder: (_, i) {
+                return Container(
+                  margin: const EdgeInsets.only(right: 0),
+                  child: CachedNetworkImage(
+                    imageUrl: story.galleryImageUrls[i],
+                    fit: BoxFit.cover,
+                    fadeInDuration: const Duration(milliseconds: 150),
+                    placeholder: (_, __) => Container(color: AppTheme.surface),
+                    errorWidget: (_, __, ___) => Container(
+                      color: AppTheme.surface,
+                      child: const Center(child: Icon(Icons.image_outlined, color: AppTheme.textMuted, size: 32)),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        if (story.galleryImageUrls.length > 1) ...[
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(story.galleryImageUrls.length, (i) {
+              return Container(
+                width: _currentGalleryPage == i ? 16 : 6,
+                height: 6,
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                decoration: BoxDecoration(
+                  color: _currentGalleryPage == i ? AppTheme.primary : AppTheme.textMuted.withOpacity(0.4),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              );
+            }),
+          ),
+        ],
+      ],
+    );
+  }
+
+}
+
+class _SectionHeader extends StatelessWidget {
+  final String title;
+  const _SectionHeader({required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(width: 3, height: 16, decoration: BoxDecoration(color: AppTheme.primary, borderRadius: BorderRadius.circular(2))),
+        const SizedBox(width: 8),
+        Text(title, style: const TextStyle(color: AppTheme.textHigh, fontSize: 16, fontWeight: FontWeight.bold)),
+      ],
+    );
+  }
+}

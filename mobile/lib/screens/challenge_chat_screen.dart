@@ -1,0 +1,518 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import '../models/challenge.dart';
+import '../providers/challenge_provider.dart';
+import '../providers/auth_provider.dart';
+import '../theme/app_theme.dart';
+import '../widgets/pressable_scale.dart';
+import '../utils/markdown_text.dart';
+import 'challenge_mode_result_screen.dart';
+
+// Independent from chat_screen.dart on purpose — its own layout for its
+// own game mode, not a shared widget tree with `if (isChallenge)` branches.
+class ChallengeChatScreen extends StatefulWidget {
+  final Challenge challenge;
+
+  const ChallengeChatScreen({super.key, required this.challenge});
+
+  @override
+  State<ChallengeChatScreen> createState() => _ChallengeChatScreenState();
+}
+
+class _ChallengeChatScreenState extends State<ChallengeChatScreen> {
+  final TextEditingController _inputController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  bool _joined = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_joined) {
+      _joined = true;
+      final auth = context.read<AuthProvider>();
+      final challengeProvider = context.read<ChallengeProvider>();
+      auth.getValidAccessToken().then((token) {
+        if (token != null) {
+          challengeProvider.connectAndJoin(token, widget.challenge);
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _inputController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  void _send() {
+    final provider = context.read<ChallengeProvider>();
+    if (provider.isGenerating) return;
+    final text = _inputController.text.trim();
+    if (text.isEmpty) return;
+    provider.sendMessage(text);
+    _inputController.clear();
+    _scrollToBottom();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = Provider.of<ChallengeProvider>(context);
+    final challenge = widget.challenge;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (provider.messages.isNotEmpty || provider.isGenerating) _scrollToBottom();
+
+      if (provider.justCompleted) {
+        provider.clearCompletion();
+        Future.delayed(const Duration(milliseconds: 400), () {
+          if (mounted) {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => ChallengeModeResultScreen(
+                  challenge: challenge,
+                  didWin: provider.completionResult == 'win',
+                  finalScore: provider.score,
+                ),
+              ),
+            );
+          }
+        });
+      }
+    });
+
+    return Scaffold(
+      backgroundColor: AppTheme.background,
+      appBar: AppBar(
+        backgroundColor: AppTheme.background,
+        elevation: 0,
+        titleSpacing: 0,
+        title: Row(
+          children: [
+            // Square Image — the Admin-configured image for this challenge,
+            // shown here in place of the NPC avatar. Falls back through the
+            // vertical card image, then the legacy character avatar, before
+            // finally showing a plain icon tile.
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                color: AppTheme.surface,
+                border: Border.all(color: AppTheme.primary.withOpacity(0.25)),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: (challenge.squareImageUrl ?? challenge.cardImageVerticalUrl ?? challenge.characterAvatarUrl) != null
+                  ? CachedNetworkImage(
+                      imageUrl: (challenge.squareImageUrl ?? challenge.cardImageVerticalUrl ?? challenge.characterAvatarUrl)!,
+                      fit: BoxFit.cover,
+                      errorWidget: (_, __, ___) => const Icon(Icons.gavel_rounded, size: 18, color: AppTheme.primary),
+                    )
+                  : const Icon(Icons.gavel_rounded, size: 18, color: AppTheme.primary),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(challenge.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: AppTheme.textHigh, fontSize: 15, fontWeight: FontWeight.w700)),
+                  Row(
+                    children: [
+                      Icon(Icons.timer_outlined, size: 11, color: provider.messagesRemaining <= 2 ? AppTheme.danger : AppTheme.textMuted),
+                      const SizedBox(width: 3),
+                      Text('${provider.messagesRemaining} messages left',
+                          style: TextStyle(color: provider.messagesRemaining <= 2 ? AppTheme.danger : AppTheme.textMuted, fontSize: 11, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      body: Column(
+        children: [
+          _ScoreBar(score: provider.score, winScore: provider.winScore, metricLabel: provider.metricLabel),
+          Expanded(
+            child: provider.isConnecting
+                ? const Center(child: CircularProgressIndicator(color: AppTheme.primary))
+                : ListView(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                    children: [
+                      _AboutChallengeCard(challenge: challenge),
+                      const SizedBox(height: 10),
+                      ...provider.messages.map((m) => _ChallengeBubble(message: m)),
+                      if (provider.isGenerating)
+                        _StreamingBubble(text: provider.streamingText),
+                      if (provider.errorMessage != null)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text(provider.errorMessage!, style: const TextStyle(color: AppTheme.danger, fontSize: 12)),
+                        ),
+                    ],
+                  ),
+          ),
+          _InputBar(controller: _inputController, onSend: _send, isGenerating: provider.isGenerating),
+        ],
+      ),
+    );
+  }
+}
+
+class _ScoreBar extends StatelessWidget {
+  final int score;
+  final int winScore;
+  final String metricLabel;
+
+  const _ScoreBar({required this.score, required this.winScore, required this.metricLabel});
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = winScore > 0 ? (score / winScore).clamp(0.0, 1.0) : 0.0;
+    final color = score < 0 ? AppTheme.danger : AppTheme.primary;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(metricLabel.toUpperCase(), style: const TextStyle(color: AppTheme.textMuted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1)),
+              Text('$score/$winScore', style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w800)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: progress),
+              duration: const Duration(milliseconds: 400),
+              curve: Curves.easeOut,
+              builder: (context, value, _) => LinearProgressIndicator(
+                value: value,
+                minHeight: 6,
+                backgroundColor: Colors.white.withOpacity(0.08),
+                valueColor: AlwaysStoppedAnimation(color),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AboutChallengeCard extends StatefulWidget {
+  final Challenge challenge;
+  const _AboutChallengeCard({required this.challenge});
+
+  @override
+  State<_AboutChallengeCard> createState() => _AboutChallengeCardState();
+}
+
+class _AboutChallengeCardState extends State<_AboutChallengeCard> {
+  // Collapsed by default — the player already saw the full briefing on
+  // ChallengeDetailScreen before accepting, so this stays out of the way
+  // of the conversation until tapped, rather than pushing every message
+  // down every time.
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final challenge = widget.challenge;
+    final objective = challenge.objective.isNotEmpty
+        ? challenge.objective
+        : 'Navigate the conversation carefully and reach the target score before your messages run out.';
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTheme.cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withOpacity(0.06)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Row(
+              children: [
+                const Icon(Icons.flag_rounded, size: 14, color: AppTheme.primary),
+                const SizedBox(width: 6),
+                const Text('About Challenge', style: TextStyle(color: AppTheme.primary, fontSize: 12, fontWeight: FontWeight.w700)),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(color: Colors.white.withOpacity(0.06), borderRadius: BorderRadius.circular(20)),
+                  child: Text('🪙 ${challenge.costPerMessage}/message', style: const TextStyle(color: AppTheme.textMuted, fontSize: 10, fontWeight: FontWeight.w600)),
+                ),
+                const SizedBox(width: 6),
+                AnimatedRotation(
+                  turns: _expanded ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: const Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: AppTheme.textMuted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(objective, style: const TextStyle(color: AppTheme.textHigh, fontSize: 13, height: 1.4)),
+          AnimatedCrossFade(
+            duration: const Duration(milliseconds: 220),
+            crossFadeState: _expanded ? CrossFadeState.showFirst : CrossFadeState.showSecond,
+            firstChild: Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if ((challenge.about ?? '').isNotEmpty) ...[
+                    Text(challenge.about!, style: TextStyle(color: Colors.white.withOpacity(0.75), fontSize: 12.5, height: 1.4)),
+                    const SizedBox(height: 10),
+                  ],
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _MiniStat(
+                          icon: Icons.emoji_events_rounded,
+                          color: AppTheme.primary,
+                          label: 'Win at ${challenge.winScore} ${challenge.progressMetricLabel.toLowerCase()}',
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _MiniStat(
+                          icon: Icons.dangerous_rounded,
+                          color: AppTheme.danger,
+                          label: 'Lose at ${challenge.loseScore}',
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            secondChild: const SizedBox.shrink(),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Icon(Icons.auto_awesome_rounded, size: 11, color: AppTheme.textFaint),
+              const SizedBox(width: 4),
+              const Text('Powered by Kirdaar', style: TextStyle(color: AppTheme.textFaint, fontSize: 10, fontWeight: FontWeight.w600)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiniStat extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String label;
+  const _MiniStat({required this.icon, required this.color, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.black.withOpacity(0.4),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withOpacity(0.25)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 5),
+          Expanded(
+            child: Text(label, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChallengeBubble extends StatelessWidget {
+  final ChallengeChatMessage message;
+  const _ChallengeBubble({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    final isUser = message.role == 'user';
+    final pip = message.scoreDelta != null && message.scoreDelta != 0
+        ? Container(
+            margin: const EdgeInsets.only(top: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: (message.scoreDelta! > 0 ? AppTheme.success : AppTheme.danger).withOpacity(0.15),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              '${message.scoreDelta! > 0 ? '+' : ''}${message.scoreDelta} Point',
+              style: TextStyle(color: message.scoreDelta! > 0 ? AppTheme.success : AppTheme.danger, fontSize: 10, fontWeight: FontWeight.w700),
+            ),
+          )
+        : const SizedBox.shrink();
+
+    return Align(
+      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+      child: Column(
+        crossAxisAlignment: isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        children: [
+          Container(
+            margin: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
+            decoration: BoxDecoration(
+              color: isUser ? AppTheme.primary.withOpacity(0.15) : AppTheme.userBubble,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: MarkdownText(message.content, style: const TextStyle(color: AppTheme.textHigh, fontSize: 14, height: 1.4)),
+          ),
+          pip,
+        ],
+      ),
+    );
+  }
+}
+
+class _StreamingBubble extends StatelessWidget {
+  final String text;
+  const _StreamingBubble({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
+        decoration: BoxDecoration(color: AppTheme.userBubble, borderRadius: BorderRadius.circular(16)),
+        child: text.isEmpty
+            ? const _TypingDots()
+            : MarkdownText(text, style: const TextStyle(color: AppTheme.textHigh, fontSize: 14, height: 1.4)),
+      ),
+    );
+  }
+}
+
+class _TypingDots extends StatefulWidget {
+  const _TypingDots();
+  @override
+  State<_TypingDots> createState() => _TypingDotsState();
+}
+
+class _TypingDotsState extends State<_TypingDots> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 30,
+      height: 14,
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: List.generate(3, (i) {
+              final t = (_controller.value - (i * 0.2)) % 1.0;
+              final opacity = (0.3 + 0.7 * (1 - (t - 0.5).abs() * 2)).clamp(0.3, 1.0);
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Opacity(
+                  opacity: opacity,
+                  child: Container(width: 6, height: 6, decoration: const BoxDecoration(color: AppTheme.primary, shape: BoxShape.circle)),
+                ),
+              );
+            }),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _InputBar extends StatelessWidget {
+  final TextEditingController controller;
+  final VoidCallback onSend;
+  final bool isGenerating;
+
+  const _InputBar({required this.controller, required this.onSend, required this.isGenerating});
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: Container(
+                decoration: BoxDecoration(color: AppTheme.surfaceElevated, borderRadius: BorderRadius.circular(24)),
+                child: TextField(
+                  controller: controller,
+                  style: const TextStyle(color: AppTheme.textHigh, fontSize: 14),
+                  decoration: const InputDecoration(
+                    hintText: 'Type your message',
+                    hintStyle: TextStyle(color: AppTheme.textFaint),
+                    border: InputBorder.none,
+                    contentPadding: EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                  ),
+                  onSubmitted: (_) => onSend(),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            PressableScale(
+              pressedScale: 0.90,
+              onTap: isGenerating ? null : onSend,
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: isGenerating ? null : AppTheme.goldGradient,
+                  color: isGenerating ? AppTheme.surface : null,
+                ),
+                child: Icon(Icons.send_rounded, color: isGenerating ? AppTheme.textFaint : Colors.black, size: 20),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

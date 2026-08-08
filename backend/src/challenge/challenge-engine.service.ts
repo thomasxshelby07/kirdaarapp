@@ -1,0 +1,303 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { ChallengeEntity } from '../database/entities/challenge.entity';
+import { ChallengeConversationEntity } from '../database/entities/challenge_conversation.entity';
+import { ChallengeMessageEntity } from '../database/entities/challenge_message.entity';
+import { UserEntity } from '../database/entities/user.entity';
+import { TransactionEntity } from '../database/entities/transaction.entity';
+import { LlmClientService } from '../llm/llm-client.service';
+
+export interface ChallengeTurnResult {
+  fullText: string;
+  scoreDelta: number;
+  score: number;
+  winScore: number;
+  loseScore: number;
+  messagesRemaining: number;
+  updatedCoins: number;
+  isCompleted: boolean;
+  result: string; // 'active' | 'win' | 'lose'
+}
+
+// Independent from OrchestratorService on purpose. Challenge Mode is a
+// deliberately smaller engine — one NPC, one running score, no scene
+// graph, no triggers, no variable map. It shares only the raw LLM
+// transport (LlmClientService) with the Story Engine; everything about
+// what happens in a turn is decided here, separately.
+@Injectable()
+export class ChallengeEngineService {
+  private readonly logger = new Logger(ChallengeEngineService.name);
+  private readonly STATE_MARKER = '<<<SCORE>>>';
+  private readonly END_MARKER = '<<<END>>>';
+
+  constructor(
+    @InjectRepository(ChallengeEntity)
+    private readonly challengeRepo: Repository<ChallengeEntity>,
+    @InjectRepository(ChallengeConversationEntity)
+    private readonly conversationRepo: Repository<ChallengeConversationEntity>,
+    @InjectRepository(ChallengeMessageEntity)
+    private readonly messageRepo: Repository<ChallengeMessageEntity>,
+    @InjectRepository(UserEntity)
+    private readonly userRepo: Repository<UserEntity>,
+    @InjectRepository(TransactionEntity)
+    private readonly transactionRepo: Repository<TransactionEntity>,
+    private readonly llmClient: LlmClientService,
+  ) {}
+
+  async processTurn(params: {
+    challengeConversationId: string;
+    userId: string;
+    userText: string;
+    onChunk: (chunk: string) => void;
+    onEnd: (data: ChallengeTurnResult) => void;
+    onError: (errMessage: string) => void;
+  }) {
+    const { challengeConversationId, userId, userText, onChunk, onEnd, onError } = params;
+
+    try {
+      const conversation = await this.conversationRepo.findOne({
+        where: { id: challengeConversationId, user_id: userId },
+      });
+      if (!conversation) return onError('Challenge session not found');
+
+      if (conversation.is_completed || conversation.messages_remaining <= 0) {
+        return onError('This challenge has concluded. Start a new one from the catalog!');
+      }
+
+      const challenge = await this.challengeRepo.findOne({ where: { id: conversation.challenge_id } });
+      if (!challenge) return onError('Challenge not found');
+
+      const user = await this.userRepo.findOne({ where: { id: userId } });
+      if (!user) return onError('User not found');
+
+      if (user.coin_balance < challenge.cost_per_message) {
+        return onError('Not enough coins to continue this challenge.');
+      }
+
+      // Save the player's message
+      await this.messageRepo.save(
+        this.messageRepo.create({
+          challenge_conversation_id: conversation.id,
+          role: 'user',
+          content: userText,
+        }),
+      );
+
+      const recentMessages = await this.messageRepo.find({
+        where: { challenge_conversation_id: conversation.id },
+        order: { created_at: 'ASC' },
+        take: 40,
+      });
+
+      const prompt = this.buildPrompt(challenge, conversation, recentMessages);
+
+      // Live-forwarding: only forward text BEFORE the STATE_MARKER to the
+      // client as it streams, the same withholding pattern the Story Engine
+      // uses. Previously every raw chunk (including the trailing
+      // `<<<SCORE>>>{...}<<<END>>>` block) was forwarded unfiltered — the
+      // player could see the raw score JSON flash into the message bubble
+      // for a moment before the parsed, clean displayText replaced it at
+      // turn end. Withholding it here means it never renders at all.
+      let streamBuffer = '';
+      let forwardedLen = 0;
+      let stateMarkerSeen = false;
+      const filteredOnChunk = (chunk: string) => {
+        streamBuffer += chunk;
+        if (stateMarkerSeen) return;
+        const markerIdx = streamBuffer.indexOf(this.STATE_MARKER);
+        let safeLen: number;
+        if (markerIdx === -1) {
+          safeLen = Math.max(forwardedLen, streamBuffer.length - this.STATE_MARKER.length);
+        } else {
+          stateMarkerSeen = true;
+          safeLen = Math.max(forwardedLen, markerIdx);
+        }
+        if (safeLen > forwardedLen) {
+          // Stripped chunk-by-chunk too, not just on the final saved text —
+          // otherwise an asterisk/quote would still flash into the live
+          // typing animation for a moment before the cleaned-up final
+          // message replaced it at turn end.
+          onChunk(this.sanitizeChallengeText(streamBuffer.substring(forwardedLen, safeLen)));
+          forwardedLen = safeLen;
+        }
+      };
+
+      let fullText = '';
+      try {
+        fullText = await this.llmClient.streamCompletion(prompt, filteredOnChunk);
+      } catch (e) {
+        this.logger.warn('Challenge LLM call failed, using offline fallback: ' + e);
+        fullText = this.simulateResponse(userText, onChunk);
+      }
+
+      const { displayText: rawDisplayText, scoreDelta } = this.parseResponse(fullText);
+      // Deterministic backstop — the prompt asks the model not to use
+      // asterisks or wrap replies in quotes, but instructions alone aren't
+      // reliable, so this strips them regardless of what the model actually
+      // produced. Same "prompt rule + deterministic backstop" pattern the
+      // Story Engine uses for its word-budget truncation.
+      const displayText = this.sanitizeChallengeText(rawDisplayText);
+
+      // Clamp to the +1 / -1 / 0 scoring model — regardless of what the
+      // model proposed, the same defensive pattern the Story Engine uses
+      // for its own wider variable-delta range.
+      const clampedDelta = Math.max(-1, Math.min(1, Math.round(scoreDelta)));
+
+      conversation.score += clampedDelta;
+      conversation.messages_remaining = Math.max(0, conversation.messages_remaining - 1);
+      conversation.message_count += 1;
+      conversation.last_active = new Date();
+
+      if (conversation.score >= challenge.win_score) {
+        conversation.is_completed = true;
+        conversation.result = 'win';
+      } else if (conversation.score <= challenge.lose_score || conversation.messages_remaining <= 0) {
+        conversation.is_completed = true;
+        conversation.result = 'lose';
+      }
+
+      await this.conversationRepo.save(conversation);
+
+      await this.messageRepo.save(
+        this.messageRepo.create({
+          challenge_conversation_id: conversation.id,
+          role: 'assistant',
+          content: displayText,
+          score_delta: clampedDelta,
+        }),
+      );
+
+      user.coin_balance -= challenge.cost_per_message;
+      await this.userRepo.save(user);
+      await this.transactionRepo.save(
+        this.transactionRepo.create({
+          user_id: user.id,
+          type: 'spend',
+          amount: -challenge.cost_per_message,
+          reason: `Turn in challenge "${challenge.title}"`.slice(0, 64),
+        }),
+      );
+
+      onEnd({
+        fullText: displayText,
+        scoreDelta: clampedDelta,
+        score: conversation.score,
+        winScore: challenge.win_score,
+        loseScore: challenge.lose_score,
+        messagesRemaining: conversation.messages_remaining,
+        updatedCoins: user.coin_balance,
+        isCompleted: conversation.is_completed,
+        result: conversation.result,
+      });
+    } catch (error) {
+      this.logger.error('Error in Challenge processTurn:', error);
+      onError('Internal challenge engine error. Please try again.');
+    }
+  }
+
+  private buildPrompt(
+    challenge: ChallengeEntity,
+    conversation: ChallengeConversationEntity,
+    recentMessages: ChallengeMessageEntity[],
+  ): string {
+    const history = recentMessages
+      .map((m) => `${m.role === 'user' ? 'Player' : challenge.character_name}: ${m.content}`)
+      .join('\n');
+
+    // How close the player is to either edge — used below to make the NPC's
+    // own tone/receptiveness track the running score instead of staying
+    // flat regardless of how the conversation is actually going. This is
+    // the main lever for "gameplay feel": a challenge where the NPC's
+    // demeanor never shifts reads as static no matter how good the writing
+    // is turn-to-turn.
+    const scoreRange = challenge.win_score - challenge.lose_score || 1;
+    const scoreProgress = (conversation.score - challenge.lose_score) / scoreRange; // 0 = at lose edge, 1 = at win edge
+    let momentumNote: string;
+    if (scoreProgress >= 0.75) {
+      momentumNote = `The player is close to winning you over — let ${challenge.character_name} feel genuinely closer to convinced/won-over than a few turns ago, without caving completely before the score actually crosses the win line.`;
+    } else if (scoreProgress <= 0.25) {
+      momentumNote = `The player is close to losing this — let ${challenge.character_name} feel more guarded, skeptical, or impatient than a few turns ago, without shutting the conversation down before the score actually crosses the lose line.`;
+    } else {
+      momentumNote = `The outcome is still genuinely undecided — ${challenge.character_name} should feel neither convinced nor closed off, actively weighing what the player says.`;
+    }
+
+    const messagesLeft = conversation.messages_remaining;
+    const pressureNote =
+      messagesLeft <= 2
+        ? `Very few messages remain — ${challenge.character_name} should feel the conversation is nearly over (impatient for an answer, about to make a final call), which should come through in tone, not by announcing "time is running out" outright.`
+        : messagesLeft <= 4
+          ? `The conversation is entering its final stretch — let a little more urgency creep into ${challenge.character_name}'s tone.`
+          : '';
+
+    return `You are running a single-scenario scored challenge in a Hinglish roleplay app. You play ONE character, ${challenge.character_name}, and you judge the player's message each turn.
+
+CHARACTER PERSONA: ${challenge.character_persona}
+SPEAKING STYLE: ${challenge.character_speaking_style || 'Natural conversational Hinglish'}
+HARD RULES: ${(challenge.character_hard_rules || []).map((r) => `\n  - ${r}`).join('') || ' None'}
+
+SCENARIO: ${challenge.world_context || challenge.about || ''}
+OBJECTIVE (what the player is trying to achieve): ${challenge.objective}
+SCORING RUBRIC (how to judge the player's LAST message): ${challenge.scoring_instruction}
+
+LANGUAGE: reply in natural conversational Hinglish (Hindi in Roman script), never Devanagari, never a full English sentence.
+FORMAT: reply with ONLY ${challenge.character_name}'s spoken words as plain text (no name prefix, no narration, no stage directions) — this is a direct chat/call conversation, not a scripted scene. 1-2 short sentences is the norm, 3 only when a genuinely sharp moment calls for it — never a paragraph, never a monologue. Say the single most important thing, not everything you could say. Never use asterisks for *actions* or **emphasis**, and never wrap your reply in quotation marks — just the plain spoken words, nothing around them.
+NEVER repeat a point, phrase, or question you (${challenge.character_name}) already made earlier in this conversation — always react to what's actually new in the player's last message. A conversation that loops the same ground twice feels broken.
+Always respond to the SPECIFIC content of the player's last message — never a generic in-character line that could have followed any player message. If they gave a detail, engage with that exact detail.
+
+CURRENT SCORE: ${conversation.score} (win at ${challenge.win_score}, lose at ${challenge.lose_score})
+MESSAGES REMAINING: ${messagesLeft}
+MOMENTUM: ${momentumNote}${pressureNote ? `\nPACING: ${pressureNote}` : ''}
+
+CONVERSATION SO FAR:
+${history}
+
+SCORING DISCIPLINE: judge naturally, like a fair person would, not mechanically — and judge BOTH directions equally. Most turns — small talk, clarifying questions, messages that don't meaningfully change the situation — should score 0. Give +1 whenever the player's LAST message makes a genuine, good-faith attempt that moves toward the objective per the rubric — it does not need to be a perfect or masterful line to earn +1, just a real step in the right direction. Reserve -1 ONLY for a message that is actively counterproductive: rude, off-topic, careless, or something that clearly undermines or damages progress toward the objective per the rubric. An imperfect, cautious, or merely so-so attempt that isn't actually harmful is a 0, never a -1 — do not punish effort that simply isn't outstanding. When genuinely unsure between 0 and -1, choose 0. When genuinely unsure between 0 and +1 for an honest attempt, lean toward +1.
+
+After your in-character reply, on a new line, output exactly:
+${this.STATE_MARKER}{"score_delta": <integer, -1 ONLY for a response that actively hurts progress per the rubric, 0 for neutral or a merely so-so attempt (the default — use this unless the rubric clearly calls for a shift), 1 for a genuine good-faith attempt that moves toward the objective per the SCORING RUBRIC above>}${this.END_MARKER}`;
+  }
+
+  // Deterministic strip of markdown-style asterisks and wrapping quotation
+  // marks from a chunk (or the final assembled text) of Challenge dialogue.
+  // Applied both live (per streamed chunk) and to the final saved message,
+  // per the "no star and no quotes in Challenge chat formatting" requirement.
+  // Only touches straight/curly double quotes, not apostrophes — stripping
+  // single quotes globally would mangle normal contractions like "don't".
+  private sanitizeChallengeText(text: string): string {
+    return text.replace(/[*]/g, '').replace(/["“”„‟]/g, '');
+  }
+
+  private parseResponse(fullText: string): { displayText: string; scoreDelta: number } {
+    const markerIdx = fullText.indexOf(this.STATE_MARKER);
+    if (markerIdx === -1) {
+      return { displayText: fullText.trim(), scoreDelta: 0 };
+    }
+
+    const displayText = fullText.slice(0, markerIdx).trim();
+    const stateBlock = fullText.slice(markerIdx + this.STATE_MARKER.length);
+    const endIdx = stateBlock.indexOf(this.END_MARKER);
+    const jsonStr = endIdx === -1 ? stateBlock : stateBlock.slice(0, endIdx);
+
+    try {
+      const parsed = JSON.parse(jsonStr.trim());
+      const delta = typeof parsed.score_delta === 'number' ? parsed.score_delta : 0;
+      return { displayText: displayText || fullText.trim(), scoreDelta: delta };
+    } catch {
+      return { displayText: displayText || fullText.trim(), scoreDelta: 0 };
+    }
+  }
+
+  /** Offline fallback when no LLM provider is configured — token-paced like the Story Engine's own simulator. */
+  private simulateResponse(userText: string, onChunk: (chunk: string) => void): string {
+    const mock = `Theek hai, samajh gaya... par mujhe abhi bhi poora yakeen nahi hai. Kuch aur batao.\n${this.STATE_MARKER}${JSON.stringify({ score_delta: 0 })}${this.END_MARKER}`;
+    let fullText = '';
+    const tokens = mock.split(' ');
+    for (const t of tokens) {
+      const piece = (fullText ? ' ' : '') + t;
+      fullText += piece;
+      onChunk(piece);
+    }
+    return fullText;
+  }
+}

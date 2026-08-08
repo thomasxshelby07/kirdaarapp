@@ -1,0 +1,39 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { AdminController } from './admin.controller';
+import { AdminService } from './admin.service';
+import { StoryEntity } from '../database/entities/story.entity';
+import { CharacterEntity } from '../database/entities/character.entity';
+import { ConversationEntity } from '../database/entities/conversation.entity';
+import { MessageEntity } from '../database/entities/message.entity';
+import { UserEntity } from '../database/entities/user.entity';
+import { TransactionEntity } from '../database/entities/transaction.entity';
+import { PopularGenreEntity } from '../database/entities/popular-genre.entity';
+import { CoinPackEntity } from '../database/entities/coin-pack.entity';
+import { LimitedOfferEntity } from '../database/entities/limited-offer.entity';
+import { ChallengeEntity } from '../database/entities/challenge.entity';
+import { ChallengeConversationEntity } from '../database/entities/challenge_conversation.entity';
+import { RedisModule } from '../redis/redis.module';
+
+@Module({
+  imports: [
+    TypeOrmModule.forFeature([
+      StoryEntity,
+      CharacterEntity,
+      ConversationEntity,
+      MessageEntity,
+      UserEntity,
+      TransactionEntity,
+      PopularGenreEntity,
+      CoinPackEntity,
+      LimitedOfferEntity,
+      ChallengeEntity,
+      ChallengeConversationEntity,
+    ]),
+    RedisModule,
+  ],
+  controllers: [AdminController],
+  providers: [AdminService],
+})
+export class AdminModule {}
+

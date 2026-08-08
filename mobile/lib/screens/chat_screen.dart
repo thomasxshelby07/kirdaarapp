@@ -1,0 +1,1458 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import '../providers/chat_provider.dart';
+import '../providers/auth_provider.dart';
+import '../theme/app_theme.dart';
+import '../widgets/story_message_bubble.dart';
+import '../widgets/pressable_scale.dart';
+import '../models/structured_story_response.dart';
+import 'challenge_result_screen.dart';
+import 'story_complete_screen.dart';
+
+class ChatScreen extends StatefulWidget {
+  const ChatScreen({super.key});
+
+  @override
+  State<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
+  final TextEditingController _inputController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  late AnimationController _ffAnimController;
+  late AnimationController _sceneChangeController;
+  late AnimationController _hintSlideController;
+  late Animation<double> _sceneChangeFade;
+  // Guards the scene-change banner's forward→hold→reverse sequence against
+  // restarting mid-animation. build() re-runs on every notifyListeners()
+  // (e.g. each streamed chunk while a reply is still typing out), and
+  // sceneJustChanged stays true for the whole ~3.6s show duration — without
+  // this flag, every one of those rebuilds would call forward(from: 0)
+  // again, endlessly restarting the fade instead of showing it once cleanly.
+  bool _sceneChangeAnimationActive = false;
+  late Animation<Offset> _hintSlideAnim;
+  late Animation<double> _hintFadeAnim;
+
+  @override
+  void initState() {
+    super.initState();
+    _ffAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    )..repeat();
+
+    _sceneChangeController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 600),
+    );
+    _sceneChangeFade =
+        CurvedAnimation(parent: _sceneChangeController, curve: Curves.easeInOut);
+
+    _hintSlideController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 380),
+    );
+    _hintSlideAnim = Tween<Offset>(
+      begin: const Offset(0, 1.0),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _hintSlideController, curve: Curves.easeOutCubic));
+    _hintFadeAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
+        CurvedAnimation(parent: _hintSlideController, curve: Curves.easeOut));
+  }
+
+  @override
+  void dispose() {
+    _inputController.dispose();
+    _scrollController.dispose();
+    _ffAnimController.dispose();
+    _sceneChangeController.dispose();
+    _hintSlideController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  void _send() {
+    final chat = context.read<ChatProvider>();
+    if (chat.isGenerating) return; // don't clear/drop the draft while a reply is still streaming
+    if (chat.completionResult != 'active') return; // conversation has ended — input bar is disabled below too
+    final text = _inputController.text.trim();
+    if (text.isEmpty) return;
+    chat.sendMessage(text);
+    _inputController.clear();
+    _scrollToBottom();
+  }
+
+  void _showHint(ChatProvider chat) {
+    chat.requestHint(() {
+      if (mounted) {
+        _hintSlideController.forward(from: 0);
+      }
+    });
+  }
+
+  void _dismissHint(ChatProvider chat) {
+    _hintSlideController.reverse().then((_) {
+      chat.dismissHint();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final chatProvider = Provider.of<ChatProvider>(context);
+    final story = chatProvider.currentStory;
+    final isChallenge = story?.isChallenge ?? false;
+    final isStoryMode = chatProvider.isStoryMode;
+    final primaryChar = story?.character;
+    final primaryAvatarUrl = primaryChar?.avatarUrl;
+    // The chat header represents the STORY, not whichever character happens
+    // to be primary — a multi-character story isn't "about" one NPC's face
+    // any more than it's "about" one NPC's name (see the title Text below).
+    // Square cover is the asset made for exactly this small-card use case;
+    // landscape cover is the fallback for stories without one uploaded yet.
+    final headerImageUrl = story?.squareCoverUrl ?? story?.coverUrl;
+
+    // Auto-scroll on new messages
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (chatProvider.storyItems.isNotEmpty || chatProvider.isGenerating) {
+        _scrollToBottom();
+      }
+
+      // Animate scene change banner — guarded so it plays through once per
+      // transition instead of restarting on every rebuild while it's showing.
+      if (chatProvider.sceneJustChanged && !_sceneChangeAnimationActive) {
+        _sceneChangeAnimationActive = true;
+        _sceneChangeController.forward(from: 0).then((_) {
+          Future.delayed(const Duration(seconds: 3), () {
+            if (mounted) {
+              _sceneChangeController.reverse().then((_) {
+                chatProvider.clearSceneChange();
+                _sceneChangeAnimationActive = false;
+              });
+            }
+          });
+        });
+      }
+
+      // Challenge resolved — hand off to the win/lose screen.
+      if (chatProvider.justCompleted && isChallenge) {
+        chatProvider.clearCompletion();
+        Future.delayed(const Duration(milliseconds: 500), () {
+          if (mounted) {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => ChallengeResultScreen(
+                  story: story!,
+                  didWin: chatProvider.completionResult == 'win',
+                  finalScore: chatProvider.progressValue,
+                ),
+              ),
+            );
+          }
+        });
+      }
+
+      // Story mode reached its authored ending scene — same acknowledgement
+      // beat Challenges already got, just without win/lose/score framing.
+      // Previously a story-mode completion set the same justCompleted flag
+      // but nothing on this screen ever reacted to it since this branch was
+      // gated to isChallenge only — the conversation would just silently
+      // stop being able to take new messages with no explanation to the
+      // player.
+      if (chatProvider.justCompleted && !isChallenge) {
+        chatProvider.clearCompletion();
+        Future.delayed(const Duration(milliseconds: 500), () {
+          if (mounted) {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => StoryCompleteScreen(story: story!),
+              ),
+            );
+          }
+        });
+      }
+    });
+
+    return Scaffold(
+      backgroundColor: AppTheme.background,
+      resizeToAvoidBottomInset: true,
+      body: Stack(
+        children: [
+          // Background atmosphere gradient
+          if (isStoryMode)
+            Positioned.fill(
+              child: Container(
+                decoration: const BoxDecoration(
+                  // True-black atmosphere with a barely-there lift in the
+                  // middle so the feed doesn't read as a flat void — no hue
+                  // shift, just a luminance breathing room.
+                  gradient: LinearGradient(
+                    colors: [
+                      AppTheme.background,
+                      Color(0xFF0A0A0A),
+                      AppTheme.background,
+                    ],
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                  ),
+                ),
+              ),
+            ),
+
+          Column(
+            children: [
+              // ── App Bar ──────────────────────────────────────────────────
+              _buildAppBar(context, chatProvider, story, primaryChar, headerImageUrl, isChallenge),
+
+              // ── Challenge Progress Bar ───────────────────────────────────
+              if (isChallenge) _buildChallengeProgressBar(chatProvider),
+
+              // ── Story Variable Bar (Story Mode) ──────────────────────────
+              if (isStoryMode && chatProvider.displayVariables.isNotEmpty)
+                _buildVariableBar(chatProvider),
+
+              // ── Story Completed Banner (Story Mode) ──────────────────────
+              // Persistent — unlike the error banner, this stays up for as
+              // long as the conversation is over, whether the player just
+              // finished it or reopened an old completed one from the
+              // catalog. This is the "always know the current status"
+              // signal distinct from a transient error/retry state.
+              if (isStoryMode && !isChallenge && chatProvider.completionResult != 'active')
+                _buildCompletedBanner(chatProvider),
+
+              // ── Current Scene Strip (Story Mode) ──────────────────────────
+              // Leads with the scene NAME, bold and in the brand color, so
+              // the player always has an immediate, unambiguous answer to
+              // "which scene am I in right now" — the app bar subtitle shows
+              // the same name but small and gets replaced by "Story
+              // progressing..." while a reply streams, so it isn't reliable
+              // on its own. The scene's Objective (what they're meant to be
+              // doing in it) renders underneath as secondary detail.
+              if (isStoryMode &&
+                  !isChallenge &&
+                  (chatProvider.currentScene.trim().isNotEmpty ||
+                      (chatProvider.objectiveText?.trim().isNotEmpty ?? false)))
+                _buildObjectiveStrip(chatProvider),
+
+              // ── Scene Change Banner ──────────────────────────────────────
+              FadeTransition(
+                opacity: _sceneChangeFade,
+                child: _buildSceneChangeBanner(chatProvider),
+              ),
+
+              // ── Messages List ─────────────────────────────────────────────
+              Expanded(
+                child: ListView.builder(
+                  controller: _scrollController,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  itemCount: _computeItemCount(chatProvider, story, isStoryMode),
+                  itemBuilder: (context, index) {
+                    return _buildListItem(context, index, chatProvider, story,
+                        isChallenge, isStoryMode, primaryAvatarUrl);
+                  },
+                ),
+              ),
+
+              // ── "Option to Choose" reply chips ────────────────────────────
+              if (chatProvider.pendingChoices.isNotEmpty)
+                _buildChoiceChips(chatProvider),
+
+              // ── Bottom Action Bar ─────────────────────────────────────────
+              _buildBottomBar(context, chatProvider, isChallenge),
+            ],
+          ),
+
+          // ── Hint Overlay (floating, not inline) ───────────────────────────
+          if (chatProvider.activeHints.isNotEmpty)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: _buildHintOverlay(chatProvider),
+            ),
+
+          // ── Error Banner — a failed turn (LLM error, network hiccup, etc.)
+          // must never fail silently. Without this the screen just sits
+          // empty with no explanation, which is exactly what looked like
+          // "the initial message doesn't appear." ──────────────────────────
+          if (chatProvider.errorMessage != null)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: _buildErrorBanner(context, chatProvider),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ── Error Banner ─────────────────────────────────────────────────────────
+
+  Widget _buildErrorBanner(BuildContext context, ChatProvider chat) {
+    // If the error is specifically "this story has concluded" (whether the
+    // player just finished it or is revisiting an old completed
+    // conversation), Retry/Regenerate can never help — the server will
+    // reject every turn the same way. Offer Restart Story instead, which is
+    // the only action that actually gets them unstuck.
+    final hasEnded = chat.completionResult != 'active';
+    return SafeArea(
+      child: Container(
+        margin: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppTheme.surfaceElevated,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppTheme.danger.withOpacity(0.4)),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withOpacity(0.4), blurRadius: 16, offset: const Offset(0, 4)),
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.error_outline_rounded, color: AppTheme.danger, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    hasEnded ? 'This story has ended' : 'Something went wrong',
+                    style: const TextStyle(color: AppTheme.textHigh, fontSize: 13, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    chat.errorMessage ?? '',
+                    style: const TextStyle(color: AppTheme.textMuted, fontSize: 12, height: 1.3),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      GestureDetector(
+                        onTap: () {
+                          chat.clearError();
+                          if (hasEnded) {
+                            chat.restartStory();
+                          } else if (chat.conversationId != null) {
+                            chat.regenerate();
+                          } else {
+                            chat.retryConnection();
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primary,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(hasEnded ? 'Restart Story' : 'Retry',
+                              style: const TextStyle(color: Colors.black, fontSize: 12, fontWeight: FontWeight.bold)),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      GestureDetector(
+                        onTap: () => chat.clearError(),
+                        child: const Text('Dismiss',
+                            style: TextStyle(color: AppTheme.textMuted, fontSize: 12, fontWeight: FontWeight.w600)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── App Bar ──────────────────────────────────────────────────────────────────
+
+  Widget _buildAppBar(BuildContext context, ChatProvider chat, story, primaryChar,
+      String? headerImageUrl, bool isChallenge) {
+    return Container(
+      padding: EdgeInsets.only(
+        top: MediaQuery.of(context).padding.top + 6,
+        bottom: 10,
+        left: 4,
+        right: 12,
+      ),
+      decoration: BoxDecoration(
+        color: AppTheme.surface.withOpacity(0.97),
+        border: Border(bottom: BorderSide(color: Colors.white.withOpacity(0.06))),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.25),
+            blurRadius: 12,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          // Back button
+          IconButton(
+            icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                color: AppTheme.textHigh, size: 18),
+            onPressed: () => Navigator.pop(context),
+          ),
+
+          // Story cover thumbnail (square cover, falling back to landscape
+          // cover) with online ring — represents the STORY, not one NPC.
+          Stack(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(
+                    colors: [AppTheme.primary, AppTheme.secondary],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                ),
+                padding: const EdgeInsets.all(1.5),
+                child: ClipOval(
+                  child: CachedNetworkImage(
+                    imageUrl: headerImageUrl ??
+                        'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=400&q=80',
+                    fit: BoxFit.cover,
+                    fadeInDuration: const Duration(milliseconds: 150),
+                    placeholder: (_, __) => Container(color: AppTheme.surface),
+                    errorWidget: (_, __, ___) => Container(
+                      color: AppTheme.surface,
+                      child: const Icon(Icons.auto_stories_rounded,
+                          color: AppTheme.primary, size: 20),
+                    ),
+                  ),
+                ),
+              ),
+              // Online indicator
+              Positioned(
+                right: 1,
+                bottom: 1,
+                child: Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: chat.isGenerating ? AppTheme.primary : AppTheme.success,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppTheme.surface, width: 1.5),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(width: 10),
+
+          // Story title + status
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  // Story title, not a character's name — a multi-character
+                  // story isn't "about" whichever NPC happens to be primary,
+                  // and labeling the whole conversation with one character's
+                  // name is misleading once others start speaking too.
+                  story?.title ?? primaryChar?.name ?? 'Story',
+                  style: const TextStyle(
+                    color: AppTheme.textHigh,
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  chat.isGenerating
+                      ? 'Story progressing...'
+                      : isChallenge
+                          ? '🎯 Challenge · ${chat.messagesRemaining} turns left'
+                          : chat.currentScene.isNotEmpty
+                              ? '📍 ${chat.currentScene}'
+                              : '✨ Story · Online',
+                  style: const TextStyle(color: AppTheme.textMuted, fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+
+          // More options
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert_rounded, color: AppTheme.textMuted, size: 20),
+            color: AppTheme.surfaceElevated,
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            onSelected: (value) {
+              if (value == 'reset') _confirmResetStory(context, chat);
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                value: 'reset',
+                child: Row(
+                  children: [
+                    Icon(Icons.restart_alt_rounded, color: AppTheme.danger.withOpacity(0.85), size: 18),
+                    const SizedBox(width: 10),
+                    const Text('Reset Story', style: TextStyle(color: AppTheme.textHigh, fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Reset Story ──────────────────────────────────────────────────────────
+  // Deletes this player's conversation for THIS story only (restartStory()
+  // → restart_conversation socket event → chat.gateway.ts deletes the
+  // existing conversation row scoped to {user_id, story_id}, which cascades
+  // to that conversation's messages/memory facts via their FK, then
+  // immediately re-joins to create a brand new conversation at scene 1 with
+  // initial variable values — exactly "as if playing for the first time").
+  // Scoped to this one (user, story) pair only — every other user and every
+  // other story is untouched.
+  void _confirmResetStory(BuildContext context, ChatProvider chat) {
+    showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppTheme.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text('Reset Story?', style: TextStyle(color: AppTheme.textHigh, fontWeight: FontWeight.w800)),
+        content: const Text(
+          'This deletes your entire chat history for this story and restarts it from the very beginning — scene, progress, and stats all reset. This cannot be undone.',
+          style: TextStyle(color: AppTheme.textMuted, fontSize: 13.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel', style: TextStyle(color: AppTheme.textMuted)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Reset', style: TextStyle(color: AppTheme.danger, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    ).then((confirmed) {
+      if (confirmed == true) chat.restartStory();
+    });
+  }
+
+  // ── Challenge Progress Bar ────────────────────────────────────────────────────
+
+  Widget _buildChallengeProgressBar(ChatProvider chat) {
+    final fraction = (chat.progressValue / chat.winThreshold).clamp(0.0, 1.0);
+    final isNeg = chat.progressValue < 0;
+    final barColor = isNeg ? AppTheme.danger : AppTheme.primary;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      color: AppTheme.surface.withOpacity(0.6),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                chat.metricLabel.toUpperCase(),
+                style: const TextStyle(
+                    color: AppTheme.textMuted,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1.2),
+              ),
+              Text(
+                '${chat.progressValue}/${chat.winThreshold}',
+                style: TextStyle(
+                    color: barColor, fontSize: 12, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: fraction,
+              backgroundColor: Colors.white.withOpacity(0.08),
+              valueColor: AlwaysStoppedAnimation<Color>(barColor),
+              minHeight: 5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Story Variable Bar ────────────────────────────────────────────────────────
+
+  Widget _buildVariableBar(ChatProvider chat) {
+    final vars = chat.displayVariables;
+    return Container(
+      height: 44,
+      color: AppTheme.surface.withOpacity(0.5),
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        itemCount: vars.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          final v = vars[i];
+          final val = chat.getVariableValue(v.name);
+          final progress = chat.getVariableProgress(v.name);
+
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: AppTheme.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white.withOpacity(0.09)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(v.label,
+                    style: const TextStyle(
+                        color: AppTheme.textMuted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600)),
+                const SizedBox(width: 6),
+                SizedBox(
+                  width: 36,
+                  height: 4,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: LinearProgressIndicator(
+                      value: progress.clamp(0.0, 1.0),
+                      backgroundColor: Colors.white.withOpacity(0.1),
+                      valueColor:
+                          const AlwaysStoppedAnimation<Color>(AppTheme.primary),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Text('$val',
+                    style: const TextStyle(
+                        color: AppTheme.primary,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold)),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // ── Story Completed Banner ──────────────────────────────────────────────────────
+
+  Widget _buildCompletedBanner(ChatProvider chat) {
+    String label;
+    IconData icon;
+    switch (chat.completionResult) {
+      case 'win':
+        label = '🏆 You Won This Story';
+        icon = Icons.emoji_events_rounded;
+        break;
+      case 'lose':
+        label = 'Story Ended';
+        icon = Icons.flag_circle_rounded;
+        break;
+      default:
+        label = 'Story Completed';
+        icon = Icons.flag_circle_rounded;
+    }
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      color: AppTheme.primary.withOpacity(0.12),
+      child: Row(
+        children: [
+          Icon(icon, color: AppTheme.primary, size: 16),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(color: AppTheme.textHigh, fontSize: 12.5, fontWeight: FontWeight.w800),
+            ),
+          ),
+          GestureDetector(
+            onTap: () => chat.restartStory(),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppTheme.primary,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const Text('Restart',
+                  style: TextStyle(color: Colors.black, fontSize: 11, fontWeight: FontWeight.w800)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Current Scene Objective Strip ───────────────────────────────────────────────
+
+  Widget _buildObjectiveStrip(ChatProvider chat) {
+    final sceneName = chat.currentScene.trim();
+    final objective = chat.objectiveText?.trim() ?? '';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+      color: AppTheme.surface.withOpacity(0.3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 2),
+            child: Icon(Icons.flag_rounded, color: AppTheme.primary, size: 13),
+          ),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Scene name leads — bold, brand color, one line. This is
+                // the primary answer to "where am I in the story right now."
+                if (sceneName.isNotEmpty)
+                  Text(
+                    sceneName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppTheme.primary,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.1,
+                    ),
+                  ),
+                // Objective is secondary detail underneath — what the
+                // player is meant to be doing/discovering in this scene.
+                if (objective.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.only(top: sceneName.isNotEmpty ? 2 : 0),
+                    child: Text(
+                      objective,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: AppTheme.textMuted, fontSize: 11, height: 1.3),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Scene Change Banner ────────────────────────────────────────────────────────
+
+  Widget _buildSceneChangeBanner(ChatProvider chat) {
+    if (!chat.sceneJustChanged) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            AppTheme.primary.withOpacity(0.15),
+            AppTheme.primary.withOpacity(0.05),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.primary.withOpacity(0.3)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.movie_filter_rounded, color: AppTheme.primary, size: 18),
+          const SizedBox(width: 10),
+          // Two-line layout so the notification reads as an actual event
+          // ("Scene Updated" — something just happened) rather than a quiet
+          // label. The scene name underneath still answers "which scene,"
+          // the same info the single-line version carried, just no longer
+          // the only thing on screen.
+          Flexible(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const Text(
+                  'Scene Updated',
+                  style: TextStyle(
+                      color: AppTheme.primary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.3),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  chat.newSceneName ?? chat.currentScene,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      color: AppTheme.primary.withOpacity(0.85),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── List Item Builder ──────────────────────────────────────────────────────────
+
+  // Both story mode and challenge mode render through the same grouped-turn
+  // feed now — one card per AI turn either way. Challenges just add the
+  // points HUD and score chips on top of the same widgets, instead of
+  // falling back to a separate plain-bubble rendering path.
+  // The intro/Play-Guide card (role, objective, cost) is only useful before
+  // the player has actually started playing — once they've sent a message
+  // it's just clutter sitting above the live conversation, so it disappears
+  // automatically the moment the first player message exists.
+  bool _showIntroCard(ChatProvider chat) =>
+      !chat.storyItems.any((i) => i.type == StoryMessageType.userMessage);
+
+  int _computeItemCount(ChatProvider chat, story, bool isStoryMode) {
+    int count = 0;
+    if (chat.hasMoreHistory) count += 1; // "Load earlier messages" row
+    count += 1; // AI label
+    if (story != null && _showIntroCard(chat)) count += 1; // Intro card
+    count += chat.storyItems.length;
+    if (chat.isGenerating) count += 1;
+    if (chat.messages.isNotEmpty && !chat.isGenerating) count += 1; // Action bar
+    return count;
+  }
+
+  Widget _buildListItem(BuildContext context, int index, ChatProvider chat, story,
+      bool isChallenge, bool isStoryMode, String? avatarUrl) {
+    int offset = 0;
+
+    // Item -1 (conceptually): "Load earlier messages" — only when the
+    // server told us there's more history than the initial page it sent.
+    // Long-running conversations no longer ship their entire history on
+    // every reopen; older turns are fetched on demand from here.
+    if (chat.hasMoreHistory && index == offset) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: chat.loadingEarlierMessages
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primary),
+                )
+              : GestureDetector(
+                  onTap: () => chat.loadEarlierMessages(),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surface,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: Colors.white.withOpacity(0.1)),
+                    ),
+                    child: const Text('Load earlier messages',
+                        style: TextStyle(color: AppTheme.textMuted, fontSize: 12, fontWeight: FontWeight.w600)),
+                  ),
+                ),
+        ),
+      );
+    }
+    if (chat.hasMoreHistory) offset++;
+
+    // Item 0: AI label
+    if (index == offset) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 12),
+        child: Center(
+          child: Text('Powered by Kirdaar',
+              style: TextStyle(color: AppTheme.textMuted, fontSize: 11)),
+        ),
+      );
+    }
+    offset++;
+
+    // Item 1: Intro card (only before the player's first message)
+    final showIntro = story != null && _showIntroCard(chat);
+    if (index == offset && showIntro) {
+      return _buildIntroCard(story, isChallenge);
+    }
+    if (showIntro) offset++;
+
+    // Messages — one grouped card per AI turn, one bubble per player message.
+    final itemCount = chat.storyItems.length;
+    if (index < offset + itemCount) {
+      final i = index - offset;
+      return StoryMessageBubble(
+        item: chat.storyItems[i],
+        isChallenge: isChallenge,
+        primaryAvatarUrl: avatarUrl,
+        metricLabel: chat.metricLabel,
+      );
+    }
+    offset += itemCount;
+
+    // Typing indicator
+    if (chat.isGenerating && index == offset) {
+      return StoryTypingIndicator(
+        characterName: story?.character?.name,
+        avatarUrl: avatarUrl,
+        streamingText: chat.currentStreamingText,
+        isChallenge: isChallenge,
+        metricLabel: chat.metricLabel,
+      );
+    }
+    if (chat.isGenerating) offset++;
+
+    // Action bar
+    if (index == offset) {
+      return _buildActionBar(chat);
+    }
+
+    return const SizedBox.shrink();
+  }
+
+  Widget _buildIntroCard(story, bool isChallenge) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            AppTheme.primary.withOpacity(0.08),
+            AppTheme.surface.withOpacity(0.6),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppTheme.primary.withOpacity(0.15)),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header strip
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppTheme.primary.withOpacity(0.08),
+                border: Border(
+                    bottom: BorderSide(color: AppTheme.primary.withOpacity(0.12))),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    isChallenge ? Icons.military_tech_rounded : Icons.auto_stories_rounded,
+                    color: AppTheme.primary,
+                    size: 16,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    isChallenge ? 'Mission Brief' : 'Story Begins',
+                    style: const TextStyle(
+                        color: AppTheme.primary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.5),
+                  ),
+                ],
+              ),
+            ),
+            // Body
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    story.about ?? 'Step into the scene and respond naturally.',
+                    style: const TextStyle(
+                        color: AppTheme.narrationText, fontSize: 13, height: 1.55),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      if (story.playerRoleName != null) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.05),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: Colors.white.withOpacity(0.1)),
+                          ),
+                          child: Text(
+                            '👤 ${story.playerRoleName}',
+                            style: const TextStyle(
+                                color: AppTheme.textMuted, fontSize: 11),
+                          ),
+                        ),
+                        const Spacer(),
+                      ],
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primary.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(10),
+                          border:
+                              Border.all(color: AppTheme.primary.withOpacity(0.25)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.monetization_on,
+                                color: AppTheme.primary, size: 12),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${story.costPerMessage}/msg',
+                              style: const TextStyle(
+                                  color: AppTheme.primary,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── "Option to Choose" reply chips — Kavana's branching-choice pattern ──────
+
+  Widget _buildChoiceChips(ChatProvider chat) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(left: 4, bottom: 6),
+            child: Text(
+              'OPTION TO CHOOSE',
+              style: TextStyle(
+                color: AppTheme.textFaint,
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.1,
+              ),
+            ),
+          ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: chat.pendingChoices.map((choice) {
+              return GestureDetector(
+                onTap: () {
+                  chat.selectChoice(choice);
+                  _scrollToBottom();
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceElevated,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppTheme.primary.withOpacity(0.3)),
+                  ),
+                  child: Text(
+                    choice.text,
+                    style: const TextStyle(color: AppTheme.textHigh, fontSize: 13, height: 1.3),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActionBar(ChatProvider chat) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      child: Row(
+        children: [
+          _ActionButton(
+            icon: Icons.fast_forward_rounded,
+            label: 'Fast Forward',
+            color: AppTheme.primary,
+            onTap: () => chat.fastForward(),
+          ),
+          const SizedBox(width: 8),
+          _ActionButton(
+            icon: Icons.refresh_rounded,
+            label: 'Retry',
+            color: AppTheme.textMuted,
+            onTap: () => chat.regenerate(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Hint Overlay — Floating bottom sheet, NOT inline ────────────────────────────
+
+  Widget _buildHintOverlay(ChatProvider chat) {
+    return SlideTransition(
+      position: _hintSlideAnim,
+      child: FadeTransition(
+        opacity: _hintFadeAnim,
+        child: GestureDetector(
+          // Swipe down to dismiss
+          onVerticalDragEnd: (details) {
+            if (details.primaryVelocity != null && details.primaryVelocity! > 200) {
+              _dismissHint(chat);
+            }
+          },
+          child: Container(
+            margin: EdgeInsets.only(
+              left: 12,
+              right: 12,
+              bottom: MediaQuery.of(context).padding.bottom +
+                  kToolbarHeight +
+                  16,
+            ),
+            decoration: BoxDecoration(
+              color: AppTheme.surfaceElevated,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppTheme.primary.withOpacity(0.45), width: 1.5),
+              boxShadow: [
+                BoxShadow(
+                  color: AppTheme.primary.withOpacity(0.12),
+                  blurRadius: 24,
+                  spreadRadius: 2,
+                ),
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.6),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Handle bar
+                Container(
+                  margin: const EdgeInsets.only(top: 10),
+                  width: 36,
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: AppTheme.primary.withOpacity(0.4),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Header
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: AppTheme.primary.withOpacity(0.15),
+                              borderRadius: BorderRadius.circular(8),
+                              border:
+                                  Border.all(color: AppTheme.primary.withOpacity(0.35)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: const [
+                                Icon(Icons.lightbulb_rounded,
+                                    color: AppTheme.primary, size: 12),
+                                SizedBox(width: 5),
+                                Text(
+                                  'HINT',
+                                  style: TextStyle(
+                                    color: AppTheme.primary,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 1.2,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Spacer(),
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded,
+                                color: Colors.white38, size: 18),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            onPressed: () => _dismissHint(chat),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Tap one to send it',
+                        style: TextStyle(color: Colors.white38, fontSize: 11),
+                      ),
+                      const SizedBox(height: 10),
+                      // 2-3 tap-to-send hint options — tapping sends it
+                      // straight into the conversation as the player's next
+                      // message rather than just filling the input field.
+                      Column(
+                        children: chat.activeHints.map((hint) {
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: PressableScale(
+                              pressedScale: 0.97,
+                              onTap: () {
+                                _hintSlideController.reverse();
+                                chat.selectHint(hint);
+                                _scrollToBottom();
+                              },
+                              child: Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 14),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withOpacity(0.05),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: AppTheme.primary.withOpacity(0.25)),
+                                ),
+                                child: Text(
+                                  hint,
+                                  style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.4),
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      GestureDetector(
+                        onTap: () => _dismissHint(chat),
+                        child: const Padding(
+                          padding: EdgeInsets.only(top: 2),
+                          child: Text(
+                            'Dismiss',
+                            style: TextStyle(color: Colors.white54, fontSize: 13, fontWeight: FontWeight.w500),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── Bottom Input Bar ───────────────────────────────────────────────────────────
+
+  Widget _buildBottomBar(BuildContext context, ChatProvider chat, bool isChallenge) {
+    final hasEnded = chat.completionResult != 'active';
+    return Container(
+      padding: EdgeInsets.only(
+        left: 8,
+        right: 8,
+        top: 8,
+        bottom: MediaQuery.of(context).padding.bottom + 8,
+      ),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        border: Border(top: BorderSide(color: Colors.white.withOpacity(0.06))),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.2),
+            blurRadius: 10,
+            offset: const Offset(0, -2),
+          ),
+        ],
+      ),
+      child: hasEnded
+          ? _buildRestartBar(chat)
+          : Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          // Hint button
+          Container(
+            margin: const EdgeInsets.only(bottom: 1),
+            decoration: BoxDecoration(
+              color: AppTheme.primary.withOpacity(0.1),
+              shape: BoxShape.circle,
+              border: Border.all(color: AppTheme.primary.withOpacity(0.25)),
+            ),
+            child: IconButton(
+              icon: const Icon(Icons.lightbulb_rounded, color: AppTheme.primary, size: 20),
+              onPressed: hasEnded ? null : () => _showHint(chat),
+              tooltip: 'Get a Hint',
+              padding: const EdgeInsets.all(8),
+              constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+            ),
+          ),
+          const SizedBox(width: 8),
+
+          // Text input — disabled once the conversation has genuinely ended
+          // (completionResult != 'active'), so the player sees a clear
+          // "this story is over" state instead of being able to keep typing
+          // into a dead conversation and getting bounced by the server.
+          Expanded(
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 42, maxHeight: 120),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+              decoration: BoxDecoration(
+                color: AppTheme.background,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: Colors.white.withOpacity(0.09)),
+              ),
+              child: TextField(
+                controller: _inputController,
+                enabled: !hasEnded,
+                style: const TextStyle(color: AppTheme.textHigh, fontSize: 14),
+                maxLines: null,
+                minLines: 1,
+                decoration: InputDecoration(
+                  hintText: hasEnded
+                      ? 'This story has ended'
+                      : (isChallenge ? 'Respond to the challenge...' : 'What do you say?'),
+                  hintStyle: const TextStyle(color: AppTheme.textMuted, fontSize: 14),
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                ),
+                onSubmitted: (_) => _send(),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+
+          // Send button — disabled (dimmed, no tap) while a reply is still
+          // streaming or once the story has ended, so a double-tap can
+          // never fire a second overlapping turn and a dead conversation
+          // can't be typed into.
+          PressableScale(
+            pressedScale: 0.90,
+            onTap: (chat.isGenerating || hasEnded) ? null : _send,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: (chat.isGenerating || hasEnded)
+                      ? [AppTheme.textFaint, AppTheme.textFaint]
+                      : const [AppTheme.primary, AppTheme.secondary],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                shape: BoxShape.circle,
+                boxShadow: (chat.isGenerating || hasEnded)
+                    ? []
+                    : [
+                        // Restrained lift, not a glow — consistent with the
+                        // rest of the app's "premium, not neon" direction.
+                        BoxShadow(
+                          color: AppTheme.primary.withOpacity(0.22),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+              ),
+              child: const Icon(Icons.send_rounded, color: Colors.black, size: 18),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Replaces the normal input row once a story has genuinely ended (win,
+  // lose, or a generic "completed") — always visible from here, not just
+  // when an error banner happens to be showing, so the player is never
+  // stuck on a dead conversation with no obvious way forward.
+  Widget _buildRestartBar(ChatProvider chat) {
+    return SizedBox(
+      width: double.infinity,
+      height: 46,
+      child: ElevatedButton.icon(
+        onPressed: () {
+          chat.clearError();
+          chat.restartStory();
+        },
+        icon: const Icon(Icons.refresh_rounded, size: 18, color: Colors.black),
+        label: const Text('Restart Story',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.black)),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppTheme.primary,
+          elevation: 0,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Action Button Widget ────────────────────────────────────────────────────────
+
+class _ActionButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _ActionButton({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: color.withOpacity(0.25)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: 15),
+            const SizedBox(width: 5),
+            Text(label,
+                style: TextStyle(
+                    color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+          ],
+        ),
+      ),
+    );
+  }
+}

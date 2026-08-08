@@ -1,0 +1,214 @@
+import {
+  WebSocketGateway,
+  WebSocketServer,
+  SubscribeMessage,
+  OnGatewayConnection,
+  OnGatewayDisconnect,
+  ConnectedSocket,
+  MessageBody,
+} from '@nestjs/websockets';
+import { Server, Socket } from 'socket.io';
+import { JwtService } from '@nestjs/jwt';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Logger } from '@nestjs/common';
+import { ChallengeEntity } from '../database/entities/challenge.entity';
+import { ChallengeConversationEntity } from '../database/entities/challenge_conversation.entity';
+import { ChallengeMessageEntity } from '../database/entities/challenge_message.entity';
+import { ChallengeEngineService } from './challenge-engine.service';
+
+// Its own socket.io namespace ('/challenge-socket') — not just a separate
+// set of event names on the same connection as the Story gateway. A client
+// connecting here never touches join_conversation/user_message/etc., and a
+// bug in one gateway's connection handling can't cross into the other.
+@WebSocketGateway({
+  cors: { origin: '*' },
+  namespace: '/challenge-socket',
+})
+export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnect {
+  @WebSocketServer()
+  server: Server;
+
+  private readonly logger = new Logger(ChallengeGateway.name);
+  private readonly inFlightTurns = new Set<string>();
+  private readonly HISTORY_PAGE_SIZE = 30;
+
+  constructor(
+    private readonly jwtService: JwtService,
+    @InjectRepository(ChallengeEntity)
+    private readonly challengeRepo: Repository<ChallengeEntity>,
+    @InjectRepository(ChallengeConversationEntity)
+    private readonly conversationRepo: Repository<ChallengeConversationEntity>,
+    @InjectRepository(ChallengeMessageEntity)
+    private readonly messageRepo: Repository<ChallengeMessageEntity>,
+    private readonly challengeEngine: ChallengeEngineService,
+  ) {}
+
+  async handleConnection(client: Socket) {
+    try {
+      const token =
+        client.handshake.auth?.token ||
+        client.handshake.headers?.authorization?.replace('Bearer ', '');
+
+      if (!token) {
+        this.logger.warn(`Connection rejected: No token provided (${client.id})`);
+        client.disconnect();
+        return;
+      }
+
+      let payload: any;
+      try {
+        payload = this.jwtService.verify(token, {
+          secret: process.env.JWT_ACCESS_SECRET || 'kchat_secret_key_123',
+        });
+      } catch (verifyErr) {
+        this.logger.warn(`Connection rejected: Invalid/expired token (${client.id}): ${verifyErr}`);
+        client.emit('error', { message: 'Session expired. Please retry.' });
+        client.disconnect();
+        return;
+      }
+
+      if (!payload || (!payload.sub && !payload.userId && !payload.id)) {
+        client.disconnect();
+        return;
+      }
+
+      client.data.userId = payload.sub || payload.userId || payload.id;
+      this.logger.log(`Challenge client connected: ${client.id}`);
+    } catch (err) {
+      this.logger.warn(`Connection rejected: Invalid token (${client.id})`);
+      client.disconnect();
+    }
+  }
+
+  handleDisconnect(client: Socket) {
+    this.logger.log(`Challenge client disconnected: ${client.id}`);
+  }
+
+  @SubscribeMessage('join_challenge')
+  async handleJoinChallenge(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { challenge_id: string },
+  ) {
+    const userId = client.data.userId;
+    if (!userId) return;
+
+    try {
+      const challenge = await this.challengeRepo.findOne({ where: { id: data.challenge_id } });
+      if (!challenge) {
+        client.emit('error', { message: 'Challenge not found' });
+        return;
+      }
+
+      let conversation = await this.conversationRepo.findOne({
+        where: { user_id: userId, challenge_id: data.challenge_id },
+      });
+
+      if (!conversation) {
+        conversation = await this.conversationRepo.save(
+          this.conversationRepo.create({
+            user_id: userId,
+            challenge_id: data.challenge_id,
+            score: 0,
+            messages_remaining: challenge.max_messages || 10,
+            message_count: 0,
+          }),
+        );
+      }
+
+      client.join(`challenge_conv_${conversation.id}`);
+
+      const totalCount = await this.messageRepo.count({ where: { challenge_conversation_id: conversation.id } });
+      const recentDesc = await this.messageRepo.find({
+        where: { challenge_conversation_id: conversation.id },
+        order: { created_at: 'DESC' },
+        take: this.HISTORY_PAGE_SIZE,
+      });
+      const history = recentDesc.reverse();
+
+      client.emit('challenge_intro', {
+        type: 'challenge_intro',
+        challenge_conversation_id: conversation.id,
+        title: challenge.title,
+        objective: challenge.objective,
+        about: challenge.about,
+        opening_text: challenge.opening_prompt,
+        cost_display: `${challenge.cost_per_message}/message`,
+        score: conversation.score,
+        win_score: challenge.win_score,
+        lose_score: challenge.lose_score,
+        metric_label: challenge.progress_metric_label || 'Points',
+        messages_remaining: conversation.messages_remaining,
+        character_name: challenge.character_name,
+        character_avatar_url: challenge.character_avatar_url,
+        is_completed: conversation.is_completed,
+        result: conversation.result,
+        history,
+      });
+
+      // First-ever join: post the opening line as the first assistant
+      // message so the transcript reads naturally, same as Story mode's
+      // opening_narrator_prompt turn.
+      if (totalCount === 0 && challenge.opening_prompt) {
+        await this.messageRepo.save(
+          this.messageRepo.create({
+            challenge_conversation_id: conversation.id,
+            role: 'assistant',
+            content: challenge.opening_prompt,
+          }),
+        );
+      }
+    } catch (e) {
+      this.logger.error('join_challenge failed: ' + e);
+      client.emit('error', { message: 'Could not load this challenge right now. Please retry.' });
+    }
+  }
+
+  @SubscribeMessage('challenge_message')
+  async handleChallengeMessage(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { challenge_conversation_id: string; text: string },
+  ) {
+    const userId = client.data.userId;
+    if (!userId || !data.text?.trim()) return;
+
+    const key = data.challenge_conversation_id;
+    if (this.inFlightTurns.has(key)) {
+      client.emit('error', { message: 'Please wait for the current reply to finish.' });
+      return;
+    }
+    this.inFlightTurns.add(key);
+    const release = () => this.inFlightTurns.delete(key);
+
+    this.challengeEngine.processTurn({
+      challengeConversationId: data.challenge_conversation_id,
+      userId,
+      userText: data.text,
+      onChunk: (chunk) => {
+        client.emit('challenge_message_chunk', {
+          challenge_conversation_id: key,
+          chunk,
+        });
+      },
+      onEnd: (result) => {
+        client.emit('challenge_message_end', {
+          challenge_conversation_id: key,
+          full_text: result.fullText,
+          score_delta: result.scoreDelta,
+          score: result.score,
+          win_score: result.winScore,
+          lose_score: result.loseScore,
+          messages_remaining: result.messagesRemaining,
+          updated_coins: result.updatedCoins,
+          is_completed: result.isCompleted,
+          result: result.result,
+        });
+        release();
+      },
+      onError: (errMessage) => {
+        client.emit('error', { message: errMessage });
+        release();
+      },
+    });
+  }
+}

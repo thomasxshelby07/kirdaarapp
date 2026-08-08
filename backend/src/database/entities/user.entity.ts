@@ -1,0 +1,55 @@
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, Index } from 'typeorm';
+
+@Entity('users')
+export class UserEntity {
+  @PrimaryGeneratedColumn('increment', { type: 'bigint' })
+  id: string;
+
+  @Index('idx_users_username', { unique: true })
+  @Column({ type: 'varchar', length: 32, unique: true })
+  username: string;
+
+  @Column({ type: 'text' })
+  password_hash: string;
+
+  @Column({ type: 'varchar', length: 255, nullable: true, unique: true })
+  email?: string;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  display_name?: string;
+
+  @Column({ type: 'text', nullable: true })
+  avatar_url?: string;
+
+  // Collected at signup. `gender` is never shown back to the user anywhere
+  // in-app — it exists purely so Stories/Challenges can eventually be
+  // targeted (see StoryEntity/ChallengeEntity target_gender) and so Admin
+  // Panel recommendation logic has a signal to filter on.
+  @Column({ type: 'integer', nullable: true })
+  age?: number;
+
+  @Column({ type: 'varchar', length: 16, nullable: true })
+  gender?: string; // 'male' | 'female' | 'other'
+
+  @Column({ type: 'integer', default: 100 })
+  coin_balance: number;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  created_at: Date;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  last_active?: Date;
+
+  @Column({ type: 'varchar', length: 16, default: 'active' })
+  status: string; // 'active' | 'suspended'
+
+  // Daily Bonus — rolling 24h window, not "since local midnight." A
+  // calendar-day reset would need to know the user's timezone (which this
+  // app doesn't collect) and gets exploitable near a UTC day boundary
+  // (claim at 23:59, claim again at 00:01 — two bonuses two minutes apart).
+  // "24 hours since your last claim" has neither problem and is simple
+  // enough that the eligibility check is just one comparison — see
+  // UsersService.getDailyBonusStatus/claimDailyBonus.
+  @Column({ type: 'timestamptz', nullable: true })
+  last_daily_bonus_at?: Date;
+}

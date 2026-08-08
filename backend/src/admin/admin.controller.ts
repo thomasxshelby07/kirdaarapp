@@ -1,0 +1,308 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Param,
+  Body,
+  Headers,
+  UnauthorizedException,
+  Query,
+} from '@nestjs/common';
+import { AdminService } from './admin.service';
+
+@Controller('admin')
+export class AdminController {
+  constructor(private readonly adminService: AdminService) {}
+
+  private checkAuth(secret: string) {
+    const adminSecret = process.env.ADMIN_SECRET || 'kirdar_admin_2024';
+    if (secret !== adminSecret) {
+      throw new UnauthorizedException('Invalid admin secret');
+    }
+  }
+
+  // ─── Stats ────────────────────────────────────────────────────────────────
+
+  @Get('stats')
+  async getStats(@Headers('x-admin-secret') secret: string) {
+    this.checkAuth(secret);
+    return this.adminService.getStats();
+  }
+
+  // ─── Analytics ────────────────────────────────────────────────────────────
+
+  @Get('analytics')
+  async getAnalytics(@Headers('x-admin-secret') secret: string) {
+    this.checkAuth(secret);
+    return this.adminService.getAnalytics();
+  }
+
+  // ─── User Management ──────────────────────────────────────────────────────
+
+  @Get('users')
+  async listUsers(
+    @Headers('x-admin-secret') secret: string,
+    @Query('search') search?: string,
+    @Query('sort') sort?: string,
+    @Query('order') order?: 'ASC' | 'DESC',
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('status') status?: string,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.listUsers({
+      search,
+      sort,
+      order,
+      page: page ? parseInt(page, 10) : 1,
+      limit: limit ? parseInt(limit, 10) : 20,
+      status,
+    });
+  }
+
+  @Get('users/:id')
+  async getUserDetail(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.getUserDetail(id);
+  }
+
+  @Put('users/:id/status')
+  async updateUserStatus(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+    @Body() body: { status: 'active' | 'suspended' },
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.updateUserStatus(id, body.status);
+  }
+
+  // ─── Stories CRUD ─────────────────────────────────────────────────────────
+
+  @Get('stories')
+  async listStories(@Headers('x-admin-secret') secret: string) {
+    this.checkAuth(secret);
+    return this.adminService.listStories();
+  }
+
+  @Get('stories/:id')
+  async getStory(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+    this.checkAuth(secret);
+    return this.adminService.getStory(id);
+  }
+
+  @Post('stories')
+  async createStory(@Headers('x-admin-secret') secret: string, @Body() body: any) {
+    this.checkAuth(secret);
+    return this.adminService.createStory(body);
+  }
+
+  @Put('stories/:id')
+  async updateStory(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+    @Body() body: any,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.updateStory(id, body);
+  }
+
+  @Delete('stories/:id')
+  async deleteStory(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+    this.checkAuth(secret);
+    return this.adminService.deleteStory(id);
+  }
+
+  // Shared by Story and Challenge edit modals — see getContentStats() for
+  // why one route covers both content types.
+  @Get('stories/:id/stats')
+  async getStoryStats(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+    this.checkAuth(secret);
+    return this.adminService.getContentStats(id);
+  }
+
+  // ─── Challenges CRUD ──────────────────────────────────────────────────────
+
+  @Get('challenges')
+  async listChallenges(@Headers('x-admin-secret') secret: string) {
+    this.checkAuth(secret);
+    return this.adminService.listChallenges();
+  }
+
+  @Get('challenges/:id')
+  async getChallenge(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+    this.checkAuth(secret);
+    return this.adminService.getChallenge(id);
+  }
+
+  @Post('challenges')
+  async createChallenge(@Headers('x-admin-secret') secret: string, @Body() body: any) {
+    this.checkAuth(secret);
+    return this.adminService.createChallenge(body);
+  }
+
+  @Put('challenges/:id')
+  async updateChallenge(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+    @Body() body: any,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.updateChallenge(id, body);
+  }
+
+  @Delete('challenges/:id')
+  async deleteChallenge(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+    this.checkAuth(secret);
+    return this.adminService.deleteChallenge(id);
+  }
+
+  // ─── Popular Genres CRUD ──────────────────────────────────────────────────
+
+  @Get('genres')
+  async listGenres(@Headers('x-admin-secret') secret: string) {
+    this.checkAuth(secret);
+    return this.adminService.listGenres();
+  }
+
+  @Post('genres')
+  async createGenre(@Headers('x-admin-secret') secret: string, @Body() body: any) {
+    this.checkAuth(secret);
+    return this.adminService.createGenre(body);
+  }
+
+  @Put('genres/reorder')
+  async reorderGenres(@Headers('x-admin-secret') secret: string, @Body() body: { ids: string[] }) {
+    this.checkAuth(secret);
+    return this.adminService.reorderGenres(body.ids || []);
+  }
+
+  @Put('genres/:id')
+  async updateGenre(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+    @Body() body: any,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.updateGenre(id, body);
+  }
+
+  @Delete('genres/:id')
+  async deleteGenre(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+    this.checkAuth(secret);
+    return this.adminService.deleteGenre(id);
+  }
+
+  // ─── Coin Packs CRUD (Wallet page) ─────────────────────────────────────
+
+  @Get('coin-packs')
+  async listCoinPacks(@Headers('x-admin-secret') secret: string) {
+    this.checkAuth(secret);
+    return this.adminService.listCoinPacks();
+  }
+
+  @Post('coin-packs')
+  async createCoinPack(@Headers('x-admin-secret') secret: string, @Body() body: any) {
+    this.checkAuth(secret);
+    return this.adminService.createCoinPack(body);
+  }
+
+  @Put('coin-packs/reorder')
+  async reorderCoinPacks(@Headers('x-admin-secret') secret: string, @Body() body: { ids: string[] }) {
+    this.checkAuth(secret);
+    return this.adminService.reorderCoinPacks(body.ids || []);
+  }
+
+  @Put('coin-packs/:id')
+  async updateCoinPack(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+    @Body() body: any,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.updateCoinPack(id, body);
+  }
+
+  @Delete('coin-packs/:id')
+  async deleteCoinPack(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+    this.checkAuth(secret);
+    return this.adminService.deleteCoinPack(id);
+  }
+
+  // ─── Limited Offers CRUD (Wallet page) ─────────────────────────────────
+
+  @Get('limited-offers')
+  async listLimitedOffers(@Headers('x-admin-secret') secret: string) {
+    this.checkAuth(secret);
+    return this.adminService.listLimitedOffers();
+  }
+
+  @Post('limited-offers')
+  async createLimitedOffer(@Headers('x-admin-secret') secret: string, @Body() body: any) {
+    this.checkAuth(secret);
+    return this.adminService.createLimitedOffer(body);
+  }
+
+  @Put('limited-offers/reorder')
+  async reorderLimitedOffers(@Headers('x-admin-secret') secret: string, @Body() body: { ids: string[] }) {
+    this.checkAuth(secret);
+    return this.adminService.reorderLimitedOffers(body.ids || []);
+  }
+
+  @Put('limited-offers/:id')
+  async updateLimitedOffer(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+    @Body() body: any,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.updateLimitedOffer(id, body);
+  }
+
+  @Delete('limited-offers/:id')
+  async deleteLimitedOffer(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+    this.checkAuth(secret);
+    return this.adminService.deleteLimitedOffer(id);
+  }
+
+  // ─── Characters CRUD ──────────────────────────────────────────────────────
+
+  @Get('stories/:storyId/characters')
+  async listCharacters(
+    @Headers('x-admin-secret') secret: string,
+    @Param('storyId') storyId: string,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.listCharacters(storyId);
+  }
+
+  @Post('stories/:storyId/characters')
+  async createCharacter(
+    @Headers('x-admin-secret') secret: string,
+    @Param('storyId') storyId: string,
+    @Body() body: any,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.createCharacter(storyId, body);
+  }
+
+  @Put('characters/:id')
+  async updateCharacter(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+    @Body() body: any,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.updateCharacter(id, body);
+  }
+
+  @Delete('characters/:id')
+  async deleteCharacter(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+    this.checkAuth(secret);
+    return this.adminService.deleteCharacter(id);
+  }
+}

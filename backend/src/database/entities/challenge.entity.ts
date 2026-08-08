@@ -1,0 +1,118 @@
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from 'typeorm';
+
+// Independent from StoryEntity on purpose — Challenge Mode is a separate
+// game mode from Story Mode (single-arena, score-driven, one NPC) and does
+// not need scenes, triggers, a variable system, or a multi-character
+// roster. Keeping it as its own entity/table means the Challenge Engine
+// never has to reason about Story Engine concepts, and vice versa.
+@Entity('challenges')
+export class ChallengeEntity {
+  @PrimaryGeneratedColumn('increment', { type: 'bigint' })
+  id: string;
+
+  // ─── Basic Info ────────────────────────────────────────────────────
+  @Column({ type: 'varchar', length: 120 })
+  title: string;
+
+  @Column({ type: 'text', array: true, default: '{}' })
+  genres: string[];
+
+  /** Legacy landscape cover — kept for backward compatibility, superseded by card_image_vertical_url below for actual card rendering */
+  @Column({ type: 'text', nullable: true })
+  cover_url?: string;
+
+  /** Card Image (Vertical) — the only image shown on Challenge cards (catalog grid, Search results, For You's Challenges row). Falls back to cover_url if unset. */
+  @Column({ type: 'text', nullable: true })
+  card_image_vertical_url?: string;
+
+  /** Square Image — shown at the top of the Challenge chat screen once opened, replacing the NPC's character_avatar_url there. Falls back to character_avatar_url, then a generic icon. */
+  @Column({ type: 'text', nullable: true })
+  square_image_url?: string;
+
+  /** Short blurb shown on the catalog card */
+  @Column({ type: 'text', nullable: true })
+  about?: string;
+
+  /** Brief scenario setup — internal reference injected into the prompt, not necessarily shown verbatim to the player */
+  @Column({ type: 'text', nullable: true })
+  world_context?: string;
+
+  // ─── Objective ─────────────────────────────────────────────────────
+  /** The measurable goal — "Convince Tara you're not the blackmailer", "Prove your innocence in court", etc. */
+  @Column({ type: 'text' })
+  objective: string;
+
+  /** Optional tag for browsing/filtering: negotiation | escape | persuasion | mystery | trust | argument */
+  @Column({ type: 'varchar', length: 40, nullable: true })
+  objective_category?: string;
+
+  /** The opening message(s) that start the conversation */
+  @Column({ type: 'text' })
+  opening_prompt: string;
+
+  // ─── Embedded NPC — challenges are one-on-one by design, so a single
+  // character lives directly on the challenge rather than a separate table ──
+  @Column({ type: 'varchar', length: 64 })
+  character_name: string;
+
+  @Column({ type: 'text' })
+  character_persona: string;
+
+  @Column({ type: 'text', nullable: true })
+  character_speaking_style?: string;
+
+  @Column({ type: 'text', array: true, default: '{}' })
+  character_hard_rules: string[];
+
+  @Column({ type: 'text', nullable: true })
+  character_avatar_url?: string;
+
+  // ─── Scoring ───────────────────────────────────────────────────────
+  /** The rubric the AI scores the player's messages against each turn */
+  @Column({ type: 'text' })
+  scoring_instruction: string;
+
+  @Column({ type: 'integer', default: 3 })
+  win_score: number;
+
+  @Column({ type: 'integer', default: -5 })
+  lose_score: number;
+
+  @Column({ type: 'varchar', length: 30, default: 'Points' })
+  progress_metric_label: string;
+
+  // ─── Economy ───────────────────────────────────────────────────────
+  @Column({ type: 'integer', default: 9 })
+  cost_per_message: number;
+
+  @Column({ type: 'integer', default: 10 })
+  max_messages: number;
+
+  @Column({ type: 'integer', default: 4000 })
+  max_context_tokens: number;
+
+  // ─── Feature Flags ─────────────────────────────────────────────────
+  @Column({ type: 'boolean', default: true })
+  hint_enabled: boolean;
+
+  @Column({ type: 'boolean', default: true })
+  is_active: boolean;
+
+  /** Surfaces this challenge in the Home page's "Challenges" row (For You tab) and boosts it to the front of the Challenges tab, mirroring StoryEntity.is_featured */
+  @Column({ type: 'boolean', default: false })
+  is_featured: boolean;
+
+  @Column({ type: 'int', nullable: true })
+  featured_order?: number;
+
+  @Column({ type: 'varchar', length: 30, default: '0' })
+  play_count: string;
+
+  // Admin-only targeting signal, same as StoryEntity.target_gender — never
+  // shown to end users, reserved for future recommendation/filtering logic.
+  @Column({ type: 'varchar', length: 16, default: 'everyone' })
+  target_gender: string;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  created_at: Date;
+}

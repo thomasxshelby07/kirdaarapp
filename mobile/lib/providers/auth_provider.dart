@@ -1,0 +1,246 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../models/user.dart';
+import '../services/api_service.dart';
+
+class AuthProvider with ChangeNotifier {
+  User? _user;
+  String? _accessToken;
+  String? _refreshToken;
+  bool _isLoading = false;
+
+  User? get user => _user;
+  String? get accessToken => _accessToken;
+  bool get isAuthenticated => _accessToken != null;
+  bool get isLoading => _isLoading;
+
+  Future<void> init() async {
+    final prefs = await SharedPreferences.getInstance();
+    _accessToken = prefs.getString('access_token');
+    _refreshToken = prefs.getString('refresh_token');
+    final username = prefs.getString('username');
+    final userId = prefs.getString('user_id');
+    final coinBalance = prefs.getInt('coin_balance') ?? 100;
+
+    if (_accessToken != null && username != null && userId != null) {
+      _user = User(id: userId, username: username, coinBalance: coinBalance);
+      notifyListeners();
+    }
+  }
+
+  // ── Token expiry / refresh ──────────────────────────────────────────────
+  // The access token is short-lived (30 minutes server-side) and, until now,
+  // nothing on the client ever refreshed it — the backend's /auth/refresh
+  // endpoint and the refresh_token it issues on login were never even
+  // stored. Every authenticated HTTP call (getActiveStories in particular)
+  // started silently failing with 401 the moment 30 minutes of a testing
+  // session passed, while the chat socket kept working because its own
+  // auth check tolerates an unverifiable token. That split — "chat works,
+  // Continue Story doesn't" — is exactly what a dead access token with no
+  // refresh path looks like.
+
+  /// Best-effort decode of a JWT's `exp` claim (seconds since epoch).
+  /// Returns null if the token is malformed rather than throwing — a
+  /// decode failure should fall through to "treat as expired, try to
+  /// refresh" rather than crash the caller.
+  int? _expiryOf(String token) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return null;
+      var payload = parts[1];
+      payload = payload.padRight((payload.length + 3) ~/ 4 * 4, '=');
+      final decoded = utf8.decode(base64Url.decode(payload));
+      final map = jsonDecode(decoded) as Map<String, dynamic>;
+      return map['exp'] as int?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  bool _isExpiringSoon(String token, {int marginSeconds = 60}) {
+    final exp = _expiryOf(token);
+    if (exp == null) return true;
+    final expiresAt = DateTime.fromMillisecondsSinceEpoch(exp * 1000);
+    return DateTime.now().isAfter(expiresAt.subtract(Duration(seconds: marginSeconds)));
+  }
+
+  /// Unlike [_isExpiringSoon] (a proactive margin), this checks whether the
+  /// token's `exp` has actually already passed. A token that's merely
+  /// "expiring soon" is still safe to fall back to if a refresh attempt
+  /// fails; a token that's genuinely dead is not — presenting it anywhere
+  /// is guaranteed to be rejected (401 over HTTP, or now a hard socket
+  /// disconnect — see chat.gateway.ts's handleConnection, which used to
+  /// silently accept an unverifiable token via decode() and now correctly
+  /// rejects it).
+  bool _isActuallyExpired(String token) {
+    final exp = _expiryOf(token);
+    if (exp == null) return true;
+    return DateTime.now().isAfter(DateTime.fromMillisecondsSinceEpoch(exp * 1000));
+  }
+
+  /// Returns the best access token available — proactively refreshing it
+  /// first if it looks expired or about to be. Every call site (HTTP
+  /// fetches, socket connect) should go through this instead of reading
+  /// [accessToken] directly.
+  ///
+  /// A refresh attempt failing doesn't automatically mean giving up: if the
+  /// current token is merely "expiring soon" but not actually dead yet, it
+  /// falls back to that (still-valid) token rather than returning null —
+  /// this is what fixed Begin Story silently doing nothing on sessions that
+  /// predate refresh_token support. But if the token has ACTUALLY expired
+  /// and there's genuinely no way to refresh it (a session with no stored
+  /// refresh_token, or a refresh_token that's itself dead), continuing to
+  /// hand that token to callers is pointless — it will be rejected by both
+  /// the HTTP API and, since the gateway was hardened, the chat socket too.
+  /// In that specific case this signs the user out cleanly instead of
+  /// looping on a token that can never work, which is what the repeated
+  /// "Connection rejected: Invalid/expired token" log spam was.
+  Future<String?> getValidAccessToken() async {
+    if (_accessToken == null) return null;
+    if (_isExpiringSoon(_accessToken!)) {
+      final refreshed = await refreshAccessToken();
+      if (!refreshed && _isActuallyExpired(_accessToken!)) {
+        await logout();
+        return null;
+      }
+    }
+    return _accessToken;
+  }
+
+  Future<bool> refreshAccessToken() async {
+    if (_refreshToken == null) return false;
+    try {
+      final res = await ApiService.refreshToken(_refreshToken!);
+      _accessToken = res['access_token'];
+      _refreshToken = res['refresh_token'];
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('access_token', _accessToken!);
+      await prefs.setString('refresh_token', _refreshToken!);
+      notifyListeners();
+      return true;
+    } catch (e) {
+      // Refresh token itself is dead (expired/revoked) — nothing left to
+      // do but let the caller treat this as logged out.
+      return false;
+    }
+  }
+
+  Future<bool> signup(
+    String password, {
+    required String displayName,
+    int? age,
+    String? gender,
+  }) async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final res = await ApiService.signup(
+        password,
+        displayName: displayName,
+        age: age,
+        gender: gender,
+      );
+      _accessToken = res['access_token'];
+      _refreshToken = res['refresh_token'];
+      _user = User.fromJson(res['user']);
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('access_token', _accessToken!);
+      if (_refreshToken != null) await prefs.setString('refresh_token', _refreshToken!);
+      await prefs.setString('username', _user!.username);
+      await prefs.setString('user_id', _user!.id);
+      await prefs.setInt('coin_balance', _user!.coinBalance);
+
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _isLoading = false;
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  Future<bool> login(String username, String password) async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final res = await ApiService.login(username, password);
+      _accessToken = res['access_token'];
+      _refreshToken = res['refresh_token'];
+      _user = User.fromJson(res['user']);
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('access_token', _accessToken!);
+      if (_refreshToken != null) await prefs.setString('refresh_token', _refreshToken!);
+      await prefs.setString('username', _user!.username);
+      await prefs.setString('user_id', _user!.id);
+      await prefs.setInt('coin_balance', _user!.coinBalance);
+
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _isLoading = false;
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  Future<bool> updateProfile({String? displayName, int? age, String? gender}) async {
+    final token = await getValidAccessToken();
+    if (token == null) return false;
+    try {
+      final res = await ApiService.updateProfile(token, displayName: displayName, age: age, gender: gender);
+      if (_user != null) {
+        _user = User.fromJson({...res});
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('username', _user!.username);
+        notifyListeners();
+      }
+      return true;
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  void updateUserCoins(int newBalance) async {
+    if (_user != null) {
+      _user = _user!.copyWith(coinBalance: newBalance);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('coin_balance', newBalance);
+      notifyListeners();
+    }
+  }
+
+  Future<void> logout() async {
+    _accessToken = null;
+    _refreshToken = null;
+    _user = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
+    notifyListeners();
+  }
+
+  /// Permanently deletes the account server-side, then clears all local
+  /// session state exactly like logout() — there's nothing to keep around
+  /// once the account itself is gone.
+  Future<void> deleteAccount() async {
+    final token = await getValidAccessToken();
+    if (token == null) throw Exception('Session expired');
+    await ApiService.deleteAccount(token);
+    await logout();
+  }
+
+  /// Clears Story/Challenge chat history server-side only — coin balance,
+  /// purchase history, and the account itself are untouched (see
+  /// ApiService.eraseData). Unlike deleteAccount, this does NOT log the
+  /// user out; the session and every non-chat setting stay exactly as they
+  /// were.
+  Future<Map<String, dynamic>> eraseData() async {
+    final token = await getValidAccessToken();
+    if (token == null) throw Exception('Session expired');
+    return ApiService.eraseData(token);
+  }
+}

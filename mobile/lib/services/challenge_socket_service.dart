@@ -1,0 +1,88 @@
+import 'package:socket_io_client/socket_io_client.dart' as io;
+
+// Its own socket instance on its own namespace ('/challenge-socket') —
+// deliberately not sharing SocketService's connection. A reconnect storm,
+// auth failure, or stray listener in one system can't touch the other.
+class ChallengeSocketService {
+  static final ChallengeSocketService _instance = ChallengeSocketService._internal();
+  factory ChallengeSocketService() => _instance;
+  ChallengeSocketService._internal();
+
+  io.Socket? _socket;
+  String? _tokenInUse;
+
+  void connect(String token) {
+    if (_socket != null && token != _tokenInUse) {
+      _socket!.disconnect();
+      _socket = null;
+    }
+
+    if (_socket != null) {
+      if (!_socket!.connected) _socket!.connect();
+      return;
+    }
+
+    _tokenInUse = token;
+    _socket = io.io(
+      'http://10.0.2.2:3000/challenge-socket',
+      io.OptionBuilder()
+          .setTransports(['websocket'])
+          .disableAutoConnect()
+          .setAuth({'token': token})
+          .build(),
+    );
+
+    _socket!.connect();
+  }
+
+  void joinChallenge(String challengeId) {
+    if (_socket != null && _socket!.connected) {
+      _socket?.emit('join_challenge', {'challenge_id': challengeId});
+    } else {
+      _socket?.off('connect');
+      _socket?.on('connect', (_) {
+        _socket?.emit('join_challenge', {'challenge_id': challengeId});
+      });
+      if (_socket != null && !_socket!.connected) {
+        _socket!.connect();
+      }
+    }
+  }
+
+  void sendMessage(String challengeConversationId, String text) {
+    _socket?.emit('challenge_message', {'challenge_conversation_id': challengeConversationId, 'text': text});
+  }
+
+  void onChallengeIntro(Function(Map<String, dynamic>) callback) {
+    _socket?.off('challenge_intro');
+    _socket?.on('challenge_intro', (data) => callback(Map<String, dynamic>.from(data)));
+  }
+
+  void onMessageChunk(Function(Map<String, dynamic>) callback) {
+    _socket?.off('challenge_message_chunk');
+    _socket?.on('challenge_message_chunk', (data) => callback(Map<String, dynamic>.from(data)));
+  }
+
+  void onMessageEnd(Function(Map<String, dynamic>) callback) {
+    _socket?.off('challenge_message_end');
+    _socket?.on('challenge_message_end', (data) => callback(Map<String, dynamic>.from(data)));
+  }
+
+  void onError(Function(Map<String, dynamic>) callback) {
+    _socket?.off('error');
+    _socket?.on('error', (data) => callback(Map<String, dynamic>.from(data)));
+  }
+
+  void onConnectError(Function(dynamic) callback) {
+    _socket?.off('connect_error');
+    _socket?.on('connect_error', callback);
+  }
+
+  bool get isConnected => _socket?.connected ?? false;
+
+  void disconnect() {
+    _socket?.disconnect();
+    _socket = null;
+    _tokenInUse = null;
+  }
+}
