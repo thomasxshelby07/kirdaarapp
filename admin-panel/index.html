@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>K-CHAT Admin Dashboard</title>
+  <title>Kirdaar Admin Dashboard</title>
   <script src="/config.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -28,11 +28,18 @@
       --radius-sm: 8px;
     }
 
-    body { font-family: 'Outfit', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
-    .app { display: flex; height: 100vh; }
+    body { font-family: 'Outfit', sans-serif; background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; }
+
+    /* Custom Scrollbar Styling (thin & yellow) */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--primary); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--primary-hover); }
+
+    .app { display: flex; height: 100vh; min-height: 0; }
 
     /* ─── Sidebar ─────────────────────────────── */
-    .sidebar { width: 250px; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; }
+    .sidebar { width: 250px; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; height: 100vh; overflow-y: auto; }
     .sidebar-logo { padding: 24px 20px; border-bottom: 1px solid var(--border); }
     .sidebar-logo h1 { font-size: 22px; font-weight: 800; color: var(--primary); letter-spacing: -0.5px; }
     .sidebar-logo p { font-size: 11px; color: var(--muted); margin-top: 2px; }
@@ -44,11 +51,23 @@
     .nav-section-label { font-size: 10px; font-weight: 700; color: var(--muted); letter-spacing: 1.2px; text-transform: uppercase; padding: 12px 14px 4px; }
 
     /* ─── Main ────────────────────────────────── */
-    .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
-    .topbar { background: var(--surface); border-bottom: 1px solid var(--border); padding: 16px 28px; display: flex; align-items: center; justify-content: space-between; }
+    /* min-height: 0 is the actual fix for the "scrolling down cuts off
+       content" bug — by default a flex item's min-height is `auto`, which
+       means it refuses to shrink below its own content's natural height.
+       With .app fixed at 100vh and .main a flex child of it, that default
+       let .main (and everything under it) grow taller than the viewport
+       instead of .content's own overflow-y:auto ever kicking in, so the
+       browser scrolled the WHOLE page — sidebar and topbar included —
+       instead of just the content area, which is exactly what made
+       sections look like they were "not displaying properly" while
+       scrolling. Every element in this flex chain (.app → .main →
+       .content) needs min-height: 0 for the intended "only .content
+       scrolls, sidebar/topbar stay put" layout to actually work. */
+    .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-height: 0; height: 100vh; }
+    .topbar { background: var(--surface); border-bottom: 1px solid var(--border); padding: 16px 28px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
     .topbar h2 { font-size: 20px; font-weight: 700; }
     .topbar-actions { display: flex; gap: 12px; align-items: center; }
-    .content { flex: 1; overflow-y: auto; padding: 28px; }
+    .content { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 28px; min-height: 0; -webkit-overflow-scrolling: touch; }
 
     /* ─── Buttons ──────────────────────────────── */
     .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 18px; border-radius: var(--radius-sm); font-size: 14px; font-weight: 600; font-family: inherit; cursor: pointer; border: none; transition: all 0.15s; text-decoration: none; }
@@ -245,11 +264,11 @@
   <div id="loginOverlay" class="login-overlay">
     <div class="login-card">
       <div style="font-size: 32px; margin-bottom: 8px;">⚡</div>
-      <h2 style="font-size: 24px; color: var(--primary); margin-bottom: 6px;">K-CHAT Admin</h2>
+      <h2 style="font-size: 24px; color: var(--primary); margin-bottom: 6px;">Kirdaar Admin</h2>
       <p style="font-size: 14px; color: var(--muted); margin-bottom: 28px;">Connect to your backend instance</p>
       <div class="form-group" style="text-align:left;">
         <label>Backend API URL</label>
-        <input type="text" id="apiBaseInput" class="form-control" value="http://localhost:3000" />
+        <input type="text" id="apiBaseInput" class="form-control" value="https://kirdaarapp-production.up.railway.app" />
       </div>
       <div class="form-group" style="text-align:left;">
         <label>Admin Secret</label>
@@ -266,7 +285,7 @@
     <!-- Sidebar -->
     <div class="sidebar" id="sidebar">
       <div class="sidebar-logo">
-        <h1>K-CHAT</h1>
+        <h1>Kirdaar</h1>
         <p>Admin Control Panel v2.0</p>
       </div>
       <div class="sidebar-nav">
@@ -375,7 +394,7 @@
           <div class="table-card">
             <div class="table-header"><h3>System Overview</h3></div>
             <div style="padding: 24px; color: var(--muted); font-size: 14px; line-height: 1.6;">
-              Welcome to the K-CHAT Admin Control Panel v2.0. Use the sidebar to manage stories, challenges, characters, users, and analytics. The story/challenge creator exposes every engine parameter including scenes, variables, triggers, consequence queue, and scoring config.
+              Welcome to the Kirdaar Admin Control Panel v2.0. Use the sidebar to manage stories, challenges, characters, users, and analytics. The story/challenge creator exposes every engine parameter including scenes, variables, triggers, consequence queue, and scoring config.
             </div>
           </div>
         </div>
@@ -1051,7 +1070,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           <div class="table-card">
             <table>
               <thead>
-                <tr><th style="width:60px;">Order</th><th>Coins</th><th>Price</th><th>Original Price</th><th>Popular</th><th>Active</th><th>Actions</th></tr>
+                <tr><th style="width:60px;">Order</th><th>Coins</th><th>Price (₹)</th><th>Original Price (₹)</th><th>Popular</th><th>Active</th><th>Actions</th></tr>
               </thead>
               <tbody id="coinPackTableBody"></tbody>
             </table>
@@ -1070,7 +1089,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           <div class="table-card">
             <table>
               <thead>
-                <tr><th style="width:60px;">Order</th><th>Title</th><th>Coins</th><th>Price</th><th>Discount %</th><th>Expires</th><th>Active</th><th>Actions</th></tr>
+                <tr><th style="width:60px;">Order</th><th>Title</th><th>Coins</th><th>Price (₹)</th><th>Discount %</th><th>Expires</th><th>Active</th><th>Actions</th></tr>
               </thead>
               <tbody id="limitedOfferTableBody"></tbody>
             </table>
@@ -1222,6 +1241,14 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         <div class="modal-stat"><span class="modal-stat-value" id="storyStatMessages">–</span><span class="modal-stat-label">Messages</span></div>
         <div class="modal-stat"><span class="modal-stat-value" id="storyStatCompletions">–</span><span class="modal-stat-label">Completed</span></div>
         <div class="modal-stat"><span class="modal-stat-value" id="storyStatActive">–</span><span class="modal-stat-label">Active Users (7d)</span></div>
+      </div>
+      <!-- The numbers above are always the real, unoverridden analytics —
+           this override only changes what end users see as the story's
+           "N Plays" badge, e.g. so a brand-new story doesn't show "0
+           Plays". Leave blank to show the real number above to users too. -->
+      <div id="storyDisplayOverrideBar" style="display:none;padding:10px 20px;background:var(--card);border-bottom:1px solid var(--border);align-items:center;gap:10px;flex-wrap:wrap;">
+        <label style="font-size:12px;color:var(--muted);white-space:nowrap;">Displayed Play Count (shown to users, independent of real analytics above)</label>
+        <input type="number" min="0" step="1" class="form-control" id="storyDisplayPlayCountOverride" placeholder="Leave blank to show real count" style="max-width:220px;" />
       </div>
       <div class="modal-tabs" id="storyModalTabs">
         <div class="modal-tab active" onclick="switchModalTab('storyModal', 'basic', this)">📋 Basic Info</div>
@@ -1666,6 +1693,15 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         <div class="modal-stat"><span class="modal-stat-value" id="cmStatWinRate">–</span><span class="modal-stat-label">Win Rate</span></div>
         <div class="modal-stat"><span class="modal-stat-value" id="cmStatAvgScore">–</span><span class="modal-stat-label">Avg Score</span></div>
       </div>
+      <!-- Unlike Stories, Challenge Mode has no live-computed public play
+           count to fall back to — this number IS the "N Plays" badge shown
+           to end users, set directly by an admin. The real engagement
+           numbers (attempts/players/etc.) stay visible above, unaffected,
+           for admin-side reporting. -->
+      <div id="cmDisplayOverrideBar" style="display:none;padding:10px 20px;background:var(--card);border-bottom:1px solid var(--border);align-items:center;gap:10px;flex-wrap:wrap;">
+        <label style="font-size:12px;color:var(--muted);white-space:nowrap;">Displayed Play Count (the "N Plays" badge shown to users)</label>
+        <input type="number" min="0" step="1" class="form-control" id="cmDisplayPlayCountOverride" placeholder="0" style="max-width:220px;" />
+      </div>
       <div class="modal-body">
         <input type="hidden" id="cmFormId" />
 
@@ -1827,12 +1863,12 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         <input type="hidden" id="coinPackFormId" />
         <div class="form-row">
           <div class="form-group"><label>Coins</label><input type="number" class="form-control" id="coinPackCoins" placeholder="500" /></div>
-          <div class="form-group"><label>Price</label><input type="number" step="0.01" class="form-control" id="coinPackPrice" placeholder="4.99" /></div>
+          <div class="form-group"><label>Price (₹)</label><input type="number" step="1" class="form-control" id="coinPackPrice" placeholder="99" /></div>
         </div>
         <div class="form-row">
           <div class="form-group">
-            <label>Original Price</label>
-            <input type="number" step="0.01" class="form-control" id="coinPackOriginalPrice" placeholder="Optional — shows strikethrough" />
+            <label>Original Price (₹)</label>
+            <input type="number" step="1" class="form-control" id="coinPackOriginalPrice" placeholder="Optional — shows strikethrough" />
           </div>
           <div class="form-group"><label>Sort Order</label><input type="number" class="form-control" id="coinPackSortOrder" value="0" /></div>
         </div>
@@ -1868,8 +1904,8 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         <div class="form-group"><label>Title</label><input type="text" class="form-control" id="offerTitle" placeholder="Weekend Coin Blast" /></div>
         <div class="form-row-3">
           <div class="form-group"><label>Coins</label><input type="number" class="form-control" id="offerCoins" placeholder="1000" /></div>
-          <div class="form-group"><label>Price</label><input type="number" step="0.01" class="form-control" id="offerPrice" placeholder="6.99" /></div>
-          <div class="form-group"><label>Original Price</label><input type="number" step="0.01" class="form-control" id="offerOriginalPrice" placeholder="Optional" /></div>
+          <div class="form-group"><label>Price (₹)</label><input type="number" step="1" class="form-control" id="offerPrice" placeholder="149" /></div>
+          <div class="form-group"><label>Original Price (₹)</label><input type="number" step="1" class="form-control" id="offerOriginalPrice" placeholder="Optional" /></div>
         </div>
         <div class="form-group">
           <label>Image</label>
@@ -1986,7 +2022,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
   <div id="toastContainer" class="toast-container"></div>
 
   <script>
-    let API_BASE = localStorage.getItem('kchat_api_url') || 'http://localhost:3000';
+    let API_BASE = localStorage.getItem('kchat_api_url') || 'https://kirdaarapp-production.up.railway.app';
     let ADMIN_SECRET = localStorage.getItem('kchat_admin_secret') || '';
     let currentTab = 'dashboard';
     let userPage = 1;
@@ -1999,7 +2035,12 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
     // visually identical so an admin picking an avatar here sees the same
     // options a real commenter could be assigned, not a different-looking
     // stand-in set.
-    const COMMENT_AVATAR_COLORS = ['#FFB800', '#7C8CF8', '#EF7B9C', '#4FD1C5', '#B794F4', '#F6AD55', '#63B3ED', '#9AE6B4'];
+    // 7 predefined avatars now that real character images exist mobile-side
+    // (was 8 color/icon placeholders) — kept as color swatches here since
+    // the admin panel is a separate static page with no access to the
+    // Flutter asset bundle; picking a swatch here just picks the same
+    // avatar_index the mobile app will render as the real image.
+    const COMMENT_AVATAR_COLORS = ['#FFB800', '#7C8CF8', '#EF7B9C', '#4FD1C5', '#B794F4', '#F6AD55', '#63B3ED'];
     let allStoriesCache = [];
     let allChallengesCache = [];
     let selectedStoryGenres = [];
@@ -2101,6 +2142,9 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
 
     // ── Auth & Init ────────────────────────────────────────────────────────
     window.onload = function () {
+      if (API_BASE) document.getElementById('apiBaseInput').value = API_BASE;
+      if (ADMIN_SECRET) document.getElementById('adminSecretInput').value = ADMIN_SECRET;
+
       if (ADMIN_SECRET) {
         document.getElementById('loginOverlay').style.display = 'none';
         initDashboard();
@@ -2120,7 +2164,6 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       localStorage.removeItem('kchat_admin_secret');
       location.reload();
     }
-
     async function apiFetch(endpoint, options = {}) {
       options.headers = { 'Content-Type': 'application/json', 'x-admin-secret': ADMIN_SECRET, ...(options.headers || {}) };
       try {
@@ -2134,13 +2177,24 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           const err = await res.json().catch(() => ({ message: 'Server error' }));
           throw new Error(err.message || 'API request failed');
         }
+        // Connection is successful, update connection badge
+        const badge = document.getElementById('apiStatus');
+        if (badge) {
+          badge.className = 'badge badge-success';
+          badge.innerText = '● Connected';
+        }
         return await res.json();
       } catch (err) {
         if (err.message !== 'Unauthorized') showToast(err.message, true);
+        const badge = document.getElementById('apiStatus');
+        if (badge) {
+          badge.className = 'badge badge-danger';
+          badge.innerText = '● Disconnected';
+        }
+        document.getElementById('loginOverlay').style.display = 'flex';
         throw err;
       }
     }
-
     // ── Tab Router ─────────────────────────────────────────────────────────
     const ALL_TABS = ['dashboard', 'stories', 'storyguide', 'challengemode', 'challengeguide', 'characters', 'genres', 'homecontent', 'coinpacks', 'limitedoffers', 'users', 'analytics', 'comments'];
     const TAB_TITLES = {
@@ -2313,19 +2367,81 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       } catch (e) {}
     }
 
+    // Re-fetches and re-renders the whole modal body — called after both
+    // Save Changes and Apply (coin adjustment) so the modal always reflects
+    // what's actually in the DB rather than trusting the request we just
+    // sent, and so the underlying Users table row (loadUsers()) is kept in
+    // sync too.
     async function viewUserDetail(userId) {
       try {
         const u = await apiFetch(`/admin/users/${userId}`);
+        const statusBadge = u.status === 'suspended' ? '<span class="badge badge-danger">Suspended</span>' : '<span class="badge badge-success">Active</span>';
         document.getElementById('userDetailBody').innerHTML = `
-          <div style="margin-bottom:20px;">
-            <h4>${escapeHtml(u.display_name || u.username)} <span style="font-size:14px;color:var(--muted);">(@${escapeHtml(u.username)})</span></h4>
-            <p style="color:var(--muted);font-size:13px;margin-top:4px;">${escapeHtml(u.email || 'No email')} • ID: ${u.id}</p>
+          <div style="margin-bottom:20px;display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;">
+            <div>
+              <h4>${escapeHtml(u.display_name || u.username)} <span style="font-size:14px;color:var(--muted);">(@${escapeHtml(u.username)})</span></h4>
+              <p style="color:var(--muted);font-size:13px;margin-top:4px;">${escapeHtml(u.email || 'No email')} • ID: ${u.id} • Joined ${new Date(u.created_at).toLocaleDateString()}</p>
+            </div>
+            ${statusBadge}
           </div>
-          <div class="stats-grid" style="grid-template-columns:repeat(auto-fit, minmax(130px, 1fr));">
-            <div class="stat-card"><div class="label">Coins</div><div class="value">${u.coin_balance}</div></div>
+
+          <div class="stats-grid" style="grid-template-columns:repeat(auto-fit, minmax(120px, 1fr));margin-bottom:20px;">
+            <div class="stat-card"><div class="label">Coins</div><div class="value">${u.coin_balance} 🪙</div></div>
             <div class="stat-card"><div class="label">Messages Sent</div><div class="value">${u.totalMessages}</div></div>
-            <div class="stat-card"><div class="label">Status</div><div class="value" style="font-size:16px;">${u.status || 'active'}</div></div>
+            <div class="stat-card"><div class="label">Conversations</div><div class="value">${(u.conversations || []).length}</div></div>
+            <div class="stat-card"><div class="label">Last Active</div><div class="value" style="font-size:14px;">${u.last_active ? new Date(u.last_active).toLocaleDateString() : '—'}</div></div>
           </div>
+
+          <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px;">
+            <div style="flex:1;min-width:260px;background:var(--card);border-radius:10px;padding:16px;">
+              <h5 style="margin-bottom:12px;">✏️ Edit Profile</h5>
+              <div class="form-group"><label>Display Name</label><input class="form-control" id="udName" value="${escapeHtml(u.display_name || '')}" /></div>
+              <div class="form-group"><label>Email</label><input class="form-control" id="udEmail" value="${escapeHtml(u.email || '')}" placeholder="user@example.com" /></div>
+              <div style="display:flex;gap:10px;">
+                <div class="form-group" style="flex:1;"><label>Age</label><input type="number" class="form-control" id="udAge" value="${u.age ?? ''}" min="13" max="120" /></div>
+                <div class="form-group" style="flex:1;"><label>Gender</label>
+                  <select class="form-control" id="udGender">
+                    <option value="" ${!u.gender ? 'selected' : ''}>—</option>
+                    <option value="male" ${u.gender === 'male' ? 'selected' : ''}>Male</option>
+                    <option value="female" ${u.gender === 'female' ? 'selected' : ''}>Female</option>
+                    <option value="other" ${u.gender === 'other' ? 'selected' : ''}>Other</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-group"><label>Account Status</label>
+                <select class="form-control" id="udStatus">
+                  <option value="active" ${u.status !== 'suspended' ? 'selected' : ''}>Active</option>
+                  <option value="suspended" ${u.status === 'suspended' ? 'selected' : ''}>Suspended</option>
+                </select>
+              </div>
+              <button onclick="saveUserEdit('${u.id}')" class="btn btn-primary btn-sm" id="udSaveBtn" style="width:100%;">Save Changes</button>
+            </div>
+
+            <div style="flex:1;min-width:260px;background:var(--card);border-radius:10px;padding:16px;">
+              <h5 style="margin-bottom:12px;">🪙 Adjust Coins</h5>
+              <div class="form-group"><label>Action</label>
+                <select class="form-control" id="udCoinAction">
+                  <option value="add">Add Coins</option>
+                  <option value="remove">Remove Coins</option>
+                </select>
+              </div>
+              <div class="form-group"><label>Amount</label><input type="number" class="form-control" id="udCoinAmount" min="1" step="1" placeholder="e.g. 100" /></div>
+              <div class="form-group"><label>Reason (optional, shown in this user's transaction history)</label><input class="form-control" id="udCoinReason" placeholder="e.g. Support goodwill credit" /></div>
+              <button onclick="applyCoinAdjustment('${u.id}')" class="btn btn-primary btn-sm" id="udCoinBtn" style="width:100%;">Apply</button>
+            </div>
+          </div>
+
+          <h5 style="margin-bottom:10px;">Recent Transactions</h5>
+          ${(u.recentTransactions || []).map(t => `
+            <div style="padding:10px 12px;background:var(--card);border-radius:8px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;font-size:13px;">
+              <div>
+                <span class="badge ${t.amount >= 0 ? 'badge-success' : 'badge-danger'}">${t.amount >= 0 ? '+' : ''}${t.amount} 🪙</span>
+                <span style="margin-left:8px;color:var(--muted);">${escapeHtml(t.reason || t.type)}</span>
+              </div>
+              <div style="color:var(--muted);font-size:11px;white-space:nowrap;">${new Date(t.created_at).toLocaleString()}</div>
+            </div>
+          `).join('') || '<div style="color:var(--muted);margin-bottom:16px;">No transactions yet</div>'}
+
           <h5 style="margin-top:16px;margin-bottom:10px;">Recent Conversations</h5>
           ${(u.conversations || []).map(c => `
             <div style="padding:12px;background:var(--card);border-radius:8px;margin-bottom:8px;display:flex;justify-content:space-between;">
@@ -2338,7 +2454,72 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       } catch (e) {}
     }
 
+    async function saveUserEdit(userId) {
+      const name = getVal('udName');
+      if (!name) { showToast('Display name cannot be empty', true); return; }
+      const email = getVal('udEmail');
+      const ageRaw = getVal('udAge');
+      const age = ageRaw ? parseInt(ageRaw, 10) : null;
+      if (ageRaw && (isNaN(age) || age < 13 || age > 120)) { showToast('Age must be between 13 and 120', true); return; }
+      const gender = getSelectVal('udGender') || null;
+      const status = getSelectVal('udStatus');
+
+      const btn = document.getElementById('udSaveBtn');
+      btn.disabled = true; btn.innerText = 'Saving…';
+      try {
+        await apiFetch(`/admin/users/${userId}`, {
+          method: 'PUT',
+          body: JSON.stringify({ display_name: name, email, age, gender, status }),
+        });
+        showToast('User profile updated');
+        await viewUserDetail(userId);
+        loadUsers();
+      } catch (e) {
+        btn.disabled = false; btn.innerText = 'Save Changes';
+      }
+    }
+
+    async function applyCoinAdjustment(userId) {
+      const action = getSelectVal('udCoinAction');
+      const amountRaw = getVal('udCoinAmount');
+      const amount = parseInt(amountRaw, 10);
+      // Same validation the backend enforces (adjustUserCoins) — checked
+      // here too so an obviously-invalid submit never even reaches the
+      // network, instead of round-tripping just to get bounced back.
+      if (!amountRaw || isNaN(amount) || amount <= 0 || !Number.isInteger(Number(amountRaw))) {
+        showToast('Enter a valid positive whole number of coins', true);
+        return;
+      }
+      const reason = getVal('udCoinReason');
+      const verbLabel = action === 'add' ? 'Add' : 'Remove';
+      if (!confirm(`${verbLabel} ${amount} coins ${action === 'add' ? 'to' : 'from'} this user's balance?`)) return;
+
+      const btn = document.getElementById('udCoinBtn');
+      btn.disabled = true; btn.innerText = 'Applying…';
+      try {
+        const res = await apiFetch(`/admin/users/${userId}/coins`, {
+          method: 'POST',
+          body: JSON.stringify({ action, amount, reason }),
+        });
+        showToast(`Coins ${action === 'add' ? 'added' : 'removed'} — new balance: ${res.coin_balance} 🪙`);
+        await viewUserDetail(userId);
+        loadUsers();
+      } catch (e) {
+        btn.disabled = false; btn.innerText = 'Apply';
+      }
+    }
+
     // ── Stories CRUD ───────────────────────────────────────────────────────
+    // storyEngagementMap: story_id -> {totalPlays, totalUsers, ...}, sourced
+    // from GET /admin/analytics's storiesEngagement (one batched query for
+    // every story — see AdminService.getAnalytics) so every card in the
+    // Stories grid can show its real play/view count without firing one
+    // request per story. Populated by loadStories(), read by
+    // renderStoriesGrid(); if the analytics call fails for any reason the
+    // grid still renders fine, it just quietly omits the engagement line
+    // for that load rather than blocking on it.
+    let storyEngagementMap = {};
+
     async function loadStories() {
       try {
         allStoriesCache = await apiFetch('/admin/stories');
@@ -2346,6 +2527,17 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         renderStoriesGrid(allStoriesCache.filter(s => !s.is_challenge));
         const select = document.getElementById('characterStorySelect');
         select.innerHTML = allStoriesCache.map(s => `<option value="${s.id}">${escapeHtml(s.title)} ${s.is_challenge ? '🎯' : ''}</option>`).join('');
+      } catch (e) {}
+
+      // Fetch engagement numbers separately so a slow/failed analytics call
+      // never blocks the story list itself from rendering — the grid
+      // re-renders a second time once (if) this resolves, filling in the
+      // play-count line on each card.
+      try {
+        const data = await apiFetch('/admin/analytics');
+        storyEngagementMap = {};
+        (data.storiesEngagement || []).forEach(s => { storyEngagementMap[s.storyId] = s; });
+        renderStoriesGrid(allStoriesCache.filter(s => !s.is_challenge));
       } catch (e) {}
     }
 
@@ -2367,9 +2559,16 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           <div class="story-card-body">
             <div class="story-card-title">${escapeHtml(s.title)}</div>
             <div class="story-card-desc">${escapeHtml(s.about || 'No description')}</div>
-            <div style="font-size:11px;color:var(--muted);margin-bottom:12px;">
+            <div style="font-size:11px;color:var(--muted);margin-bottom:8px;">
               ${(s.characters || []).length} chars | ${(s.scenes || []).length} scenes | ${(s.variables || []).length} vars | ${s.cost_per_message}🪙/turn
             </div>
+            ${storyEngagementMap[s.id] ? `
+              <div style="display:flex;gap:10px;font-size:11px;color:var(--primary);font-weight:600;margin-bottom:12px;">
+                <span>👁 ${storyEngagementMap[s.id].totalPlays.toLocaleString()} plays</span>
+                <span style="color:var(--muted);font-weight:500;">•</span>
+                <span>${storyEngagementMap[s.id].totalUsers.toLocaleString()} users</span>
+              </div>
+            ` : `<div style="font-size:11px;color:var(--muted);margin-bottom:12px;">👁 — plays</div>`}
             <div style="display:flex;gap:8px;">
               <button onclick="editStory('${s.id}')" class="btn btn-secondary btn-sm" style="flex:1;">✏️ Edit</button>
               <button onclick="deleteStory('${s.id}')" class="btn btn-danger btn-sm">🗑</button>
@@ -2447,6 +2646,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setVal('storyRecentMessagesK', storyData.recent_messages_k ?? 8);
         setVal('storySummarizationCeiling', storyData.summarization_turn_ceiling ?? 25);
         setVal('storyScoringInstruction', storyData.scoring_instruction);
+        setVal('storyDisplayPlayCountOverride', storyData.display_play_count_override ?? '');
         setSelectVal('flagHintEnabled', storyData.hint_enabled !== false ? 'true' : 'false');
         setSelectVal('flagFastForwardEnabled', storyData.fast_forward_enabled !== false ? 'true' : 'false');
         setSelectVal('flagSuggestedReplies', storyData.suggested_replies_enabled !== false ? 'true' : 'false');
@@ -2477,6 +2677,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setVal('storyMaxContextTokens', 4000);
         setVal('storyRecentMessagesK', 8);
         setVal('storySummarizationCeiling', 25);
+        setVal('storyDisplayPlayCountOverride', '');
       }
       document.getElementById('storyModal').classList.add('active');
     }
@@ -2523,6 +2724,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         recent_messages_k: parseInt(getVal('storyRecentMessagesK')) || 8,
         summarization_turn_ceiling: parseInt(getVal('storySummarizationCeiling')) || 25,
         scoring_instruction: getVal('storyScoringInstruction') || null,
+        display_play_count_override: getVal('storyDisplayPlayCountOverride') !== '' ? parseInt(getVal('storyDisplayPlayCountOverride'), 10) : null,
         hint_enabled: getSelectVal('flagHintEnabled') === 'true',
         fast_forward_enabled: getSelectVal('flagFastForwardEnabled') === 'true',
         suggested_replies_enabled: getSelectVal('flagSuggestedReplies') === 'true',
@@ -2580,8 +2782,10 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
     // fills in real numbers once GET /admin/stories/:id/stats resolves.
     async function loadStoryStatsBar(id) {
       const bar = document.getElementById('storyStatsBar');
-      if (!id) { bar.style.display = 'none'; return; }
+      const overrideBar = document.getElementById('storyDisplayOverrideBar');
+      if (!id) { bar.style.display = 'none'; overrideBar.style.display = 'none'; return; }
       bar.style.display = 'flex';
+      overrideBar.style.display = 'flex';
       const statIds = ['storyStatPlays', 'storyStatUsers', 'storyStatSessions', 'storyStatMessages', 'storyStatCompletions', 'storyStatActive'];
       statIds.forEach(elId => { document.getElementById(elId).textContent = '…'; });
       try {
@@ -2821,6 +3025,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setSelectVal('cmIsActive', data.is_active === false ? 'false' : 'true');
         setSelectVal('cmIsFeatured', data.is_featured ? 'true' : 'false');
         setVal('cmFeaturedOrder', data.featured_order ?? '');
+        setVal('cmDisplayPlayCountOverride', (data.play_count !== undefined && data.play_count !== null && data.play_count !== '0') ? data.play_count : '');
       } else {
         ['cmTitle','cmCardImageVertical','cmSquareImage','cmAbout','cmWorldContext','cmObjective','cmOpeningPrompt','cmCharName','cmCharAvatar','cmCharPersona','cmCharSpeakingStyle','cmCharHardRules','cmScoringInstruction','cmFeaturedOrder'].forEach(id => setVal(id, ''));
         setImagePreview(document.getElementById('cmCardImageVertical_previewWrap'), '');
@@ -2833,6 +3038,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setVal('cmCostPerMessage', 9);
         setSelectVal('cmIsActive', 'true');
         setSelectVal('cmIsFeatured', 'false');
+        setVal('cmDisplayPlayCountOverride', '');
       }
       document.getElementById('challengeModeModal').classList.add('active');
     }
@@ -2864,6 +3070,11 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         is_active: getSelectVal('cmIsActive') === 'true',
         is_featured: getSelectVal('cmIsFeatured') === 'true',
         featured_order: getVal('cmFeaturedOrder') ? parseInt(getVal('cmFeaturedOrder')) : null,
+        // ChallengeEntity.play_count is stored as a string column — send it
+        // as one to match. This is the literal number shown to end users
+        // (see challenge.controller.ts mapCard); blank saves as '0', same
+        // as the schema default before any admin has set it.
+        play_count: getVal('cmDisplayPlayCountOverride') !== '' ? String(parseInt(getVal('cmDisplayPlayCountOverride'), 10)) : '0',
       };
 
       if (!payload.title) { showToast('Title is required', true); return; }
@@ -2896,8 +3107,10 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
     // whether the player won or lost, not just whether they finished.
     async function loadChallengeModeStatsBar(id) {
       const bar = document.getElementById('cmStatsBar');
-      if (!id) { bar.style.display = 'none'; return; }
+      const overrideBar = document.getElementById('cmDisplayOverrideBar');
+      if (!id) { bar.style.display = 'none'; overrideBar.style.display = 'none'; return; }
       bar.style.display = 'flex';
+      overrideBar.style.display = 'flex';
       const statIds = ['cmStatAttempts', 'cmStatPlayers', 'cmStatMessages', 'cmStatWinRate', 'cmStatAvgScore'];
       statIds.forEach(elId => { document.getElementById(elId).textContent = '…'; });
       try {
@@ -3410,8 +3623,8 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         tr.innerHTML = `
           <td>${p.sort_order ?? 0}</td>
           <td>🪙 ${p.coins}</td>
-          <td>$${Number(p.price).toFixed(2)}</td>
-          <td>${p.original_price ? `<span style="text-decoration:line-through;color:var(--muted);">$${Number(p.original_price).toFixed(2)}</span>` : '—'}</td>
+          <td>₹${Number(p.price).toFixed(0)}</td>
+          <td>${p.original_price ? `<span style="text-decoration:line-through;color:var(--muted);">₹${Number(p.original_price).toFixed(0)}</span>` : '—'}</td>
           <td>${p.is_popular ? '<span class="badge badge-warning">⭐ Popular</span>' : '—'}</td>
           <td>${p.is_active ? '<span class="badge badge-success">Active</span>' : '<span class="badge">Hidden</span>'}</td>
           <td>
@@ -3493,7 +3706,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           <td>${o.sort_order ?? 0}</td>
           <td><strong>${escapeHtml(o.title)}</strong></td>
           <td>🪙 ${o.coins}</td>
-          <td>$${Number(o.price).toFixed(2)}</td>
+          <td>₹${Number(o.price).toFixed(0)}</td>
           <td>${o.discount_percent ? `${o.discount_percent}%` : '—'}</td>
           <td>${o.expires_at ? new Date(o.expires_at).toLocaleString() : '—'}</td>
           <td>${o.is_active ? '<span class="badge badge-success">Active</span>' : '<span class="badge">Hidden</span>'}</td>
