@@ -688,6 +688,27 @@ Provide the final output with all fields fully filled in (Title, Genres, About, 
           </div>
 
           <div class="table-card" style="padding: 24px;">
+            <h3 style="margin-bottom:10px;">🎭 7 Rules for Premium, Realistic Cinematic Stories</h3>
+            <p style="color:var(--muted); font-size:13px; line-height:1.8;">
+              Follow these design guidelines to make your stories feel extremely high-end and prevent common AI roleplay bugs:<br><br>
+              
+              <strong style="color:var(--text);">1. The 15-Message Climax Gate (Pacing):</strong> Never let the player trigger an ending immediately. On the scene gating the ending, add an exit condition like <code>message_count_gte: 15</code>. This ensures the player has at least 15 messages of interaction to build evidence or trust before they can win or lose.<br><br>
+              
+              <strong style="color:var(--text);">2. Show, Don't Tell (Emotional Depth):</strong> Instruct the LLM in Story Rules to describe physical reactions and sensory details instead of naming feelings. E.g. write <em>"Rathore apni ungliyan table par tap karne laga, maathe par shikan thi"</em> instead of <em>"Rathore gusse mein tha."</em><br><br>
+              
+              <strong style="color:var(--text);">3. Attitudinal Shifts (Variable Tuning):</strong> Define how NPCs act based on variable levels inside their Persona. E.g. <em>"Agar trust 40 se kam hai toh be-rukhi se jawab do aur sawal pucho. Agar trust 70+ hai toh case secrets share karo."</em> This makes variables feel alive.<br><br>
+              
+              <strong style="color:var(--text);">4. Chemistry & Interjections (NPC Banter):</strong> In multi-character scenes, instruct NPCs to talk to each other, interrupt, or roll their eyes at each other. They should not only speak to the player but have their own distinct chemistry.<br><br>
+              
+              <strong style="color:var(--text);">5. Progressive Clue Drips (Loop Prevention):</strong> Ensure characters build upon already revealed details rather than looping on the same discovery. Add a rule: <em>"Once a clue (like Vasant's badge) is revealed, do not repeat the discovery dialogue. Shift focus to analyzing it."</em><br><br>
+              
+              <strong style="color:var(--text);">6. Loss Priority on Ties (High Stakes):</strong> If a player reaches the ending thresholds for both Win and Loss on the same turn, the Loss trigger must have a higher <code>Priority</code> (e.g. 2) than the Win trigger (e.g. 1) so that danger feels real.<br><br>
+              
+              <strong style="color:var(--text);">7. Actionable Hooks (Opening Prompt):</strong> Always write the Opening Narrator Prompt in Hinglish, ending with a character's direct question or action targeting the player, so the player knows exactly how to respond on Turn 1.
+            </p>
+          </div>
+
+          <div class="table-card" style="padding: 24px;">
             <h3 style="margin-bottom:10px;">Checklist before saving a new story</h3>
             <p style="color:var(--muted); font-size:13px; line-height:1.9;">
               ☐ Every variable scaled 0-100 &nbsp;·&nbsp;
