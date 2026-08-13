@@ -105,10 +105,10 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         colors: [
-                          Colors.black.withOpacity(0.2),
+                          Colors.black.withOpacity(0.15),
                           Colors.transparent,
-                          Colors.black.withOpacity(0.4),
-                          AppTheme.background,
+                          Colors.black.withOpacity(0.15),
+                          Colors.black.withOpacity(0.35),
                         ],
                         stops: const [0.0, 0.3, 0.7, 1.0],
                         begin: Alignment.topCenter,
@@ -121,13 +121,13 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                     bottom: 0,
                     left: 0,
                     right: 0,
-                    height: 120,
+                    height: 70,
                     child: Container(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           colors: [
                             AppTheme.background.withOpacity(0.0),
-                            AppTheme.background.withOpacity(0.6),
+                            AppTheme.background.withOpacity(0.45),
                             AppTheme.background,
                           ],
                           begin: Alignment.topCenter,
@@ -201,25 +201,50 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
 
                   const SizedBox(height: 20),
 
+                  // ── Goal — distinct from "Your Role" below.
+                  if (story.goalText != null && story.goalText!.trim().isNotEmpty) ...[
+                    const _SectionHeader(title: 'Goal'),
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppTheme.surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.white.withOpacity(0.08)),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.my_location_rounded, color: AppTheme.primary, size: 18),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              story.goalText!,
+                              style: const TextStyle(color: AppTheme.textHigh, fontSize: 14, height: 1.5),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+
                   // ── About ───────────────────────────────────────────────────
-                  // Moved ahead of Role/Goal/Scene Images: the player should
-                  // learn what the story is about first, before their role,
-                  // their objective, and only then a preview of the scenes.
-                  _SectionHeader(title: 'About'),
+                  const _SectionHeader(title: 'About'),
                   const SizedBox(height: 10),
                   Text(
                     story.about ?? 'Step into this living story world where your choices shape the narrative.',
                     style: const TextStyle(color: AppTheme.textMuted, fontSize: 14, height: 1.6),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 20),
+
+                  // ── Cast & Characters Roster ────────────────────────────────
+                  _buildCharactersRoster(story),
 
                   // ── Player Role Section ─────────────────────────────────────
-                  // Deliberately NOT listing the story's NPCs here. Kavana's
-                  // detail page shows only the player's own role — every other
-                  // character is discovered naturally inside the story itself,
-                  // through narration and dialogue, not a cast roster upfront.
                   if (story.playerRoleName != null || story.playerRoleDescription != null) ...[
-                    _SectionHeader(title: 'Your Role'),
+                    const _SectionHeader(title: 'Your Role'),
                     const SizedBox(height: 10),
                     Container(
                       width: double.infinity,
@@ -253,46 +278,10 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
-                  ],
-
-                  // ── Goal — distinct from "Your Role" above. Role is WHO the
-                  // player is; Goal is WHAT they're trying to accomplish. These
-                  // used to show near-identical text (both pulled from
-                  // playerRoleDescription) — Goal now comes from the story's
-                  // first scene objective, which is always story-specific.
-                  if (story.goalText != null) ...[
-                    _SectionHeader(title: 'Goal'),
-                    const SizedBox(height: 10),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: AppTheme.surface,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: Colors.white.withOpacity(0.08)),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(Icons.my_location_rounded, color: AppTheme.primary, size: 18),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              story.goalText!,
-                              style: const TextStyle(color: AppTheme.textHigh, fontSize: 14, height: 1.5),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 20),
                   ],
 
                   // ── Image Gallery (Scene Images) ────────────────────────────
-                  // Now comes AFTER About/Your Role/Goal — the player learns
-                  // what the story is about, who they are, and what they're
-                  // trying to do before seeing scene previews.
                   if (hasGallery) ...[
                     _buildGallery(story),
                     const SizedBox(height: 20),
@@ -424,6 +413,102 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  // ── Cast & Characters Roster ──────────────────────────────────────────────
+
+  Widget _buildCharactersRoster(Story story) {
+    if (story.allCharacters.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _SectionHeader(title: 'Cast & Characters'),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 90,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            itemCount: story.allCharacters.length,
+            itemBuilder: (context, index) {
+              final char = story.allCharacters[index];
+              final avatarUrl = char.avatarUrl;
+              return Container(
+                width: 200,
+                margin: const EdgeInsets.only(right: 12),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppTheme.surfaceElevated,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: char.isPrimary 
+                        ? AppTheme.primary.withOpacity(0.45) 
+                        : Colors.white.withOpacity(0.06),
+                    width: char.isPrimary ? 1.5 : 1.0,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: char.isPrimary ? AppTheme.primary : Colors.white24,
+                          width: char.isPrimary ? 1.5 : 1.0,
+                        ),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(22),
+                        child: avatarUrl != null && avatarUrl.isNotEmpty
+                            ? CachedNetworkImage(
+                                imageUrl: avatarUrl,
+                                fit: BoxFit.cover,
+                                placeholder: (_, __) => Container(color: AppTheme.surface),
+                                errorWidget: (_, __, ___) => const Icon(Icons.person_rounded, color: Colors.white38, size: 20),
+                              )
+                            : const Icon(Icons.person_rounded, color: Colors.white38, size: 20),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            char.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppTheme.textHigh,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            char.roleOfCharacter ?? (char.isPrimary ? 'Primary Character' : 'NPC'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppTheme.textMuted,
+                              fontSize: 10,
+                              height: 1.2,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 20),
+      ],
     );
   }
 

@@ -63,7 +63,22 @@ Each variable: `name`, `label`, `initial_value`, `min`, `max`, `display`, and **
 
 ## A.5 Scenes tab
 
-Each scene: `id`, `name`, `description`, `objective`, `location`, `relevant_world_keys` (optional), `active_character_ids` (optional), **🏁 Mark as Ending Scene**. Full authoring rules in **Part B.5**.
+Each scene contains:
+- `id`: Unique identifier (e.g. `scene_start`, `scene_middle`).
+- `name`: Display name shown in the chat header (e.g. `Pehla Kadam`).
+- `description`: Internal context for the scene.
+- `objective`: LLM-facing scene goal (e.g. "Player must find the police insignia").
+- `location`: In-game setting location (e.g. "Shimla Police Station").
+- `relevant_world_keys`: World state variables referenced in this scene.
+- `active_character_ids`: IDs of characters present in this scene.
+- **🏁 Mark as Ending Scene**: Set to true if reaching this scene completes/ends the story.
+- **Authored Choices (Options)**: Pre-written actions/branching choices. Each choice has:
+  * `id`: Unique identifier for the choice (e.g., `trust_rathore`).
+  * `text`: The Hinglish action/dialogue text shown to the player (e.g., *"Rathore ko bharosa dilao"*).
+  * `stat_effects`: JSON object describing how choosing this option updates variables (e.g., `{"bharosa": 5}`).
+  * `leads_to_scene_id`: Scene ID to transition to if chosen (leave empty if it doesn't change the scene).
+
+Full authoring rules in **Part B.5** and **Part B.8**.
 
 ## A.6 Triggers tab — completion rules
 
@@ -168,42 +183,51 @@ The engine allows every variable to increase or decrease turn to turn — this w
 
 - The AI judges `variable_updates` every turn based on `update_hint`, your Story Rules text, and the variable's label — write the label and `update_hint` so it's unambiguous what "moving" the variable means in-story.
 
-## B.4 Story Completion Rules (the part most likely to go wrong — read carefully)
+## B.4 Story Completion & Scene Transition Rules (the part most likely to go wrong — read carefully)
 
 A trigger is: **one or more conditions (AND'd together) → one action.**
 
-- **Never gate an ending scene behind a single condition.** Require at least two, ideally from different roles — e.g. `sabooth >= 80 AND khatra <= 40` (progress high AND risk still low), never just `sabooth >= 80` alone. A single AI-judged variable can spike in one turn; requiring two independent variables (or a variable AND a message-count floor) to align at once is what actually prevents a story from ending after three messages.
-- **Use `priority`** so that if two triggers could fire the same turn, the intended one wins. Give "lose"/"bad ending" triggers a higher priority than "win" triggers, so a simultaneous match resolves toward the safer, more dramatically coherent outcome.
+- **Always use deterministic triggers for scene transitions:** The engine validates LLM-suggested scene transitions against scene `exit_conditions`, but the LLM is highly unreliable at suggesting transitions on its own and variables often climb faster than the LLM can respond, leading to deadlocks. **Never rely on the LLM to transition between your main progression scenes (e.g., `scene_start` -> `scene_middle` -> `scene_end`).** Always define explicit triggers that force these transitions when a variable crosses a threshold:
+  ```
+  trig_start_to_middle  priority: 1
+    conditions: [suraag >= 20]
+    action: scene_transition → scene_middle
+  
+  trig_middle_to_end    priority: 2
+    conditions: [suraag >= 50]
+    action: scene_transition → scene_end
+  ```
+- **Never gate an ending scene behind a single condition.** Require at least two, ideally from different roles — e.g. `sabooth >= 85 AND khatra <= 35 AND bharosa >= 60` (progress high, risk low, and trust high), never just `sabooth >= 85` alone. A single AI-judged variable can spike in one turn; requiring two independent variables (or a variable AND a message-count floor) to align at once is what actually prevents a story from ending after three messages.
+- **Use `priority`** so that if two triggers could fire the same turn, the intended one wins. Give "lose"/"bad ending" triggers a higher priority than "win" triggers (e.g., priority 20 for loss, 10 for win), so a simultaneous match resolves toward the safer, more dramatically coherent outcome.
 - **Author multiple ending scenes** — a clean win, a costly win, and a loss/tragic ending as separate `is_ending: true` scenes, each behind its own AND'd trigger. This gives the story real outcome variety instead of one single ending.
 - **Set Min Messages Before Ending explicitly** (40-60 for a full story). This is a hard engine floor — no ending scene can close the story out before this many player messages, no matter what any trigger's variables say. If left blank the engine defaults to a conservative 15, which is a safety net, not a target.
 - **Set Target Message Count explicitly** (60-100). This is soft guidance told directly to the AI so it paces scenes and variable movement toward that length rather than rushing. It does nothing on its own without Min Messages Before Ending — always set both together.
-- A `message_count_gte` condition is useful as a **second AND'd condition** on any ending trigger, not just as a standalone pacing trigger — e.g. `sabooth >= 80 AND message_count_gte 50` guarantees the ending is both narratively and temporally earned.
 
 **Worked example** — a crime-thriller with `sabooth` (0-100, progress) and `khatra` (0-100, risk):
 
 ```
 trig_clean_win   priority: 10
-  conditions: [sabooth >= 85, khatra <= 35]
+  conditions: [sabooth >= 85, khatra <= 35, bharosa >= 60]
   action: scene_transition → scene_reveal_clean   (is_ending: true)
 
 trig_costly_win  priority: 5
   conditions: [sabooth >= 70, khatra >= 60]
   action: scene_transition → scene_reveal_costly  (is_ending: true)
-
-trig_forced_loss priority: 20
-  conditions: [khatra >= 90]
-  action: scene_transition → scene_caught         (is_ending: true)
 ```
 
 ## B.5 Scene Writing Rules
 
 - Structure a story as **4-6 scenes**: an opening/hook scene, 2-3 rising-action scenes, and one or more finale scenes flagged as endings.
 - The **Objective** field is read directly by the AI every turn while the player is in that scene — write it as an instruction to the AI ("Player must learn X before Y"), not as flavor text for the player.
-- Leave **Active Character IDs** blank unless a scene genuinely should exclude certain NPCs (a private confrontation, a solo moment).
+- Leave **Active Character IDs** blank unless a scene genuinely should exclude certain NPCs (a private confrontation, a solo moment). In your opening scene, only keep the first 1-2 introductory characters active to maintain a focused start, and add others to subsequent scenes.
 - Use **Relevant World Keys** only if the scene needs specific `initial_world_state` facts injected (weather, time of day) — most scenes don't need this.
 
 ## B.6 Character Writing Rules
 
+- **Use Simple, Consistent Names:** The character name configured in the database must match exactly what the dialogue prefix uses (e.g. use **`Rathore`** instead of `SI Rajesh Rathore`). 
+  * If you write `SI Rajesh Rathore` as the database name, the LLM will naturally shorten it to `Rathore:` in dialogue (because full names look unnatural in chat).
+  * This causes the regex parser to fail to match the speaker, triggering a fallback that appends the database name before the text, resulting in a duplicate name prefix rendering bug (`SI Rajesh Rathore: Rathore: "..."`).
+  * **Rule:** Configure character names as simple 1-2 word names that are natural for chat dialogue (e.g., `Rathore`, `Anjali`, `Suru`). Save the formal title for character bios/description fields.
 - **Persona Prompt is the highest-leverage field.** Write 4-8 sentences: who they are, what they want, how they carry themselves, and one specific quirk or tell that makes them memorable.
 - **Hard Rules should be concrete, enforceable constraints** — "never confirms X before Y," "never breaks formal tone even when angry" — not vague personality notes. These are treated as hard limits by the AI, not flavor.
 - **Character Memories** feed directly into the live prompt as facts the character already knows before the story starts — use these for backstory the character should reference naturally without the player having to ask first.
@@ -216,16 +240,104 @@ trig_forced_loss priority: 20
 - If writing example turns for reference, use `CharacterName: "line"` format.
 - Never write a multi-line monologue block for one character as an example — the engine will never produce that at runtime, and it teaches the wrong pattern to whoever reads it.
 
-## B.8 Hint Generation Rules
+## B.8 Hint & Pre-authored Options (Choices) Rules
 
-- `hint_rules` should point the player toward an *action*, not reveal an *answer* — "suggest asking [character] about [topic]" rather than "the answer is [fact]."
-- Keep it to 1-2 sentences; the engine turns this into 2-3 short tappable suggestions when the player taps Hint.
+- **OPTIONS (Pre-authored Choices) vs HINTS (Dynamic):** 
+  * **Options (Predefined Choices)**: Pre-written Hinglish branching options configured under a scene. When the player taps an Option:
+    1. The Option's text is sent to the chat feed as the player's message.
+    2. The Option's `stat_effects` are applied immediately to variables (e.g. `{"bharosa": 5}`).
+    3. The Option's `leads_to_scene_id` is followed, changing the scene (if specified).
+    4. If you want the player to have a choice-driven narrative, configure 2-3 options per scene.
+  * **Hints**: Dynamic Hinglish suggestions generated by the LLM (using `hint_rules` and conversation history) when a player gets stuck and requests help.
+  * **Context-Aware Bulb Button (`💡`)**: In the UI, the bulb button is context-aware. If choices are configured for the current scene, tapping the bulb shows them as **OPTIONS**. If choices are empty, tapping the bulb requests and displays **HINTS** from the server.
+  * **Pure Free-Text Mode**: If you want a pure chat game (no predefined button choices, only free text), leave the `choices` block empty (`[]` or null) in all scenes. Tapping the bulb will then only ever generate dynamic HINTS.
+- `hint_rules` should point the player toward an *action*, not reveal an *answer* — "suggest asking [character] about [topic]" rather than "the answer is [fact]." Keep it to 1-2 sentences.
 
 ## B.9 Goal & Objective Rules
 
 - **Mission Goal** (story-level) is the headline "what am I trying to do," shown to the player in the intro.
 - **Scene Objective** (per scene) is the concrete, AI-facing instruction for what should happen before that scene can end.
 - These two should nest: every scene's objective is one step toward the Mission Goal, and the finale scene's objective should read like the Mission Goal's resolution.
+
+# PART C — AI Prompt Template for Perfect Story Generation
+
+Copy and paste this prompt to ChatGPT or Claude to generate a perfectly formatted story that follows all engine rules and runs without errors.
+
+```text
+You are a senior game designer and writer for the "Kirdar" interactive AI chat-roleplay app. 
+Write a complete, structured story database schema in Hinglish (Hindi in Roman script) following these exact rules:
+
+1. Naming: Keep character names simple (e.g., "Rathore", NOT "SI Rajesh Rathore"). Avoid titles/ranks in names.
+2. Narration language: All internal database fields (like about, world_description, scene.objective, scene.description, play_guide_text) must be written in romanized Hinglish (e.g. "Rathore ka trust scale up karna hai" instead of "Increase trust"). This forces the LLM to write narration in Hinglish instead of English.
+3. Dialogue & word limit:
+   - Dialogue example lines must be short conversational chats (8-14 words).
+   - Rules must instruct the LLM: "Limit turns to 60-70 words total. Narration: 1 sentence (8-12 words). Dialogue: 1-2 lines (8-14 words each)."
+4. Loop Prevention: Rules must instruct: "Never repeat clue discovery dialogues. Once a clue/fact (badge, diary, weapon) is mentioned, characters must build upon it or pivot to a new topic."
+5. Scenes & Triggers:
+   - Provide 3 scenes: Opening, Middle, and Ending (is_ending: true).
+   - Scale variables 0-100 (e.g., "suraag", "trust", "shak").
+   - Create triggers for transitioning scenes (e.g., when "suraag" >= 30, transition to middle scene).
+6. Realistic & Addictive Storytelling Rules:
+   - Show, Don't Tell: Write rules instructing the LLM to convey emotions through expressions, gestures, and atmospheric details (e.g., voice shaking, cold sweat, tense silence) instead of naming emotions directly.
+   - Information Drip: Pacing must be a slow burn. Keep the player hooked by revealing clues gradually.
+   - Validate Player Input: The AI characters must react dynamically to the player's specific tone (catching lies, reacting to pressure, softening to empathy) rather than proceeding with static replies.
+   - Multi-Character Interjections: In multi-character scenes, characters must interact, interrupt, or contradict each other to show realistic chemistry and conflict.
+
+Provide the final output with all fields fully filled in (Title, Genres, About, World Description, Player Role Name, Player Role Description, Mission Goal, Variables, Characters, Scenes, Choices, and Triggers).
+```
+
+# PART D — Form Settings Explainer & Genre Blueprints
+
+This section explains the mechanics of Kirdar's settings and how to tune them for Crime Thriller, Horror, Romance, and College Drama genres, as well as cinematic character chemistry.
+
+## D.1 What Every Form Field Means (Mechanics)
+1. **Opening Narrator Prompt**: This dictates the absolute first turn of the game. It must contain 1 sentence of italicized narration in Hinglish (setting the scene) and 1 line of character dialogue ending on a question/hook. It primes the AI's language, formatting, and pacing.
+2. **Update Hint (Variables)**: Tells the LLM exactly what player actions increase or decrease a variable (scale 0-100). The engine reads this live every turn next to the variable values to make realistic, bidirectional adjustments.
+3. **Exit Conditions (Scenes)**: A mechanical gate. The AI cannot advance the story past this scene unless all conditions listed here (e.g. `suraag >= 30`) are true, preventing the LLM from rushing through the story too fast.
+4. **Triggers (completion rules)**: Predefined database logic ("When trust >= 80 AND evidence >= 60, transition to scene_win"). This runs deterministically without calling the AI, guaranteeing the story ends correctly.
+5. **Story Rules**: Constraints written to guide the LLM's roleplaying (e.g. "Do not reveal the culprit until scene_end", "Speak coldly if trust is under 30").
+
+## D.2 Genre-Specific Blueprint Recipes
+
+### 🕵️ 1. Crime / Thriller / Mystery
+* **Core variables**: `suraag` (Progress: 0-100), `shak` (Risk: 0-100).
+* **Update Hints**: 
+  * `suraag`: Rises when the player asks investigative questions or examines physical scenes. Falls if they make random/unrelated queries.
+  * `shak`: Rises when the player acts suspicious, lies, or threatens NPCs. Falls when they act professional or cooperative.
+* **Exit Conditions**: Set `suraag >= 40` for Scene 1 to ensure the player actually uncovers the first clue before advancing.
+* **Pacing config**: `{"pacing": "slow_burn"}`.
+* **Story Rules**: *"Never reveal the killer's name or clue secrets until the finale scene. Rathore behaves suspiciously if shak >= 50."*
+
+### 🧟 2. Horror / Survival
+* **Core variables**: `sanity` (Progress: 0-100), `danger` (Risk: 0-100).
+* **Update Hints**:
+  * `sanity`: Starts at 100. Falls when the player faces horrifying sounds/visions or acts panicky. Rises slightly if they stay calm and find safe rooms.
+  * `danger`: Rises on slow play or dangerous moves. Falls when hiding.
+* **Pacing config**: `{"pacing": "intense_urgency"}`.
+* **Consequences**: Schedule consequences to fire scary encounters (sounds, footsteps, shadows) as sanity falls under 40.
+
+### 💖 3. Romance / Korean Drama
+* **Core variables**: `chemistry` (Progress: 0-100), `misunderstanding` (Risk: 0-100).
+* **Update Hints**:
+  * `chemistry`: Rises when sharing vulnerable secrets or acts of care. Falls if cold/dismissive.
+  * `misunderstanding`: Rises when secrets are kept or others interject.
+* **Pacing config**: `{"pacing": "slow_burn"}`.
+* **Story Rules**: *"Characters must communicate with high emotional stakes, hiding their true feelings with awkward smiles or tense silences (Show, Don't Tell)."*
+
+### 🏫 4. College Drama / Slice of Life
+* **Core variables**: `reputation` (Progress: 0-100), `stress` (Risk: 0-100).
+* **Update Hints**:
+  * `reputation`: Rises when acting cool/helpful or passing tests. Falls if caught doing mischief.
+  * `stress`: Rises under peer pressure or test prep. Falls when hanging out at the canteen.
+
+## D.3 Cinematic NPC Dynamic Rules (Movie-like realism)
+To make your stories feel like dynamic, realistic movies with high-quality character interactions:
+1. **Dynamic Interjections (Inter-NPC chemistry)**:
+   * Write in character instructions: *"NPCs must interrupt or react to each other, not just the player. If Rathore makes a statement, Malhotra can cut in with a warning glance or a dismissive gesture."*
+2. **NPC Attitudinal Shifts (Variable-driven responses)**:
+   * Write in character Persona/Hard Rules: *"If trust is >= 70, behave warm, share secrets, and speak in long dialogues (12-14 words). If trust is <= 30, behave cold, defensive, and respond in short, formal 1-word or 5-word phrases."*
+3. **Mid-Scene Interruptions (Real-time Movie Entries)**:
+   * Set up a Trigger or scheduled consequence: *"When message_count >= 15, trigger a consequence: Malhotra enters the room suddenly, cutting off the conversation, and demands to see the file."* This forces the story to stay movable and cinematic.
 
 ---
 

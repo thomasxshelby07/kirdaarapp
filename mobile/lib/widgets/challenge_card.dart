@@ -67,11 +67,10 @@ class _ChallengeCardState extends State<ChallengeCard> {
                     gradient: LinearGradient(
                       colors: [
                         Colors.transparent,
-                        Colors.black.withOpacity(0.18),
-                        Colors.black.withOpacity(0.78),
-                        Colors.black.withOpacity(0.95),
+                        Colors.black.withOpacity(0.15),
+                        Colors.black.withOpacity(0.55),
                       ],
-                      stops: const [0.0, 0.4, 0.7, 1.0],
+                      stops: const [0.0, 0.6, 1.0],
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                     ),

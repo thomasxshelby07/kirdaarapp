@@ -101,18 +101,9 @@ class Story {
       gallery = List<String>.from(galleryData);
     }
 
-    // Goal = the first authored scene's objective, distinct from
-    // playerRoleDescription (identity). Falls back to mission_goal
-    // (challenge-mode field) if a story has no scenes for some reason.
-    String? goal;
-    final scenesData = json['scenes'];
-    if (scenesData is List && scenesData.isNotEmpty) {
-      final firstScene = scenesData.first;
-      if (firstScene is Map && firstScene['objective'] != null) {
-        goal = firstScene['objective'].toString();
-      }
-    }
-    goal ??= json['mission_goal'];
+    // Goal = the player-facing objective written in the Basic Info tab,
+    // kept completely separate from the internal AI scene objective to prevent spoilers.
+    final goal = json['mission_goal']?.toString();
 
     return Story(
       id: json['id']?.toString() ?? '',

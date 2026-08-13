@@ -759,7 +759,8 @@ export class CatalogService implements OnModuleInit {
     const storyIds = conversations.map((c) => c.story_id);
     const stories = await this.storyRepository.find({ where: { id: In(storyIds) } });
     const storiesWithChars = await this.attachPrimaryCharacters(stories);
-    const storyMap = new Map(storiesWithChars.map((s) => [s.id, s]));
+    const storiesWithCounts = await this.attachPlayCounts(storiesWithChars);
+    const storyMap = new Map(storiesWithCounts.map((s) => [s.id, s]));
 
     // Preserve most-recently-active ordering from the conversations query,
     // and attach light progress info the client can show on the card.

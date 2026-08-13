@@ -612,11 +612,72 @@ trig_forced_loss priority: 20   conditions: [khatra >= 90]                  → 
           </div>
 
           <div class="table-card" style="padding: 24px;">
-            <h3 style="margin-bottom:10px;">Dialogue, Hint & Goal Rules</h3>
+            <h3 style="margin-bottom:10px;">Dialogue, Hint, Options & Narration Rules</h3>
             <p style="color:var(--muted); font-size:13px; line-height:1.7;">
-              <strong style="color:var(--text);">Dialogue:</strong> any example dialogue you write should be Hinglish, chat-length, and never a multi-line monologue for one character — the engine will never produce that at runtime.<br><br>
-              <strong style="color:var(--text);">Hints:</strong> point toward an action ("suggest asking X about Y"), never reveal the answer directly.<br><br>
+              <strong style="color:var(--text);">Dialogue & Naming Consistency:</strong> Keep character names in the database simple (e.g. <code>Rathore</code> instead of <code>SI Rajesh Rathore</code>). If you write a long formal name, the LLM naturally shortens it to <code>Rathore:</code> in chat, which fails parsing and falls back to a duplicate prefix bug like <code>SI Rajesh Rathore: Rathore: "..."</code>. All dialogue example lines must use short conversational Hinglish (Hindi in Roman script), chat-length (8-14 words), and never be a monologue.<br><br>
+              
+              <strong style="color:var(--text);">Hinglish Narration (Italics):</strong> If the LLM generates narration in English, it is because it is copying the language of your scene's <code>Objective</code>, <code>Description</code>, or <code>World Description</code>. **Write these internal config fields in Hinglish** (e.g., *"Player ko rathore ka trust jeetna hai"* instead of *"Player must gain trust"*) to force the LLM to output narration in Hinglish.<br><br>
+
+              <strong style="color:var(--text);">Movable Story Flow & Loop Prevention (Aage Badhna aur Loops Rokna):</strong>
+              LLMs tend to loop and repeat the same dialogues if they get stuck in a scene. **To ensure a dynamic, forward-moving story:**
+              * **Instruction in Story Rules:** Explicitly add a rule: *"Once a clue or fact is revealed (e.g., badge found, diary read), the character must never repeat the discovery dialogue. Build upon it, introduce new details, or change the topic to push the conversation forward."*
+              * **Deterministic transitions:** Always use triggers to advance scenes once objectives are met. If you stay in one scene too long, the LLM has nothing new to say and will loop.
+              * **Word Budget & Structure:** Target 60-70 words total per turn (Narration: 1 sentence of 8-14 words; Dialogue: 1-2 lines of 8-14 words each). Never exceed 80 words.<br><br>
+
+              <strong style="color:var(--text);">Options (Predefined Choices) vs Hints (Dynamic):</strong> 
+              If a scene has <code>choices</code>, they show as <strong>OPTIONS</strong> above the input bar. Tapping one sends the choice text to the chat/AI, applies its <code>stat_effects</code>, and changes the scene if a <code>leads_to_scene_id</code> is set. If choices are empty (<code>[]</code>), the bulb button <code>💡</code> will exclusively generate dynamic <strong>HINTS</strong>. To run a pure text/chat game with no options, leave the choices array empty in all scenes.<br><br>
+
               <strong style="color:var(--text);">Goals:</strong> Mission Goal (story-level) is the headline want; each scene's Objective is one concrete step toward it; the finale scene's Objective should read like the Mission Goal's resolution.
+            </p>
+          </div>
+
+          <div class="table-card" style="padding: 24px;">
+            <h3 style="margin-bottom:10px;">🤖 AI Prompt Template for Perfect Story Generation</h3>
+            <p style="color:var(--muted); font-size:13px; line-height:1.7; margin-bottom:12px;">
+              Copy-paste this prompt to ChatGPT or Claude to generate a perfectly formatted story that follows all engine guidelines and runs without issues.
+            </p>
+            <textarea readonly style="width: 100%; height: 380px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; color: var(--text); font-family: monospace; font-size: 11px; padding: 12px; resize: vertical;" onclick="this.select();">You are a senior game designer and writer for the "Kirdar" interactive AI chat-roleplay app. 
+Write a complete, structured story database schema in Hinglish (Hindi in Roman script) following these exact rules:
+
+1. Naming: Keep character names simple (e.g., "Rathore", NOT "SI Rajesh Rathore"). Avoid titles/ranks in names.
+2. Narration language: All internal database fields (like about, world_description, scene.objective, scene.description, play_guide_text) must be written in romanized Hinglish (e.g. "Rathore ka trust scale up karna hai" instead of "Increase trust"). This forces the LLM to write narration in Hinglish instead of English.
+3. Dialogue & word limit:
+   - Dialogue example lines must be short conversational chats (8-14 words).
+   - Rules must instruct the LLM: "Limit turns to 60-70 words total. Narration: 1 sentence (8-12 words). Dialogue: 1-2 lines (8-14 words each)."
+4. Loop Prevention: Rules must instruct: "Never repeat clue discovery dialogues. Once a clue/fact (badge, diary, weapon) is mentioned, characters must build upon it or pivot to a new topic."
+5. Scenes & Triggers:
+   - Provide 3 scenes: Opening, Middle, and Ending (is_ending: true).
+   - Scale variables 0-100 (e.g., "suraag", "trust", "shak").
+   - Create triggers for transitioning scenes (e.g., when "suraag" >= 30, transition to middle scene).
+6. Realistic & Addictive Storytelling Rules:
+   - Show, Don't Tell: Write rules instructing the LLM to convey emotions through expressions, gestures, and atmospheric details (e.g., voice shaking, cold sweat, tense silence) instead of naming emotions directly.
+   - Information Drip: Pacing must be a slow burn. Keep the player hooked by revealing clues gradually.
+   - Validate Player Input: The AI characters must react dynamically to the player's specific tone (catching lies, reacting to pressure, softening to empathy) rather than proceeding with static replies.
+   - Multi-Character Interjections: In multi-character scenes, characters must interact, interrupt, or contradict each other to show realistic chemistry and conflict.
+
+Provide the final output with all fields fully filled in (Title, Genres, About, World Description, Player Role Name, Player Role Description, Mission Goal, Variables, Characters, Scenes, Choices, and Triggers).</textarea>
+            <p style="color:var(--primary); font-size:11px; margin-top:6px; font-weight:600;">💡 Tip: Click inside the box to select all, copy, and paste it directly to ChatGPT/Claude!</p>
+          </div>
+
+          <div class="table-card" style="padding: 24px;">
+            <h3 style="margin-bottom:10px;">📐 Advanced Genre-Specific Blueprints & Mechanics Explainer</h3>
+            <p style="color:var(--muted); font-size:13px; line-height:1.7;">
+              <strong style="color:var(--text);">What Every Form Field Means:</strong><br>
+              • <strong>Opening Narrator Prompt:</strong> Generates the absolute first turn of the game. Priming is everything: write it in Hinglish, 1 sentence narration, 1 line of dialogue ending in a question to start off.<br>
+              • <strong>Update Hint (Variables):</strong> Tell the AI exactly what player choices increase/decrease a variable. Injected live next to variables to guide AI's turn-by-turn math.<br>
+              • <strong>Exit Conditions (Scenes):</strong> A mechanical gate to prevent AI from jumping ahead of the plot too early.<br>
+              • <strong>Triggers:</strong> Deterministic DB logic that triggers consequence text or scene changes when thresholds align.<br><br>
+
+              <strong style="color:var(--text);">🎭 Genre Blueprint Recipes:</strong><br>
+              • 🕵️ <strong>Crime & Mystery:</strong> Variables like <code>suraag</code> (0-100) and <code>shak</code> (0-100). Use exit conditions like <code>suraag &gt;= 40</code> for middle scenes so the player can't skip ahead without finding proof first.<br>
+              • 🧟 <strong>Horror & Survival:</strong> Variables like <code>sanity</code> (Progress) and <code>danger</code> (Risk). Set up scheduled consequences to fire scary visions/encounters as sanity drops below 40.<br>
+              • 💖 <strong>Romance & K-Drama:</strong> Variables like <code>chemistry</code> and <code>misunderstanding</code>. Focus rules on emotional tension, hidden feelings, and awkward silences.<br>
+              • 🏫 <strong>College/Social Drama:</strong> Variables like <code>reputation</code> and <code>stress</code>.<br><br>
+
+              <strong style="color:var(--text);">🎬 Cinematic NPC Dynamics (Movie-like Realism):</strong><br>
+              • <strong>Dynamic Interjections:</strong> Instruct the LLM in Rules that characters must interrupt, argue, or speak to each other, not just the player.<br>
+              • <strong>NPC Attitudinal Shift:</strong> Tell characters in their Persona prompt to speak warmly and share secrets if trust is high, but respond in defensive, brief 1-word replies if trust is low.<br>
+              • <strong>Real-time entries:</strong> Set a trigger at <code>message_count_gte: 15</code> to transition to a scene where a new character suddenly walks in and interrupts the player.
             </p>
           </div>
 
@@ -625,7 +686,9 @@ trig_forced_loss priority: 20   conditions: [khatra >= 90]                  → 
             <p style="color:var(--muted); font-size:13px; line-height:1.9;">
               ☐ Every variable scaled 0-100 &nbsp;·&nbsp;
               ☐ Every variable has an Update Hint covering both directions &nbsp;·&nbsp;
-              ☐ Every scene has a meaningful, specific name (not "Scene 3") and a clear, AI-facing Objective &nbsp;·&nbsp;
+              ☐ Every character has a simple 1-2 word name (e.g. "Rathore", not "SI Rajesh Rathore") &nbsp;·&nbsp;
+              ☐ Scene Descriptions and Objectives are written in Hinglish to force Hinglish narration &nbsp;·&nbsp;
+              ☐ Deterministic triggers are set to transition between progression scenes &nbsp;·&nbsp;
               ☐ At least one ending scene, ideally several &nbsp;·&nbsp;
               ☐ Exit Conditions set on any scene gating an ending, on top of its Objective &nbsp;·&nbsp;
               ☐ Every ending trigger has 2+ AND'd conditions mixing progress + risk &nbsp;·&nbsp;

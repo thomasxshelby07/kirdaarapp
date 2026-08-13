@@ -35,6 +35,7 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
   bool _sceneChangeAnimationActive = false;
   late Animation<Offset> _hintSlideAnim;
   late Animation<double> _hintFadeAnim;
+  bool _isHintOverlayVisible = false;
 
   @override
   void initState() {
@@ -97,6 +98,9 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
   }
 
   void _showHint(ChatProvider chat) {
+    setState(() {
+      _isHintOverlayVisible = true;
+    });
     chat.requestHint(() {
       if (mounted) {
         _hintSlideController.forward(from: 0);
@@ -106,6 +110,11 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
 
   void _dismissHint(ChatProvider chat) {
     _hintSlideController.reverse().then((_) {
+      if (mounted) {
+        setState(() {
+          _isHintOverlayVisible = false;
+        });
+      }
       chat.dismissHint();
     });
   }
@@ -243,8 +252,7 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
               // doing in it) renders underneath as secondary detail.
               if (isStoryMode &&
                   !isChallenge &&
-                  (chatProvider.currentScene.trim().isNotEmpty ||
-                      (chatProvider.objectiveText?.trim().isNotEmpty ?? false)))
+                  chatProvider.currentScene.trim().isNotEmpty)
                 _buildObjectiveStrip(chatProvider),
 
               // ── Scene Change Banner ──────────────────────────────────────
@@ -265,9 +273,11 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
                   },
                 ),
               ),
-
-              // ── "Option to Choose" reply chips ────────────────────────────
-              if (chatProvider.pendingChoices.isNotEmpty)
+              // ── Choices/Options inline chips (Story Mode) ──────────────────
+              if (isStoryMode &&
+                  chatProvider.pendingChoices.isNotEmpty &&
+                  chatProvider.completionResult == 'active' &&
+                  !chatProvider.isGenerating)
                 _buildChoiceChips(chatProvider),
 
               // ── Bottom Action Bar ─────────────────────────────────────────
@@ -276,7 +286,7 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
           ),
 
           // ── Hint Overlay (floating, not inline) ───────────────────────────
-          if (chatProvider.activeHints.isNotEmpty)
+          if (_isHintOverlayVisible)
             Positioned(
               left: 0,
               right: 0,
@@ -726,51 +736,27 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
 
   Widget _buildObjectiveStrip(ChatProvider chat) {
     final sceneName = chat.currentScene.trim();
-    final objective = chat.objectiveText?.trim() ?? '';
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
       color: AppTheme.surface.withOpacity(0.3),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          const Padding(
-            padding: EdgeInsets.only(top: 2),
-            child: Icon(Icons.flag_rounded, color: AppTheme.primary, size: 13),
-          ),
+          const Icon(Icons.flag_rounded, color: AppTheme.primary, size: 13),
           const SizedBox(width: 7),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Scene name leads — bold, brand color, one line. This is
-                // the primary answer to "where am I in the story right now."
-                if (sceneName.isNotEmpty)
-                  Text(
-                    sceneName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppTheme.primary,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.1,
-                    ),
-                  ),
-                // Objective is secondary detail underneath — what the
-                // player is meant to be doing/discovering in this scene.
-                if (objective.isNotEmpty)
-                  Padding(
-                    padding: EdgeInsets.only(top: sceneName.isNotEmpty ? 2 : 0),
-                    child: Text(
-                      objective,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: AppTheme.textMuted, fontSize: 11, height: 1.3),
-                    ),
-                  ),
-              ],
+            child: Text(
+              sceneName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: AppTheme.primary,
+                fontSize: 12.5,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.1,
+              ),
             ),
           ),
         ],
@@ -1064,47 +1050,49 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
 
   Widget _buildChoiceChips(ChatProvider chat) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Padding(
-            padding: EdgeInsets.only(left: 4, bottom: 6),
-            child: Text(
-              'OPTION TO CHOOSE',
-              style: TextStyle(
-                color: AppTheme.textFaint,
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.1,
-              ),
-            ),
-          ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: chat.pendingChoices.map((choice) {
-              return GestureDetector(
+      height: 48,
+      margin: const EdgeInsets.only(bottom: 6),
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        itemCount: chat.pendingChoices.length,
+        itemBuilder: (context, index) {
+          final choice = chat.pendingChoices[index];
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Center(
+              child: GestureDetector(
                 onTap: () {
                   chat.selectChoice(choice);
                   _scrollToBottom();
                 },
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   decoration: BoxDecoration(
                     color: AppTheme.surfaceElevated,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppTheme.primary.withOpacity(0.3)),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppTheme.primary.withOpacity(0.4)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.12),
+                        blurRadius: 4,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
                   ),
                   child: Text(
                     choice.text,
-                    style: const TextStyle(color: AppTheme.textHigh, fontSize: 13, height: 1.3),
+                    style: const TextStyle(
+                      color: AppTheme.primary,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-              );
-            }).toList(),
-          ),
-        ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -1135,6 +1123,9 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
   // ── Hint Overlay — Floating bottom sheet, NOT inline ────────────────────────────
 
   Widget _buildHintOverlay(ChatProvider chat) {
+    // Since Choices/Options are now rendered inline as scrollable chips,
+    // this floating overlay is strictly dedicated to dynamic Hints.
+    const hasChoices = false;
     return SlideTransition(
       position: _hintSlideAnim,
       child: FadeTransition(
@@ -1203,13 +1194,13 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
-                              children: const [
-                                Icon(Icons.lightbulb_rounded,
+                              children: [
+                                Icon(hasChoices ? Icons.toc_rounded : Icons.lightbulb_rounded,
                                     color: AppTheme.primary, size: 12),
-                                SizedBox(width: 5),
+                                const SizedBox(width: 5),
                                 Text(
-                                  'HINT',
-                                  style: TextStyle(
+                                  hasChoices ? 'OPTIONS' : 'HINT',
+                                  style: const TextStyle(
                                     color: AppTheme.primary,
                                     fontSize: 10,
                                     fontWeight: FontWeight.w900,
@@ -1230,41 +1221,66 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
                         ],
                       ),
                       const SizedBox(height: 4),
-                      const Text(
-                        'Tap one to send it',
-                        style: TextStyle(color: Colors.white38, fontSize: 11),
+                      Text(
+                        hasChoices ? 'Select an option to continue' : 'Tap one to send it',
+                        style: const TextStyle(color: Colors.white38, fontSize: 11),
                       ),
                       const SizedBox(height: 10),
-                      // 2-3 tap-to-send hint options — tapping sends it
-                      // straight into the conversation as the player's next
-                      // message rather than just filling the input field.
+                      // 2-3 tap-to-send options
                       Column(
-                        children: chat.activeHints.map((hint) {
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: PressableScale(
-                              pressedScale: 0.97,
-                              onTap: () {
-                                _hintSlideController.reverse();
-                                chat.selectHint(hint);
-                                _scrollToBottom();
-                              },
-                              child: Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 14),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.05),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: AppTheme.primary.withOpacity(0.25)),
-                                ),
-                                child: Text(
-                                  hint,
-                                  style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.4),
-                                ),
-                              ),
-                            ),
-                          );
-                        }).toList(),
+                        children: hasChoices
+                            ? chat.pendingChoices.map((choice) {
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: PressableScale(
+                                    pressedScale: 0.97,
+                                    onTap: () {
+                                      _dismissHint(chat);
+                                      chat.selectChoice(choice);
+                                      _scrollToBottom();
+                                    },
+                                    child: Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 14),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withOpacity(0.05),
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(color: AppTheme.primary.withOpacity(0.25)),
+                                      ),
+                                      child: Text(
+                                        choice.text,
+                                        style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.4),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }).toList()
+                            : chat.activeHints.map((hint) {
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: PressableScale(
+                                    pressedScale: 0.97,
+                                    onTap: () {
+                                      _dismissHint(chat);
+                                      chat.selectHint(hint);
+                                      _scrollToBottom();
+                                    },
+                                    child: Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 14),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withOpacity(0.05),
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(color: AppTheme.primary.withOpacity(0.25)),
+                                      ),
+                                      child: Text(
+                                        hint,
+                                        style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.4),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
                       ),
                       GestureDetector(
                         onTap: () => _dismissHint(chat),
@@ -1314,13 +1330,16 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
           : Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          // Hint button
+          // Hint button (strictly for dynamic hints)
           Container(
             margin: const EdgeInsets.only(bottom: 1),
             decoration: BoxDecoration(
               color: AppTheme.primary.withOpacity(0.1),
               shape: BoxShape.circle,
-              border: Border.all(color: AppTheme.primary.withOpacity(0.25)),
+              border: Border.all(
+                color: AppTheme.primary.withOpacity(0.25),
+                width: 1.0,
+              ),
             ),
             child: IconButton(
               icon: const Icon(Icons.lightbulb_rounded, color: AppTheme.primary, size: 20),

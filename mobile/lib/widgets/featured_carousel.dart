@@ -51,17 +51,14 @@ class FeaturedCarousel extends StatelessWidget {
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
-                  // Bottom fade made much stronger (for title/metadata
-                  // legibility), top fade made very subtle instead of the
-                  // near-symmetric dark-both-ends look this used to have —
-                  // the image itself should read clearly at the top.
+                  // Bottom fade made subtle and premium (stops at 0.45 height),
+                  // with no heavy black masking at either end to keep the cover clear.
                   gradient: LinearGradient(
                     colors: [
-                      Colors.black.withOpacity(0.92),
+                      Colors.black.withOpacity(0.55),
                       Colors.transparent,
-                      Colors.black.withOpacity(0.10),
                     ],
-                    stops: const [0.0, 0.55, 1.0],
+                    stops: const [0.0, 0.45],
                     begin: Alignment.bottomCenter,
                     end: Alignment.topCenter,
                   ),
@@ -101,7 +98,9 @@ class FeaturedCarousel extends StatelessWidget {
                           const Icon(Icons.local_fire_department_rounded, color: AppTheme.primary, size: 11),
                           const SizedBox(width: 3),
                           Text(
-                            story.messageCount,
+                            story.totalPlays >= 1000
+                                ? '${(story.totalPlays / 1000).toStringAsFixed(1)}K'
+                                : '${story.totalPlays}',
                             style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
                           ),
                         ],
