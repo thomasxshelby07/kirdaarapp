@@ -1,14 +1,14 @@
 FROM node:20-alpine AS builder
 WORKDIR /app
 COPY package*.json ./
-RUN npm install
+RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build
 
 FROM node:20-alpine AS runner
 WORKDIR /app
 COPY package*.json ./
-RUN npm install --only=production
+RUN npm ci --only=production --no-audit --no-fund
 COPY --from=builder /app/dist ./dist
 
 EXPOSE 3000
