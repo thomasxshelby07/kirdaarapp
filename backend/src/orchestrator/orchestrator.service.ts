@@ -367,7 +367,7 @@ export class OrchestratorService {
               displayPartSoFar = streamBuffer.slice(0, markerIdx);
             }
 
-            const formatted = this.formatPartialForDisplay(displayPartSoFar, playerName);
+            const formatted = this.formatPartialForDisplay(displayPartSoFar, playerName, allCharacters.map(c => c.name));
 
             if (formatted.length > lastForwardedFormatted.length && formatted.startsWith(lastForwardedFormatted)) {
               onChunk(formatted.slice(lastForwardedFormatted.length));
@@ -422,7 +422,7 @@ export class OrchestratorService {
       let displayText: string;
 
       try {
-        structuredResponse = this.parseStructuredResponse(rawResponse, primaryCharacter.name, playerName);
+        structuredResponse = this.parseStructuredResponse(rawResponse, primaryCharacter.name, playerName, allCharacters.map(c => c.name));
         displayText = this.formatStructuredResponseForDisplay(structuredResponse);
       } catch {
         displayText = this.validateAndSanitizeResponse(rawResponse, userText, primaryCharacter.role_of_user);
@@ -1573,7 +1573,37 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     return sliced.replace(/[,;:]+$/, '').trim() + '…';
   }
 
-  private parseStructuredResponse(raw: string, fallbackCharacterName: string, playerName?: string): StructuredStoryResponse {
+  private matchAndNormalizeSpeaker(parsedName: string, validNames: string[]): string {
+    const normalizedParsed = parsedName.trim().toLowerCase();
+    // First pass: exact match
+    for (const validName of validNames) {
+      if (validName.trim().toLowerCase() === normalizedParsed) {
+        return validName;
+      }
+    }
+    // Second pass: suffix match (e.g. "Rathore" matches "SI Rajesh Rathore" or "Inspector Rathore")
+    for (const validName of validNames) {
+      const normalizedValid = validName.trim().toLowerCase();
+      if (normalizedValid.endsWith(' ' + normalizedParsed)) {
+        return validName;
+      }
+    }
+    // Third pass: contains match
+    for (const validName of validNames) {
+      const normalizedValid = validName.trim().toLowerCase();
+      if (normalizedValid.includes(normalizedParsed)) {
+        return validName;
+      }
+    }
+    return parsedName;
+  }
+
+  private parseStructuredResponse(
+    raw: string,
+    fallbackCharacterName: string,
+    playerName?: string,
+    validCharacterNames: string[] = [],
+  ): StructuredStoryResponse {
     const stateIdx = raw.indexOf(this.STATE_MARKER);
     const displayPart = (stateIdx === -1 ? raw : raw.substring(0, stateIdx)).trim();
 
@@ -1605,7 +1635,9 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     const lineRegex = /^\s*([\p{L}][\p{L}0-9' .-]{0,40}):\s*["“]([^"”]+)["”]\s*$/gmu;
     let match: RegExpExecArray | null;
     while ((match = lineRegex.exec(withoutNarration)) !== null) {
-      dialogue.push({ character: this.normalizeSpeakerName(match[1]), text: match[2].trim() });
+      const rawName = this.normalizeSpeakerName(match[1]);
+      const normalizedName = this.matchAndNormalizeSpeaker(rawName, validCharacterNames);
+      dialogue.push({ character: normalizedName, text: match[2].trim() });
     }
 
     // Tier-2 lenient fallback: the strict per-line regex above requires each
@@ -1634,20 +1666,29 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
             .trim()
             .replace(/["“”]+$/g, '') // trailing stray quote(s) left from the malformed structure
             .trim();
-          if (text) dialogue.push({ character: markers[i].name, text });
+          if (text) {
+            const normalizedName = this.matchAndNormalizeSpeaker(markers[i].name, validCharacterNames);
+            dialogue.push({ character: normalizedName, text });
+          }
         }
       }
     }
 
     if (dialogue.length === 0 && withoutNarration) {
-      // Model didn't name-prefix the line — attribute it to the story's
-      // primary character rather than a literal "Character" placeholder
-      // (that placeholder string showing up in chat was itself a visible
-      // bug players saw — this fallback should never surface raw label text).
-      dialogue.push({
-        character: fallbackCharacterName,
-        text: withoutNarration.replace(/^["“]|["”]$/g, '').trim(),
-      });
+      // Tier-3 fallback: check if the text starts with a name prefix (e.g. "Rathore: Humne..." or "Rathore: 'Humne...'")
+      // even if quotes are malformed or missing or followed by trailing narration
+      const prefixMatch = withoutNarration.match(/^\s*([\p{L}][\p{L}0-9' .-]{0,40})\s*:\s*(.*)$/su);
+      if (prefixMatch) {
+        const rawName = this.normalizeSpeakerName(prefixMatch[1]);
+        const normalizedName = this.matchAndNormalizeSpeaker(rawName, validCharacterNames);
+        const text = prefixMatch[2].trim().replace(/^["“]|["”]$/g, '').trim();
+        dialogue.push({ character: normalizedName, text });
+      } else {
+        dialogue.push({
+          character: fallbackCharacterName,
+          text: withoutNarration.replace(/^["“]|["”]$/g, '').trim(),
+        });
+      }
     }
 
     // Defense-in-depth against the AI voicing the player — the prompt
@@ -1789,7 +1830,7 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
    * consolidateAndBudget() the final parser uses, so the live preview is
    * mathematically a strict prefix of the eventual final text.
    */
-  private formatPartialForDisplay(buffer: string, playerName?: string): string {
+  private formatPartialForDisplay(buffer: string, playerName?: string, validCharacterNames: string[] = []): string {
     const narrationMatches = [...buffer.matchAll(/\*([^*]+)\*/g)].map((m) => m[1].trim());
     const rawNarration = narrationMatches.join(' ');
     const withoutNarration = buffer.replace(/\*([^*]+)\*/g, '');
@@ -1798,7 +1839,9 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     const lineRegex = /([\p{L}][\p{L}0-9' .-]{0,40}):\s*["“]([^"”]+)["”]/gu;
     let match: RegExpExecArray | null;
     while ((match = lineRegex.exec(withoutNarration)) !== null) {
-      dialogue.push({ character: this.normalizeSpeakerName(match[1]), text: match[2].trim() });
+      const rawName = this.normalizeSpeakerName(match[1]);
+      const normalizedName = this.matchAndNormalizeSpeaker(rawName, validCharacterNames);
+      dialogue.push({ character: normalizedName, text: match[2].trim() });
     }
 
     const filteredDialogue = this.stripPlayerVoicedLines(dialogue, playerName);

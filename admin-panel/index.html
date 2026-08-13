@@ -614,7 +614,7 @@ trig_forced_loss priority: 20   conditions: [khatra >= 90]                  → 
           <div class="table-card" style="padding: 24px;">
             <h3 style="margin-bottom:10px;">Dialogue, Hint, Options & Narration Rules</h3>
             <p style="color:var(--muted); font-size:13px; line-height:1.7;">
-              <strong style="color:var(--text);">Dialogue & Naming Consistency:</strong> Keep character names in the database simple (e.g. <code>Rathore</code> instead of <code>SI Rajesh Rathore</code>). If you write a long formal name, the LLM naturally shortens it to <code>Rathore:</code> in chat, which fails parsing and falls back to a duplicate prefix bug like <code>SI Rajesh Rathore: Rathore: "..."</code>. All dialogue example lines must use short conversational Hinglish (Hindi in Roman script), chat-length (8-14 words), and never be a monologue.<br><br>
+              <strong style="color:var(--text);">Dialogue & Naming Consistency:</strong> You can now use natural, descriptive character names in the database (e.g. <code>SI Rajesh Rathore</code> or <code>Dr. Sameer Malhotra</code>). The engine automatically normalizes short speaker outputs (like <code>Rathore:</code> or <code>Sameer:</code>) back to their full database names, preventing the duplicate character prefix bug. Dialogue lines must use natural conversational Hinglish (Hindi in Roman script), chat-length (8-14 words), and never be a monologue.<br><br>
               
               <strong style="color:var(--text);">Hinglish Narration (Italics):</strong> If the LLM generates narration in English, it is because it is copying the language of your scene's <code>Objective</code>, <code>Description</code>, or <code>World Description</code>. **Write these internal config fields in Hinglish** (e.g., *"Player ko rathore ka trust jeetna hai"* instead of *"Player must gain trust"*) to force the LLM to output narration in Hinglish.<br><br>
 
@@ -623,6 +623,12 @@ trig_forced_loss priority: 20   conditions: [khatra >= 90]                  → 
               * **Instruction in Story Rules:** Explicitly add a rule: *"Once a clue or fact is revealed (e.g., badge found, diary read), the character must never repeat the discovery dialogue. Build upon it, introduce new details, or change the topic to push the conversation forward."*
               * **Deterministic transitions:** Always use triggers to advance scenes once objectives are met. If you stay in one scene too long, the LLM has nothing new to say and will loop.
               * **Word Budget & Structure:** Target 60-70 words total per turn (Narration: 1 sentence of 8-14 words; Dialogue: 1-2 lines of 8-14 words each). Never exceed 80 words.<br><br>
+
+              <strong style="color:var(--text);">🎭 Immersive Realism & Show, Don't Tell (Realistic Storytelling):</strong>
+              To make stories feel cinematic, raw, and believable:
+              * **Show, Don't Tell:** In character actions or narration, describe *physical reactions* rather than naming feelings. Instead of *"Rathore gusse mein hai,"* write *"Rathore ki mutthi tight ho jaati hai aur aawaz mein bhari-pan aa jata hai."* Instead of *"Sameer dar raha hai,"* write *"Sameer apna chashma theek karte hue nazar churane lagta hai."*
+              * **Attitudinal Shifts:** Use variable update hints to guide character reactions. If trust drops below 40, characters should respond with short, defensive 1-word or 1-sentence answers. If trust is high (70+), they should open up and share secrets/vulnerable dialogues.
+              * **Multi-Character Chemistry:** If there are multiple characters in a scene, instruct them to speak to each other, interrupt, or disagree to create realistic conflict and banter (e.g., *"Mishra says something, and Sameer immediately cuts him off with:..."*).<br><br>
 
               <strong style="color:var(--text);">Options (Predefined Choices) vs Hints (Dynamic):</strong> 
               If a scene has <code>choices</code>, they show as <strong>OPTIONS</strong> above the input bar. Tapping one sends the choice text to the chat/AI, applies its <code>stat_effects</code>, and changes the scene if a <code>leads_to_scene_id</code> is set. If choices are empty (<code>[]</code>), the bulb button <code>💡</code> will exclusively generate dynamic <strong>HINTS</strong>. To run a pure text/chat game with no options, leave the choices array empty in all scenes.<br><br>
@@ -686,7 +692,7 @@ Provide the final output with all fields fully filled in (Title, Genres, About, 
             <p style="color:var(--muted); font-size:13px; line-height:1.9;">
               ☐ Every variable scaled 0-100 &nbsp;·&nbsp;
               ☐ Every variable has an Update Hint covering both directions &nbsp;·&nbsp;
-              ☐ Every character has a simple 1-2 word name (e.g. "Rathore", not "SI Rajesh Rathore") &nbsp;·&nbsp;
+              ☐ Character names are natural (e.g. "SI Rajesh Rathore", "Dr. Malhotra" or "Meher") &nbsp;·&nbsp;
               ☐ Scene Descriptions and Objectives are written in Hinglish to force Hinglish narration &nbsp;·&nbsp;
               ☐ Deterministic triggers are set to transition between progression scenes &nbsp;·&nbsp;
               ☐ At least one ending scene, ideally several &nbsp;·&nbsp;
@@ -695,6 +701,8 @@ Provide the final output with all fields fully filled in (Title, Genres, About, 
               ☐ Priorities set so loss outranks win on a tie &nbsp;·&nbsp;
               ☐ Min Messages Before Ending (40-60) and Target Message Count (60-100) both set &nbsp;·&nbsp;
               ☐ Story Rules includes a slow-burn pacing rule &nbsp;·&nbsp;
+              ☐ "Show, Don't Tell" description rules included in Story Rules &nbsp;·&nbsp;
+              ☐ Multi-character chemistry and attitudinal shifts defined in Character Personas &nbsp;·&nbsp;
               ☐ World Description, Opening Narrator Prompt, Mission Goal all filled in &nbsp;·&nbsp;
               ☐ Every character has a detailed Persona Prompt and at least one Hard Rule &nbsp;·&nbsp;
               ☐ All player-facing text is natural Hinglish
