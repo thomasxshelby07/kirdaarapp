@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,6 +16,43 @@ class AuthProvider with ChangeNotifier {
   bool get isAuthenticated => _accessToken != null;
   bool get isLoading => _isLoading;
 
+  // ── Profile persistence (avatar, display name, age, gender) ────────────
+  // Root cause of the "avatar disappears after restart" bug: init() only
+  // ever rebuilt _user from 3 SharedPreferences keys (username/user_id/
+  // coin_balance), so every cold start silently threw away avatarIndex
+  // (and displayName/age/gender) even though updateProfile() had already
+  // saved them to the backend — it just never wrote them back to prefs.
+  // _persistUser() below is the single place that mirrors the full User
+  // into SharedPreferences, called everywhere _user is set from a server
+  // response (login/signup/updateProfile/background refresh) so local
+  // cache and backend state can't drift apart again.
+  Future<void> _persistUser(User user) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('username', user.username);
+    await prefs.setString('user_id', user.id);
+    await prefs.setInt('coin_balance', user.coinBalance);
+    if (user.avatarIndex != null) {
+      await prefs.setInt('avatar_index', user.avatarIndex!);
+    } else {
+      await prefs.remove('avatar_index');
+    }
+    if (user.displayName != null) {
+      await prefs.setString('display_name', user.displayName!);
+    } else {
+      await prefs.remove('display_name');
+    }
+    if (user.age != null) {
+      await prefs.setInt('age', user.age!);
+    } else {
+      await prefs.remove('age');
+    }
+    if (user.gender != null) {
+      await prefs.setString('gender', user.gender!);
+    } else {
+      await prefs.remove('gender');
+    }
+  }
+
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     _accessToken = prefs.getString('access_token');
@@ -22,11 +60,79 @@ class AuthProvider with ChangeNotifier {
     final username = prefs.getString('username');
     final userId = prefs.getString('user_id');
     final coinBalance = prefs.getInt('coin_balance') ?? 100;
+    final avatarIndex = prefs.getInt('avatar_index');
+    final displayName = prefs.getString('display_name');
+    final age = prefs.getInt('age');
+    final gender = prefs.getString('gender');
 
     if (_accessToken != null && username != null && userId != null) {
-      _user = User(id: userId, username: username, coinBalance: coinBalance);
+      // Restore instantly from the local cache first — this is what makes
+      // the avatar/name paint immediately on cold start with no network
+      // round-trip needed.
+      _user = User(
+        id: userId,
+        username: username,
+        coinBalance: coinBalance,
+        avatarIndex: avatarIndex,
+        displayName: displayName,
+        age: age,
+        gender: gender,
+      );
       notifyListeners();
+
+      // Then reconcile with the backend — the authoritative source — in
+      // the background. Covers profile edits made before this cache
+      // existed, on another device, or any other way the local copy could
+      // have gone stale, without blocking startup on the network.
+      unawaited(_refreshProfileFromServer());
+      startProfilePolling();
     }
+  }
+
+  Timer? _profilePollTimer;
+  final _coinsAddedController = StreamController<int>.broadcast();
+  Stream<int> get coinsAddedStream => _coinsAddedController.stream;
+
+  void startProfilePolling() {
+    _profilePollTimer?.cancel();
+    _profilePollTimer = Timer.periodic(const Duration(seconds: 10), (_) => refreshProfile());
+  }
+
+  void stopProfilePolling() {
+    _profilePollTimer?.cancel();
+    _profilePollTimer = null;
+  }
+
+  Future<void> refreshProfile() async {
+    await _refreshProfileFromServer();
+  }
+
+  Future<void> _refreshProfileFromServer() async {
+    try {
+      final token = await getValidAccessToken();
+      if (token == null) return;
+      final res = await ApiService.getProfile(token);
+      final newUser = User.fromJson({...res});
+
+      if (_user != null && newUser.coinBalance > _user!.coinBalance) {
+        final diff = newUser.coinBalance - _user!.coinBalance;
+        _coinsAddedController.add(diff);
+      }
+
+      _user = newUser;
+      await _persistUser(_user!);
+      notifyListeners();
+    } catch (_) {
+      // Best-effort — offline or a transient failure just means the
+      // locally cached profile restored in init() stays as-is.
+    }
+  }
+
+  @override
+  void dispose() {
+    stopProfilePolling();
+    _coinsAddedController.close();
+    super.dispose();
   }
 
   // ── Token expiry / refresh ──────────────────────────────────────────────
@@ -148,12 +254,11 @@ class AuthProvider with ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('access_token', _accessToken!);
       if (_refreshToken != null) await prefs.setString('refresh_token', _refreshToken!);
-      await prefs.setString('username', _user!.username);
-      await prefs.setString('user_id', _user!.id);
-      await prefs.setInt('coin_balance', _user!.coinBalance);
+      await _persistUser(_user!);
 
       _isLoading = false;
       notifyListeners();
+      startProfilePolling();
       return true;
     } catch (e) {
       _isLoading = false;
@@ -174,12 +279,11 @@ class AuthProvider with ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('access_token', _accessToken!);
       if (_refreshToken != null) await prefs.setString('refresh_token', _refreshToken!);
-      await prefs.setString('username', _user!.username);
-      await prefs.setString('user_id', _user!.id);
-      await prefs.setInt('coin_balance', _user!.coinBalance);
+      await _persistUser(_user!);
 
       _isLoading = false;
       notifyListeners();
+      startProfilePolling();
       return true;
     } catch (e) {
       _isLoading = false;
@@ -188,15 +292,14 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-  Future<bool> updateProfile({String? displayName, int? age, String? gender}) async {
+  Future<bool> updateProfile({String? displayName, int? age, String? gender, int? avatarIndex}) async {
     final token = await getValidAccessToken();
     if (token == null) return false;
     try {
-      final res = await ApiService.updateProfile(token, displayName: displayName, age: age, gender: gender);
+      final res = await ApiService.updateProfile(token, displayName: displayName, age: age, gender: gender, avatarIndex: avatarIndex);
       if (_user != null) {
         _user = User.fromJson({...res});
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('username', _user!.username);
+        await _persistUser(_user!);
         notifyListeners();
       }
       return true;
@@ -215,6 +318,7 @@ class AuthProvider with ChangeNotifier {
   }
 
   Future<void> logout() async {
+    stopProfilePolling();
     _accessToken = null;
     _refreshToken = null;
     _user = null;

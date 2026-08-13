@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:async';
 import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -49,11 +50,18 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
   List<Challenge> _challengeList = [];
   List<Challenge> _featuredChallenges = [];
   bool _challengesLoading = true;
+  StreamSubscription? _coinsSubscription;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    _coinsSubscription = authProvider.coinsAddedStream.listen((diff) {
+      _showCoinsAddedPopup(diff);
+    });
+
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final catalogProvider = Provider.of<CatalogProvider>(context, listen: false);
       // Paint instantly from whatever was cached on the last app open, then
@@ -165,10 +173,97 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
 
   @override
   void dispose() {
+    _coinsSubscription?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _showCoinsAddedPopup(int count) {
+    if (!mounted) return;
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Coins Credited',
+      transitionDuration: const Duration(milliseconds: 300),
+      pageBuilder: (context, anim1, anim2) => const SizedBox.shrink(),
+      transitionBuilder: (context, anim1, anim2, child) {
+        final scale = 0.85 + (0.15 * anim1.value);
+        final opacity = anim1.value;
+        return Transform.scale(
+          scale: scale,
+          child: Opacity(
+            opacity: opacity,
+            child: AlertDialog(
+              backgroundColor: const Color(0xFF1E1E24),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+                side: Border.all(color: Colors.white.withOpacity(0.08)),
+              ),
+              contentPadding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFD700).withOpacity(0.12),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: const Color(0xFFFFD700).withOpacity(0.3), width: 1.5),
+                    ),
+                    child: const Center(
+                      child: Icon(Icons.monetization_on_rounded, color: Color(0xFFFFD700), size: 36),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Coins Credited!',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '+$count Coins have been added to your wallet.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white.withOpacity(0.7),
+                      fontSize: 13.5,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.primary,
+                        foregroundColor: Colors.black,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        elevation: 0,
+                      ),
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text(
+                        'Awesome',
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   void _onScroll() {

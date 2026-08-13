@@ -15,6 +15,7 @@ import { ChallengeMessageEntity } from './database/entities/challenge_message.en
 import { PopularGenreEntity } from './database/entities/popular-genre.entity';
 import { CoinPackEntity } from './database/entities/coin-pack.entity';
 import { LimitedOfferEntity } from './database/entities/limited-offer.entity';
+import { PaymentOrderEntity } from './database/entities/payment-order.entity';
 import { CommentEntity } from './database/entities/comment.entity';
 import { AuthModule } from './auth/auth.module';
 import { CatalogModule } from './catalog/catalog.module';
@@ -117,6 +118,7 @@ const LOAD_CHAT_MODULES = WORKLOAD_ROLE === 'all' || WORKLOAD_ROLE === 'chat';
               PopularGenreEntity,
               CoinPackEntity,
               LimitedOfferEntity,
+              PaymentOrderEntity,
               CommentEntity,
             ],
             synchronize: true, // Auto-create tables for development
@@ -150,6 +152,7 @@ const LOAD_CHAT_MODULES = WORKLOAD_ROLE === 'all' || WORKLOAD_ROLE === 'chat';
               PopularGenreEntity,
               CoinPackEntity,
               LimitedOfferEntity,
+              PaymentOrderEntity,
               CommentEntity,
             ],
             synchronize: true,
@@ -170,9 +173,13 @@ const LOAD_CHAT_MODULES = WORKLOAD_ROLE === 'all' || WORKLOAD_ROLE === 'chat';
             MemoryFactEntity,
             MessageEntity,
             TransactionEntity,
+            ChallengeEntity,
+            ChallengeConversationEntity,
+            ChallengeMessageEntity,
             PopularGenreEntity,
             CoinPackEntity,
             LimitedOfferEntity,
+            PaymentOrderEntity,
             CommentEntity,
           ],
           synchronize: true,

@@ -64,9 +64,10 @@ export class CatalogService implements OnModuleInit {
         this.storyRepository.find({ order: { message_count: 'DESC' } as any, take: 8 }),
         this.challengeRepository.find({ where: { is_active: true }, order: { play_count: 'DESC' } as any, take: 8 }),
       ]);
+      const storiesWithCounts = await this.attachPlayCounts(stories);
       return {
         query: q,
-        stories: stories.map((s) => this.mapStoryCard(s)),
+        stories: storiesWithCounts.map((s) => this.mapStoryCard(s)),
         challenges: challenges.map((c) => this.mapChallengeCard(c)),
         genres,
       };
@@ -100,9 +101,10 @@ export class CatalogService implements OnModuleInit {
         .getMany(),
     ]);
 
+    const storiesWithCounts = await this.attachPlayCounts(stories);
     return {
       query: q,
-      stories: stories.map((s) => this.mapStoryCard(s)),
+      stories: storiesWithCounts.map((s) => this.mapStoryCard(s)),
       challenges: challenges.map((c) => this.mapChallengeCard(c)),
       genres,
     };
@@ -121,7 +123,7 @@ export class CatalogService implements OnModuleInit {
     };
   }
 
-  private mapStoryCard(s: StoryEntity) {
+  private mapStoryCard(s: StoryEntity & { total_plays?: number; total_users?: number }) {
     return {
       id: s.id,
       title: s.title,
@@ -134,7 +136,51 @@ export class CatalogService implements OnModuleInit {
       is_challenge: s.is_challenge,
       cost_per_message: s.cost_per_message,
       message_count: s.message_count,
+      total_plays: s.total_plays ?? 0,
+      total_users: s.total_users ?? 0,
     };
+  }
+
+  // ─── Real play counts (for "1.2K Plays" / "Most Played" badges) ───────
+  // Same underlying signal Admin's Story Analytics uses — player_engaged
+  // only flips true once a real user message has been sent on that
+  // conversation, so this counts genuine plays, not "story was opened and
+  // immediately backed out of." Batched per the given set of story ids in
+  // one grouped query rather than one query per story, and deliberately NOT
+  // wrapped in its own Redis cache layer — every call site here already
+  // sits inside an outer cache.getOrSet (catalog list/featured/detail), so
+  // a second cache layer underneath would just add complexity without
+  // making anything fresher.
+  private async attachPlayCounts<T extends { id: string }>(items: T[]): Promise<Array<T & { total_plays: number; total_users: number }>> {
+    if (items.length === 0) return [] as Array<T & { total_plays: number; total_users: number }>;
+
+    const ids = items.map((i) => i.id);
+    const rows = await this.conversationRepository
+      .createQueryBuilder('c')
+      .select('c.story_id', 'story_id')
+      .addSelect("COUNT(*) FILTER (WHERE c.player_engaged = true)", 'total_plays')
+      .addSelect('COUNT(DISTINCT c.user_id)', 'total_users')
+      .where('c.story_id IN (:...ids)', { ids })
+      .groupBy('c.story_id')
+      .getRawMany();
+
+    const statsById = new Map(rows.map((r) => [r.story_id, r]));
+    return items.map((item) => {
+      const r = statsById.get(item.id);
+      const realPlays = parseInt(r?.total_plays || '0', 10);
+      // Admin-configurable display override (StoryEntity.display_play_count_override)
+      // — only ever affects what's shown here, to end users. Every admin-facing
+      // stats surface (getContentStats / GET /admin/stories/:id/stats) reads the
+      // real, unoverridden count directly and never goes through this method, so
+      // "actual analytics" and "curated display number" stay independently correct.
+      const override = (item as any).display_play_count_override;
+      const displayPlays = override !== null && override !== undefined ? override : realPlays;
+      return {
+        ...item,
+        total_plays: displayPlays,
+        total_users: parseInt(r?.total_users || '0', 10),
+      };
+    });
   }
 
   async onModuleInit() {
@@ -147,6 +193,8 @@ export class CatalogService implements OnModuleInit {
     // means a future seed-content mistake degrades gracefully (existing
     // data stays untouched, the app still boots) instead of taking the
     // whole app down.
+    // Automatic seeding disabled by user request as the initial data dump is complete.
+    /*
     try {
       await this.seedInitialStories();
     } catch (e) {
@@ -162,6 +210,7 @@ export class CatalogService implements OnModuleInit {
     } catch (e) {
       this.logger.error('seedThirdStoryBatch failed — continuing boot with existing data: ' + e);
     }
+    */
     try {
       await this.backfillMessageCaps();
     } catch (e) {
@@ -594,9 +643,9 @@ export class CatalogService implements OnModuleInit {
     const query = this.storyRepository.createQueryBuilder('story');
 
     if (tab === 'challenges') {
-      query.where('story.content_type = :ct OR story.is_challenge = :isC', { ct: 'challenge', isC: true });
+      query.where('(story.content_type = :ct OR story.is_challenge = :isC)', { ct: 'challenge', isC: true });
     } else if (tab === 'story') {
-      query.where('story.content_type = :ct OR story.is_challenge = :isC', { ct: 'story', isC: false });
+      query.where('(story.content_type = :ct OR story.is_challenge = :isC)', { ct: 'story', isC: false });
     } else if (tab === 'new_release') {
       // Strict membership, not a boost — only stories an admin has actually
       // checked "New Release" for in the Home Page Content panel show up
@@ -633,7 +682,8 @@ export class CatalogService implements OnModuleInit {
     }
 
     const stories = await query.getMany();
-    return this.attachPrimaryCharacters(stories);
+    const withChars = await this.attachPrimaryCharacters(stories);
+    return this.attachPlayCounts(withChars);
   }
 
   async getFeaturedStories() {
@@ -655,7 +705,8 @@ export class CatalogService implements OnModuleInit {
         .where('story.is_featured = true')
         .orderBy('story.featured_order', 'ASC', 'NULLS LAST')
         .getMany();
-      return this.attachPrimaryCharacters(stories);
+      const withChars = await this.attachPrimaryCharacters(stories);
+      return this.attachPlayCounts(withChars);
     });
   }
 
@@ -744,11 +795,14 @@ export class CatalogService implements OnModuleInit {
       });
 
       const primaryCharacter = characters.find(c => c.is_primary) || characters[0];
+      const [withCounts] = await this.attachPlayCounts([story]);
 
       return {
         ...story,
         character: primaryCharacter,
         characters,
+        total_plays: withCounts.total_plays,
+        total_users: withCounts.total_users,
       };
     });
   }

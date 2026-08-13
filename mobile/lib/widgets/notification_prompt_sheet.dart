@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:permission_handler/permission_handler.dart';
 import '../theme/app_theme.dart';
 
 // Local-only state for now — this app has no push-notification plugin
-// wired up yet (no firebase_messaging / permission_handler in pubspec.yaml,
-// and adding one needs a `flutter pub get` + native project changes this
-// workflow doesn't run). "Enable Notifications" here records the user's
-// intent and dismisses the prompt so the UI/UX is complete and ready; the
-// actual OS-level permission request and push wiring is a follow-up once a
-// notifications plugin is added.
+// wired up yet (no firebase_messaging in pubspec.yaml).
+// "Enable Notifications" here records the user's intent, requests native
+// OS permission via permission_handler, and dismisses the prompt.
 const String _kPromptShownKey = 'notification_prompt_shown';
 const String _kNotificationsEnabledKey = 'notifications_enabled';
 
@@ -39,6 +37,11 @@ class _NotificationPromptSheet extends StatelessWidget {
   Future<void> _enable(BuildContext context) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kNotificationsEnabledKey, true);
+    
+    try {
+      await Permission.notification.request();
+    } catch (_) {}
+
     if (context.mounted) Navigator.pop(context);
   }
 

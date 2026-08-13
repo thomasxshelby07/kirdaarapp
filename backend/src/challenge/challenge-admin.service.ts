@@ -19,11 +19,14 @@ export class ChallengeAdminService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
+    // Seeding disabled by user request.
+    /*
     try {
       await this.seedChallenges();
     } catch (e) {
       this.logger.error('seedChallenges failed — continuing boot with existing data: ' + e);
     }
+    */
   }
 
   // Guarded on "any challenge already exists" (not a specific title) —
