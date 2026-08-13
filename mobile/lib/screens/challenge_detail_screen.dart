@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:share_plus/share_plus.dart';
 import '../models/challenge.dart';
 import '../theme/app_theme.dart';
 import '../widgets/fade_slide_in.dart';
 import '../widgets/pressable_scale.dart';
 import '../widgets/coin_icon.dart';
+import '../utils/image_cache_bust.dart';
+import '../utils/share_links.dart';
 import 'challenge_chat_screen.dart';
+import '../widgets/gradient_button.dart';
 
 /// The pre-game briefing for Challenge Mode — what StoryEntity-backed
 /// stories already get from MissionBriefingScreen, Challenge Mode never
@@ -31,323 +35,320 @@ class ChallengeDetailScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppTheme.background,
-      body: Stack(
-        children: [
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: MediaQuery.of(context).size.height * 0.46,
-            child: heroImage != null
-                ? CachedNetworkImage(
-                    imageUrl: heroImage,
-                    fit: BoxFit.cover,
-                    fadeInDuration: const Duration(milliseconds: 150),
-                    placeholder: (_, __) => Container(color: AppTheme.surface),
-                    errorWidget: (_, __, ___) => Container(
-                      color: AppTheme.surface,
-                      child: const Center(child: Icon(Icons.gavel_rounded, size: 64, color: AppTheme.primary)),
-                    ),
-                  )
-                : Container(
-                    color: AppTheme.surface,
-                    child: const Center(child: Icon(Icons.gavel_rounded, size: 64, color: AppTheme.primary)),
+      body: CustomScrollView(
+        slivers: [
+          // ── Hero Cover Image ──
+          SliverAppBar(
+            expandedHeight: MediaQuery.of(context).size.height * 0.40,
+            pinned: true,
+            backgroundColor: AppTheme.background,
+            elevation: 0,
+            leading: Padding(
+              padding: const EdgeInsets.all(8),
+              child: GestureDetector(
+                onTap: () => Navigator.pop(context),
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(0.5),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white.withOpacity(0.15)),
                   ),
-          ),
-          Positioned.fill(
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Colors.black.withOpacity(0.25),
-                    Colors.black.withOpacity(0.75),
-                    AppTheme.background.withOpacity(0.97),
-                    AppTheme.background,
-                  ],
-                  stops: const [0.0, 0.4, 0.65, 1.0],
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
+                  child: const Center(
+                    child: Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 16),
+                  ),
                 ),
               ),
             ),
-          ),
-          SafeArea(
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  child: Row(
-                    children: [
-                      Container(
-                        decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.6),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white.withOpacity(0.15)),
-                        ),
-                        child: IconButton(
-                          icon: const Icon(Icons.arrow_back, color: Colors.white),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                      ),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: AppTheme.primary.withOpacity(0.2),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: AppTheme.primary.withOpacity(0.6)),
-                        ),
-                        child: const Row(
-                          children: [
-                            Icon(Icons.gavel_rounded, color: AppTheme.primary, size: 14),
-                            SizedBox(width: 6),
-                            Text(
-                              'CHALLENGE MODE',
-                              style: TextStyle(
-                                color: AppTheme.primary,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 11,
-                                letterSpacing: 0.8,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const SizedBox(height: 8),
-                        FadeSlideIn(
-                          child: Text(
-                            challenge.title,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 26,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.2,
-                              height: 1.2,
-                            ),
-                          ),
-                        ),
-                        if (challenge.genres.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          FadeSlideIn(
-                            delay: const Duration(milliseconds: 40),
-                            child: Text(
-                              challenge.genres.join(' • '),
-                              style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 12.5, fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 18),
-
-                        // ── What the challenge is about ─────────────────
-                        if ((challenge.about ?? '').isNotEmpty) ...[
-                          FadeSlideIn(
-                            delay: const Duration(milliseconds: 80),
-                            child: _DetailCard(
-                              icon: Icons.menu_book_rounded,
-                              iconColor: AppTheme.primary,
-                              title: 'What\'s Happening',
-                              child: Text(
-                                challenge.about!,
-                                style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.5),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-
-                        // ── Objective ────────────────────────────────────
-                        FadeSlideIn(
-                          delay: const Duration(milliseconds: 120),
-                          child: _DetailCard(
-                            icon: Icons.flag_rounded,
-                            iconColor: AppTheme.primary,
-                            title: 'Your Objective',
-                            child: Text(
-                              challenge.objective.isNotEmpty
-                                  ? challenge.objective
-                                  : 'Navigate the conversation carefully and reach the target score before your messages run out.',
-                              style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.5),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-
-                        // ── Who you're talking to ────────────────────────
-                        FadeSlideIn(
-                          delay: const Duration(milliseconds: 160),
-                          child: Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: AppTheme.cardBg.withOpacity(0.92),
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(color: Colors.white.withOpacity(0.1)),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 44,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: AppTheme.surface,
-                                    border: Border.all(color: AppTheme.primary.withOpacity(0.3)),
-                                  ),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: challenge.characterAvatarUrl != null
-                                      ? CachedNetworkImage(imageUrl: challenge.characterAvatarUrl!, fit: BoxFit.cover)
-                                      : const Icon(Icons.person_rounded, color: AppTheme.primary),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'You\'re talking to',
-                                        style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 11, fontWeight: FontWeight.w600),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        challenge.characterName,
-                                        style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-
-                        // ── How It Works ─────────────────────────────────
-                        FadeSlideIn(
-                          delay: const Duration(milliseconds: 200),
-                          child: _DetailCard(
-                            icon: Icons.settings_suggest_rounded,
-                            iconColor: AppTheme.primaryLight,
-                            title: 'How It Works',
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _HowItWorksLine(
-                                  number: '1',
-                                  text: 'Every message you send is scored against ${challenge.characterName}\'s reaction — smart, in-character moves raise your ${challenge.progressMetricLabel.toLowerCase()}; weak or careless ones lower it.',
-                                ),
-                                const SizedBox(height: 8),
-                                _HowItWorksLine(
-                                  number: '2',
-                                  text: 'You have ${challenge.maxMessages} messages total, at 🪙 ${challenge.costPerMessage} coins each — make them count.',
-                                ),
-                                const SizedBox(height: 8),
-                                _HowItWorksLine(
-                                  number: '3',
-                                  text: 'Reach ${challenge.winScore} ${challenge.progressMetricLabel.toLowerCase()} to win. Drop to ${challenge.loseScore} and it\'s over early.',
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-
-                        // ── Win / Lose / Cost / Messages stat grid ───────
-                        FadeSlideIn(
-                          delay: const Duration(milliseconds: 240),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: _StatTile(
-                                  icon: Icons.emoji_events_rounded,
-                                  iconColor: AppTheme.primary,
-                                  label: 'Win At',
-                                  value: '${challenge.winScore}',
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: _StatTile(
-                                  icon: Icons.dangerous_rounded,
-                                  iconColor: AppTheme.danger,
-                                  label: 'Lose At',
-                                  value: '${challenge.loseScore}',
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        FadeSlideIn(
-                          delay: const Duration(milliseconds: 260),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: _StatTile(
-                                  icon: Icons.forum_rounded,
-                                  iconColor: Colors.white70,
-                                  label: 'Messages',
-                                  value: '${challenge.maxMessages}',
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: _StatTile(
-                                  icon: null,
-                                  iconColor: AppTheme.primary,
-                                  label: 'Per Message',
-                                  value: '${challenge.costPerMessage}',
-                                  showCoin: true,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-
-                        // ── START CHALLENGE ──────────────────────────────
-                        FadeSlideIn(
-                          delay: const Duration(milliseconds: 300),
-                          child: SizedBox(
-                            width: double.infinity,
-                            height: 54,
-                            child: PressableScale(
-                              pressedScale: 0.97,
-                              onTap: () => _startChallenge(context),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(16),
-                                  boxShadow: [
-                                    BoxShadow(color: Colors.black.withOpacity(0.35), blurRadius: 14, offset: const Offset(0, 6)),
-                                  ],
-                                ),
-                                alignment: Alignment.center,
-                                child: const Text(
-                                  'ACCEPT CHALLENGE',
-                                  style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 15, letterSpacing: 1.0),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                      ],
+            actions: [
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: GestureDetector(
+                  onTap: () => Share.share(buildChallengeShareText(challenge)),
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.5),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white.withOpacity(0.15)),
+                    ),
+                    child: const Center(
+                      child: Icon(Icons.ios_share_rounded, color: Colors.white, size: 20),
                     ),
                   ),
                 ),
-              ],
+              ),
+            ],
+            flexibleSpace: FlexibleSpaceBar(
+              background: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (heroImage != null)
+                    CachedNetworkImage(
+                      imageUrl: heroImage,
+                      fit: BoxFit.cover,
+                      fadeInDuration: const Duration(milliseconds: 150),
+                      placeholder: (_, __) => Container(color: AppTheme.surface),
+                      errorWidget: (_, __, ___) => Container(
+                        color: AppTheme.surface,
+                        child: const Center(child: Icon(Icons.gavel_rounded, size: 64, color: AppTheme.primary)),
+                      ),
+                    )
+                  else
+                    Container(
+                      color: AppTheme.surface,
+                      child: const Center(child: Icon(Icons.gavel_rounded, size: 64, color: AppTheme.primary)),
+                    ),
+                  // Bottom fade to background
+                  Positioned(
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    height: 120,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            AppTheme.background.withOpacity(0.0),
+                            AppTheme.background.withOpacity(0.6),
+                            AppTheme.background,
+                          ],
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // ── Scrollable briefing content ──
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 100),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FadeSlideIn(
+                    child: Text(
+                      challenge.title,
+                      style: const TextStyle(
+                        color: AppTheme.textHigh,
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.2,
+                        height: 1.2,
+                      ),
+                    ),
+                  ),
+                  if (challenge.genres.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    FadeSlideIn(
+                      delay: const Duration(milliseconds: 40),
+                      child: Text(
+                        challenge.genres.join(' • '),
+                        style: TextStyle(color: AppTheme.textMuted.withOpacity(0.8), fontSize: 12.5, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+
+                  // ── What the challenge is about ─────────────────
+                  if ((challenge.about ?? '').isNotEmpty) ...[
+                    FadeSlideIn(
+                      delay: const Duration(milliseconds: 80),
+                      child: _DetailCard(
+                        icon: Icons.menu_book_rounded,
+                        iconColor: AppTheme.primary,
+                        title: 'What\'s Happening',
+                        child: Text(
+                          challenge.about!,
+                          style: const TextStyle(color: AppTheme.textMuted, fontSize: 14, height: 1.5),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+
+                  // ── Objective ────────────────────────────────────
+                  FadeSlideIn(
+                    delay: const Duration(milliseconds: 120),
+                    child: _DetailCard(
+                      icon: Icons.flag_rounded,
+                      iconColor: AppTheme.primary,
+                      title: 'Your Objective',
+                      child: Text(
+                        challenge.objective.isNotEmpty
+                            ? challenge.objective
+                            : 'Navigate the conversation carefully and reach the target score before your messages run out.',
+                        style: const TextStyle(color: AppTheme.textMuted, fontSize: 14, height: 1.5),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // ── Who you're talking to ────────────────────────
+                  FadeSlideIn(
+                    delay: const Duration(milliseconds: 160),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppTheme.cardBg.withOpacity(0.92),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: Colors.white.withOpacity(0.1)),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: AppTheme.surface,
+                              border: Border.all(color: AppTheme.primary.withOpacity(0.3)),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: challenge.characterAvatarUrl != null
+                                ? CachedNetworkImage(
+                                    imageUrl: versionedImageUrl(challenge.characterAvatarUrl, challenge.updatedAt)!,
+                                    fit: BoxFit.cover,
+                                  )
+                                : const Icon(Icons.person_rounded, color: AppTheme.primary),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'You\'re talking to',
+                                  style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 11, fontWeight: FontWeight.w600),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  challenge.characterName,
+                                  style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // ── How It Works ─────────────────────────────────
+                  FadeSlideIn(
+                    delay: const Duration(milliseconds: 200),
+                    child: _DetailCard(
+                      icon: Icons.settings_suggest_rounded,
+                      iconColor: AppTheme.primaryLight,
+                      title: 'How It Works',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _HowItWorksLine(
+                            number: '1',
+                            text: 'Every message you send is scored against ${challenge.characterName}\'s reaction — smart, in-character moves raise your ${challenge.progressMetricLabel.toLowerCase()}; weak or careless ones lower it.',
+                          ),
+                          const SizedBox(height: 8),
+                          _HowItWorksLine(
+                            number: '2',
+                            text: 'You have ${challenge.maxMessages} messages total, at 🪙 ${challenge.costPerMessage} coins each — make them count.',
+                          ),
+                          const SizedBox(height: 8),
+                          _HowItWorksLine(
+                            number: '3',
+                            text: 'Reach ${challenge.winScore} ${challenge.progressMetricLabel.toLowerCase()} to win. Drop to ${challenge.loseScore} and it\'s over early.',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // ── Win / Lose / Cost / Messages stat grid ───────
+                  FadeSlideIn(
+                    delay: const Duration(milliseconds: 240),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _StatTile(
+                            icon: Icons.emoji_events_rounded,
+                            iconColor: AppTheme.primary,
+                            label: 'Win At',
+                            value: '${challenge.winScore}',
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _StatTile(
+                            icon: Icons.dangerous_rounded,
+                            iconColor: AppTheme.danger,
+                            label: 'Lose At',
+                            value: '${challenge.loseScore}',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  FadeSlideIn(
+                    delay: const Duration(milliseconds: 260),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _StatTile(
+                            icon: Icons.forum_rounded,
+                            iconColor: Colors.white70,
+                            label: 'Messages',
+                            value: '${challenge.maxMessages}',
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _StatTile(
+                            icon: null,
+                            iconColor: AppTheme.primary,
+                            label: 'Per Message',
+                            value: '${challenge.costPerMessage}',
+                            showCoin: true,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                ],
+              ),
             ),
           ),
         ],
+      ),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [AppTheme.background.withOpacity(0.0), AppTheme.background, AppTheme.background],
+            stops: const [0.0, 0.35, 1.0],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
+        child: SafeArea(
+          top: false,
+          child: GradientButton(
+            text: 'ACCEPT CHALLENGE',
+            icon: Icons.play_arrow_rounded,
+            onPressed: () => _startChallenge(context),
+          ),
+        ),
       ),
     );
   }

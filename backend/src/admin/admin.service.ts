@@ -455,8 +455,8 @@ export class AdminService {
       .map((story) => {
         const r = storyStatsById.get(story.id);
         const realPlays = parseInt(r?.total_plays || '0', 10);
-        const displayPlays = story.display_play_count_override !== null && story.display_play_count_override !== undefined
-            ? story.display_play_count_override
+        const displayPlays = (story as any).display_play_count_override !== null && (story as any).display_play_count_override !== undefined
+            ? (story as any).display_play_count_override
             : realPlays;
         return {
           storyId: story.id,

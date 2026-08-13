@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:share_plus/share_plus.dart';
 import '../models/story.dart';
 import '../providers/auth_provider.dart';
 import '../providers/chat_provider.dart';
@@ -10,6 +11,7 @@ import '../widgets/story_comments_section.dart';
 import 'chat_screen.dart';
 import 'auth_screen.dart';
 import '../utils/page_transitions.dart';
+import '../utils/share_links.dart';
 
 class StoryDetailScreen extends StatefulWidget {
   final Story story;
@@ -50,22 +52,46 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
               child: GestureDetector(
                 onTap: () => Navigator.pop(context),
                 child: Container(
+                  width: 40,
+                  height: 40,
                   decoration: BoxDecoration(
                     color: Colors.black.withOpacity(0.5),
                     shape: BoxShape.circle,
                     border: Border.all(color: Colors.white.withOpacity(0.15)),
                   ),
-                  child: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 16),
+                  child: const Center(
+                    child: Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 18),
+                  ),
                 ),
               ),
             ),
+            actions: [
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: GestureDetector(
+                  onTap: () => Share.share(buildStoryShareText(story)),
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.5),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white.withOpacity(0.15)),
+                    ),
+                    child: const Center(
+                      child: Icon(Icons.ios_share_rounded, color: Colors.white, size: 20),
+                    ),
+                  ),
+                ),
+              ),
+            ],
             flexibleSpace: FlexibleSpaceBar(
               background: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // Cover image (vertical/portrait preferred)
+                  // Cover image (square cover preferred)
                   CachedNetworkImage(
-                    imageUrl: story.verticalCoverUrl ?? story.coverUrl ?? 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=600&q=80',
+                    imageUrl: story.squareCoverUrl ?? story.coverUrl ?? story.verticalCoverUrl ?? 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=600&q=80',
                     fit: BoxFit.cover,
                     fadeInDuration: const Duration(milliseconds: 150),
                     placeholder: (_, __) => Container(color: AppTheme.surface),
@@ -87,6 +113,26 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                         stops: const [0.0, 0.3, 0.7, 1.0],
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
+                      ),
+                    ),
+                  ),
+                  // Bottom fade to background
+                  Positioned(
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    height: 120,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            AppTheme.background.withOpacity(0.0),
+                            AppTheme.background.withOpacity(0.6),
+                            AppTheme.background,
+                          ],
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                        ),
                       ),
                     ),
                   ),
@@ -135,7 +181,17 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                     children: [
                       const Icon(Icons.chat_bubble_outline_rounded, color: AppTheme.textMuted, size: 13),
                       const SizedBox(width: 4),
-                      Text('${story.messageCount} plays', style: const TextStyle(color: AppTheme.textMuted, fontSize: 12)),
+                      // Real play count (CatalogService.attachPlayCounts) — this
+                      // used to show story.messageCount here, which is the
+                      // story's own internal turn-count field, not how many
+                      // people have actually played it. That read as a "plays"
+                      // stat but wasn't one.
+                      Text(
+                        story.totalPlays >= 1000
+                            ? '${(story.totalPlays / 1000).toStringAsFixed(1)}K plays'
+                            : '${story.totalPlays} plays',
+                        style: const TextStyle(color: AppTheme.textMuted, fontSize: 12),
+                      ),
                       const SizedBox(width: 12),
                       const Icon(Icons.monetization_on_outlined, color: AppTheme.primary, size: 13),
                       const SizedBox(width: 4),
@@ -308,44 +364,64 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
       child: SafeArea(
         top: false,
-        child: GradientButton(
-          text: 'BEGIN STORY',
-          icon: Icons.play_arrow_rounded,
-          onPressed: () async {
-            final authProvider = Provider.of<AuthProvider>(context, listen: false);
-            final chatProvider = Provider.of<ChatProvider>(context, listen: false);
+        child: Row(
+          children: [
+            Expanded(
+              child: GradientButton(
+                text: 'BEGIN STORY',
+                icon: Icons.play_arrow_rounded,
+                onPressed: () async {
+                  final authProvider = Provider.of<AuthProvider>(context, listen: false);
+                  final chatProvider = Provider.of<ChatProvider>(context, listen: false);
 
-            // Proactively refreshed if the access token is stale — the
-            // socket gateway now rejects unverifiable/expired tokens
-            // outright instead of silently accepting them, so this has to
-            // be current before the socket ever tries to connect.
-            final token = await authProvider.getValidAccessToken();
-            if (!context.mounted) return;
-            if (token == null) {
-              // getValidAccessToken returns null in exactly one case now:
-              // the session's token was genuinely dead and couldn't be
-              // refreshed, so it force-logged-out. Say so and send them
-              // to log back in, rather than leaving the button looking
-              // like it silently did nothing on a screen where nothing
-              // else will work either now that they're signed out.
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Your session expired. Please log in again.')),
-              );
-              Navigator.of(context).pushAndRemoveUntil(
-                MaterialPageRoute(builder: (_) => const AuthScreen()),
-                (route) => false,
-              );
-              return;
-            }
+                  // Proactively refreshed if the access token is stale — the
+                  // socket gateway now rejects unverifiable/expired tokens
+                  // outright instead of silently accepting them, so this has to
+                  // be current before the socket ever tries to connect.
+                  final token = await authProvider.getValidAccessToken();
+                  if (!context.mounted) return;
+                  if (token == null) {
+                    // getValidAccessToken returns null in exactly one case now:
+                    // the session's token was genuinely dead and couldn't be
+                    // refreshed, so it force-logged-out. Say so and send them
+                    // to log back in, rather than leaving the button looking
+                    // like it silently did nothing on a screen where nothing
+                    // else will work either now that they're signed out.
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Your session expired. Please log in again.')),
+                    );
+                    Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute(builder: (_) => const AuthScreen()),
+                      (route) => false,
+                    );
+                    return;
+                  }
 
-            chatProvider.initConversation(
-              story,
-              token,
-              (updatedCoins) => authProvider.updateUserCoins(updatedCoins),
-            );
+                  chatProvider.initConversation(
+                    story,
+                    token,
+                    (updatedCoins) => authProvider.updateUserCoins(updatedCoins),
+                  );
 
-            Navigator.push(context, fastRoute(const ChatScreen()));
-          },
+                  Navigator.push(context, fastRoute(const ChatScreen()));
+                },
+              ),
+            ),
+            const SizedBox(width: 12),
+            GestureDetector(
+              onTap: () => Share.share(buildStoryShareText(story)),
+              child: Container(
+                height: 52, // Matches GradientButton default height
+                width: 52,
+                decoration: BoxDecoration(
+                  color: AppTheme.surfaceElevated,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.white.withOpacity(0.08)),
+                ),
+                child: const Icon(Icons.share_rounded, color: AppTheme.primary, size: 20),
+              ),
+            ),
+          ],
         ),
       ),
     );
