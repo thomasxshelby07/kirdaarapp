@@ -24,7 +24,7 @@ class ChallengeSocketService {
 
     _tokenInUse = token;
     _socket = io.io(
-      'http://10.0.2.2:3000/challenge-socket',
+      'https://kirdaarapp-production.up.railway.app/challenge-socket',
       io.OptionBuilder()
           .setTransports(['websocket'])
           .disableAutoConnect()

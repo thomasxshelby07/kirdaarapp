@@ -20,7 +20,7 @@ class UnauthorizedException implements Exception {
 }
 
 class ApiService {
-  static const String baseUrl = 'http://10.0.2.2:3000'; // Standard Android emulator localhost; change to localhost for web/desktop
+  static const String baseUrl = 'https://kirdaarapp-production.up.railway.app';
 
   // Username is no longer collected from the user — the backend derives a
   // unique one from `displayName` automatically (see AuthService.signup /
@@ -290,9 +290,17 @@ class ApiService {
     }
   }
 
-  static Future<Map<String, dynamic>> purchaseCoins(String token, {String? packId, String? offerId}) async {
+  // ─── Razorpay purchase flow ─────────────────────────────────────────────
+  // Coins are never credited by this app directly — see BillingService on
+  // the backend. This is a 2-step flow: create an order (server snapshots
+  // the pack/offer's coins+price so the client can't alter them), open
+  // Razorpay Checkout with that order, then send the resulting
+  // payment_id/signature back to verifyRazorpayPayment, which only credits
+  // coins if the signature checks out server-side.
+
+  static Future<Map<String, dynamic>> createRazorpayOrder(String token, {String? packId, String? offerId}) async {
     final response = await http.post(
-      Uri.parse('$baseUrl/store/purchase'),
+      Uri.parse('$baseUrl/store/razorpay/order'),
       headers: {
         'Content-Type': 'application/json',
         'Authorization': 'Bearer $token',
@@ -302,12 +310,72 @@ class ApiService {
         if (offerId != null) 'offer_id': offerId,
       }),
     );
-
     final data = jsonDecode(response.body);
     if (response.statusCode == 201 || response.statusCode == 200) {
       return data;
     } else {
-      throw Exception(data['message'] ?? 'Purchase failed');
+      throw Exception(data['message'] ?? 'Could not start payment');
+    }
+  }
+
+  static Future<Map<String, dynamic>> verifyRazorpayPayment(
+    String token, {
+    required String razorpayOrderId,
+    required String razorpayPaymentId,
+    required String razorpaySignature,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/store/razorpay/verify'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'razorpay_order_id': razorpayOrderId,
+        'razorpay_payment_id': razorpayPaymentId,
+        'razorpay_signature': razorpaySignature,
+      }),
+    );
+    final data = jsonDecode(response.body);
+    if (response.statusCode == 201 || response.statusCode == 200) {
+      return data;
+    } else {
+      throw Exception(data['message'] ?? 'Payment verification failed');
+    }
+  }
+
+  // Best-effort bookkeeping when Razorpay Checkout itself reports a
+  // failure/cancellation — never credits anything, just keeps the
+  // backend's payment_orders record accurate. Failures here are
+  // swallowed by the caller (see coin_store_screen.dart) since the user
+  // already sees Razorpay's own failure UI.
+  static Future<void> markRazorpayFailed(String token, String razorpayOrderId) async {
+    await http.post(
+      Uri.parse('$baseUrl/store/razorpay/failed'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'razorpay_order_id': razorpayOrderId}),
+    );
+  }
+
+  // Authoritative profile fetch — GET /users/me. Used on app cold-start to
+  // refresh/repair the locally cached User (display_name, avatar_index,
+  // age, gender) from the backend, since the backend is the source of
+  // truth and the local SharedPreferences cache can go stale or predate a
+  // field being added.
+  static Future<Map<String, dynamic>> getProfile(String token) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/users/me'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode == 200) {
+      return Map<String, dynamic>.from(jsonDecode(response.body));
+    } else if (response.statusCode == 401) {
+      throw UnauthorizedException();
+    } else {
+      throw Exception('Failed to load profile');
     }
   }
 
@@ -318,6 +386,7 @@ class ApiService {
     String? displayName,
     int? age,
     String? gender,
+    int? avatarIndex,
   }) async {
     final response = await http.put(
       Uri.parse('$baseUrl/users/me'),
@@ -329,6 +398,7 @@ class ApiService {
         if (displayName != null) 'display_name': displayName,
         if (age != null) 'age': age,
         if (gender != null) 'gender': gender,
+        if (avatarIndex != null) 'avatar_index': avatarIndex,
       }),
     );
     final data = jsonDecode(response.body);

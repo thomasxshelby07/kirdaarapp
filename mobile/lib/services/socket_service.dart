@@ -40,7 +40,7 @@ class SocketService {
 
     _tokenInUse = token;
     _socket = io.io(
-      'http://10.0.2.2:3000',
+      'https://kirdaarapp-production.up.railway.app',
       io.OptionBuilder()
           .setTransports(['websocket'])
           .disableAutoConnect()
