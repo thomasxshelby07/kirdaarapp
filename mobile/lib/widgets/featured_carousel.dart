@@ -20,14 +20,14 @@ class FeaturedCarousel extends StatelessWidget {
     return SizedBox(
       height: 180,
       child: PageView.builder(
-        controller: PageController(viewportFraction: 0.9),
+        controller: PageController(viewportFraction: 0.94),
         itemCount: stories.length,
         itemBuilder: (context, index) {
           final story = stories[index];
           return GestureDetector(
             onTap: () => onStoryTap(story),
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 6),
+              margin: const EdgeInsets.symmetric(horizontal: 4),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
                 // Landscape cover — this is exactly what the Featured

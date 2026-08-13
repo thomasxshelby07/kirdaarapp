@@ -377,14 +377,13 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
     );
   }
 
-  // Real "played by N users" isn't tracked yet — this derives a stable,
-  // plausible-looking number from the story's own message count so the
-  // Top Ranked UI has something consistent to show per story (same story
-  // always shows the same number) until the backend/Admin Panel tracks
-  // real distinct-player counts.
-  String _dummyPlayCount(Story story) {
-    final base = int.tryParse(story.messageCount) ?? 0;
-    final n = 800 + (base * 37) % 15000;
+  // Real play count straight from the backend (CatalogService.attachPlayCounts
+  // — same signal the Admin Panel's Story Analytics uses: distinct sessions
+  // where the player actually sent a message). Formatted the way the Admin
+  // Panel/Analytics convention reads: "1.2K played" above 1000, plain count
+  // below it.
+  String _formatPlayCount(Story story) {
+    final n = story.totalPlays;
     if (n >= 1000) return '${(n / 1000).toStringAsFixed(1)}K played';
     return '$n played';
   }
@@ -442,7 +441,7 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
             story: story,
             onTap: () => _navigateToStory(story),
             rank: ranked ? index + 1 : null,
-            playCount: ranked ? _dummyPlayCount(story) : null,
+            playCount: ranked ? _formatPlayCount(story) : null,
           ),
         );
       },
@@ -472,6 +471,12 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
     final primaryTab = catalogProvider.selectedTab;
     final isForYou = primaryTab == 'for_you';
     final isTopRank = primaryTab == 'top_rank';
+
+    final filteredChallenges = catalogProvider.selectedGenre == null
+        ? _challengeList
+        : _challengeList
+            .where((c) => c.genres.any((g) => g.toLowerCase() == catalogProvider.selectedGenre!.toLowerCase()))
+            .toList();
 
     // The Challenges tab's whole point is to show challenge content, so it
     // uses the raw fetch as-is; every other tab hides challenge-type
@@ -733,19 +738,24 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
                             // banner/hand-off screen anymore.
                             _sectionHeader('Challenges'),
                             const SizedBox(height: 10),
-
+                            
                             if (_challengesLoading) ...[
                               const SizedBox(height: 40),
                               const Center(child: CircularProgressIndicator(color: AppTheme.primary)),
                               const SizedBox(height: 40),
-                            ] else if (_challengeList.isEmpty) ...[
+                            ] else if (filteredChallenges.isEmpty) ...[
                               const SizedBox(height: 40),
-                              const Center(
+                              Center(
                                 child: Column(
                                   children: [
-                                    Icon(Icons.gavel_rounded, color: AppTheme.textMuted, size: 40),
-                                    SizedBox(height: 10),
-                                    Text('No challenges available right now', style: TextStyle(color: AppTheme.textMuted, fontSize: 13)),
+                                    const Icon(Icons.gavel_rounded, color: AppTheme.textMuted, size: 40),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      catalogProvider.selectedGenre != null
+                                          ? 'No challenges found for ${catalogProvider.selectedGenre}'
+                                          : 'No challenges available right now',
+                                      style: const TextStyle(color: AppTheme.textMuted, fontSize: 13),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -761,9 +771,9 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
                                   crossAxisSpacing: 12,
                                   mainAxisSpacing: 12,
                                 ),
-                                itemCount: _challengeList.length,
+                                itemCount: filteredChallenges.length,
                                 itemBuilder: (context, index) {
-                                  final challenge = _challengeList[index];
+                                  final challenge = filteredChallenges[index];
                                   return FadeSlideIn(
                                     delay: Duration(milliseconds: 25 * (index % 10)),
                                     child: ChallengeCard(challenge: challenge, onTap: () => _openChallenge(challenge)),
@@ -816,7 +826,7 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
                                       story: story,
                                       onTap: () => _navigateToStory(story),
                                       rank: isTopRank ? index + 1 : null,
-                                      playCount: isTopRank ? _dummyPlayCount(story) : null,
+                                      playCount: isTopRank ? _formatPlayCount(story) : null,
                                     ),
                                   );
                                 },

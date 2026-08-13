@@ -11,6 +11,48 @@ import {
   Query,
 } from '@nestjs/common';
 import { AdminService } from './admin.service';
+import { IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+
+export class UpdateUserStatusDto {
+  @IsEnum(['active', 'suspended'])
+  status: 'active' | 'suspended';
+}
+
+export class UpdateUserDto {
+  @IsString()
+  @IsOptional()
+  display_name?: string;
+
+  @IsString()
+  @IsOptional()
+  email?: string;
+
+  @IsInt()
+  @IsOptional()
+  age?: number;
+
+  @IsString()
+  @IsOptional()
+  gender?: string;
+
+  @IsEnum(['active', 'suspended'])
+  @IsOptional()
+  status?: 'active' | 'suspended';
+}
+
+export class AdjustCoinsDto {
+  @IsEnum(['add', 'remove'])
+  action: 'add' | 'remove';
+
+  @IsInt()
+  @Min(1)
+  @Max(1000000)
+  amount: number;
+
+  @IsString()
+  @IsOptional()
+  reason?: string;
+}
 
 @Controller('admin')
 export class AdminController {
@@ -75,10 +117,30 @@ export class AdminController {
   async updateUserStatus(
     @Headers('x-admin-secret') secret: string,
     @Param('id') id: string,
-    @Body() body: { status: 'active' | 'suspended' },
+    @Body() body: UpdateUserStatusDto,
   ) {
     this.checkAuth(secret);
     return this.adminService.updateUserStatus(id, body.status);
+  }
+
+  @Put('users/:id')
+  async updateUser(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+    @Body() body: UpdateUserDto,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.updateUser(id, body);
+  }
+
+  @Post('users/:id/coins')
+  async adjustUserCoins(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+    @Body() body: AdjustCoinsDto,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.adjustUserCoins(id, body.action, Number(body.amount), body.reason);
   }
 
   // ─── Stories CRUD ─────────────────────────────────────────────────────────

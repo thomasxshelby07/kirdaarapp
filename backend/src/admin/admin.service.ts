@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, MoreThan } from 'typeorm';
 import { StoryEntity } from '../database/entities/story.entity';
@@ -228,16 +228,27 @@ export class AdminService {
     qb.skip((page - 1) * limit).take(limit);
     const users = await qb.getMany();
 
-    // Attach conversation count per user
-    const enriched = await Promise.all(
-      users.map(async (user) => {
-        const conversationCount = await this.conversationRepo.count({
-          where: { user_id: user.id },
-        });
-        const { password_hash, ...safeUser } = user as any;
-        return { ...safeUser, conversationCount };
-      }),
-    );
+    // Conversation counts for the whole page in ONE grouped query instead of
+    // one COUNT per user — the previous version ran up to `limit` (default
+    // 20) separate queries per page load, which is exactly the kind of N+1
+    // the admin panel's "slow to load" reports were pointing at. Same result,
+    // one round trip regardless of page size.
+    const ids = users.map((u) => u.id);
+    const countRows = ids.length
+      ? await this.conversationRepo
+          .createQueryBuilder('c')
+          .select('c.user_id', 'user_id')
+          .addSelect('COUNT(*)', 'count')
+          .where('c.user_id IN (:...ids)', { ids })
+          .groupBy('c.user_id')
+          .getRawMany()
+      : [];
+    const countByUser = new Map(countRows.map((r) => [String(r.user_id), parseInt(r.count, 10)]));
+
+    const enriched = users.map((user) => {
+      const { password_hash, ...safeUser } = user as any;
+      return { ...safeUser, conversationCount: countByUser.get(String(user.id)) || 0 };
+    });
 
     return {
       data: enriched,
@@ -294,6 +305,113 @@ export class AdminService {
     return { success: true, id, status };
   }
 
+  // General profile edit from the Admin Panel's User Detail view — every
+  // field is optional/independent (only touches what's actually present in
+  // the body) so a single PUT can be used for both "edit everything" and
+  // "just fix this one typo'd email" without the caller needing to resend
+  // fields it isn't changing. Deliberately does NOT touch username
+  // (immutable everywhere else in the app, see edit_profile_screen.dart) or
+  // coin_balance (that's adjustUserCoins()'s job, with its own audit trail).
+  async updateUser(
+    id: string,
+    data: { display_name?: string; email?: string; age?: number | null; gender?: string | null; status?: 'active' | 'suspended' },
+  ) {
+    const user = await this.userRepo.findOne({ where: { id } });
+    if (!user) throw new NotFoundException('User not found');
+
+    if (data.display_name !== undefined) {
+      const trimmed = (data.display_name || '').trim();
+      if (!trimmed) throw new BadRequestException('Display name cannot be empty');
+      user.display_name = trimmed.slice(0, 64);
+    }
+
+    if (data.email !== undefined) {
+      const trimmed = (data.email || '').trim();
+      if (trimmed) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+          throw new BadRequestException('Invalid email address');
+        }
+        const existing = await this.userRepo.findOne({ where: { email: trimmed } });
+        if (existing && existing.id !== id) {
+          throw new BadRequestException('That email is already in use by another account');
+        }
+      }
+      user.email = trimmed || undefined;
+    }
+
+    if (data.age !== undefined) {
+      if (data.age !== null && (!Number.isFinite(data.age) || data.age < 13 || data.age > 120)) {
+        throw new BadRequestException('Age must be between 13 and 120');
+      }
+      user.age = data.age === null ? undefined : data.age;
+    }
+
+    if (data.gender !== undefined) {
+      if (data.gender && !['male', 'female', 'other'].includes(data.gender)) {
+        throw new BadRequestException('Gender must be male, female, or other');
+      }
+      user.gender = data.gender || undefined;
+    }
+
+    if (data.status !== undefined) {
+      if (!['active', 'suspended'].includes(data.status)) {
+        throw new BadRequestException('Status must be active or suspended');
+      }
+      user.status = data.status;
+    }
+
+    await this.userRepo.save(user);
+    const { password_hash, ...safeUser } = user as any;
+    return safeUser;
+  }
+
+  // Admin-initiated coin credit/debit. Every adjustment is validated (whole
+  // positive amount, capped, a "remove" can never take a user negative) and
+  // always writes a TransactionEntity row — same audit trail every other
+  // coin movement in the app already gets (purchases, story/challenge
+  // spends) — using its own 'admin_credit'/'admin_debit' types rather than
+  // reusing 'purchase'/'spend' so these show up as clearly distinct from
+  // real payments and real content-usage in any report that groups by type,
+  // without needing to touch existing 'purchase'/'spend' filtering logic
+  // anywhere else in the app (see billing.service.ts getTransactions).
+  async adjustUserCoins(id: string, action: 'add' | 'remove', amount: number, reason?: string) {
+    if (action !== 'add' && action !== 'remove') {
+      throw new BadRequestException('action must be "add" or "remove"');
+    }
+    if (!Number.isFinite(amount) || !Number.isInteger(amount) || amount <= 0) {
+      throw new BadRequestException('amount must be a positive whole number');
+    }
+    if (amount > 1_000_000) {
+      throw new BadRequestException('amount is too large (max 1,000,000 per adjustment)');
+    }
+
+    const user = await this.userRepo.findOne({ where: { id } });
+    if (!user) throw new NotFoundException('User not found');
+
+    if (action === 'remove' && user.coin_balance < amount) {
+      throw new BadRequestException(
+        `Cannot remove ${amount} coins — user only has ${user.coin_balance}`,
+      );
+    }
+
+    const signedAmount = action === 'add' ? amount : -amount;
+    user.coin_balance += signedAmount;
+    await this.userRepo.save(user);
+
+    const trimmedReason = (reason || '').trim();
+    const defaultReason = action === 'add' ? 'Admin credit' : 'Admin deduction';
+    await this.transactionRepo.save(
+      this.transactionRepo.create({
+        user_id: id,
+        type: action === 'add' ? 'admin_credit' : 'admin_debit',
+        amount: signedAmount,
+        reason: (trimmedReason ? `${defaultReason}: ${trimmedReason}` : defaultReason).slice(0, 64),
+      }),
+    );
+
+    return { success: true, id, coin_balance: user.coin_balance };
+  }
+
   // ─── Analytics ────────────────────────────────────────────────────────────
 
   async getAnalytics() {
@@ -336,11 +454,15 @@ export class AdminService {
     const storiesEngagement = allStories
       .map((story) => {
         const r = storyStatsById.get(story.id);
+        const realPlays = parseInt(r?.total_plays || '0', 10);
+        const displayPlays = story.display_play_count_override !== null && story.display_play_count_override !== undefined
+            ? story.display_play_count_override
+            : realPlays;
         return {
           storyId: story.id,
           title: story.title,
           totalChatSessions: parseInt(r?.total_chat_sessions || '0', 10),
-          totalPlays: parseInt(r?.total_plays || '0', 10),
+          totalPlays: displayPlays,
           totalUsers: parseInt(r?.total_users || '0', 10),
           activeUsers: parseInt(r?.active_users || '0', 10),
           totalMessages: parseInt(r?.total_messages || '0', 10),
@@ -417,12 +539,25 @@ export class AdminService {
 
   async listStories() {
     const stories = await this.storyRepo.find({ order: { created_at: 'DESC' } });
-    return Promise.all(
-      stories.map(async (story) => {
-        const characters = await this.characterRepo.find({ where: { story_id: story.id } });
-        return { ...story, characters };
-      }),
-    );
+
+    // One query for every story's characters instead of one query PER
+    // story — the Stories tab loads every story on every visit, so this
+    // used to fire as many queries as there are stories in the catalog.
+    const storyIds = stories.map((s) => s.id);
+    const allCharacters = storyIds.length
+      ? await this.characterRepo
+          .createQueryBuilder('c')
+          .where('c.story_id IN (:...storyIds)', { storyIds })
+          .getMany()
+      : [];
+    const charactersByStory = new Map<string, typeof allCharacters>();
+    for (const c of allCharacters) {
+      const list = charactersByStory.get(c.story_id) || [];
+      list.push(c);
+      charactersByStory.set(c.story_id, list);
+    }
+
+    return stories.map((story) => ({ ...story, characters: charactersByStory.get(story.id) || [] }));
   }
 
   async getStory(id: string) {
@@ -519,12 +654,24 @@ export class AdminService {
       where: { is_challenge: true },
       order: { created_at: 'DESC' },
     });
-    return Promise.all(
-      challenges.map(async (story) => {
-        const characters = await this.characterRepo.find({ where: { story_id: story.id } });
-        return { ...story, characters };
-      }),
-    );
+
+    // Same batched-query fix as listStories() above — one query for every
+    // challenge's characters instead of one per challenge.
+    const storyIds = challenges.map((s) => s.id);
+    const allCharacters = storyIds.length
+      ? await this.characterRepo
+          .createQueryBuilder('c')
+          .where('c.story_id IN (:...storyIds)', { storyIds })
+          .getMany()
+      : [];
+    const charactersByStory = new Map<string, typeof allCharacters>();
+    for (const c of allCharacters) {
+      const list = charactersByStory.get(c.story_id) || [];
+      list.push(c);
+      charactersByStory.set(c.story_id, list);
+    }
+
+    return challenges.map((story) => ({ ...story, characters: charactersByStory.get(story.id) || [] }));
   }
 
   async getChallenge(id: string) {
@@ -583,7 +730,14 @@ export class AdminService {
       character_goals: data.character_goals || [],
       character_memories: data.character_memories || [],
     });
-    return this.characterRepo.save(character);
+    const saved = await this.characterRepo.save(character);
+    // A story's own detail/list responses embed its characters (see
+    // CatalogService.getStoryDetail/attachPrimaryCharacters), so adding a
+    // character has to bust the same cache a story edit does — otherwise
+    // the story's cached response (up to 90s old) just doesn't have this
+    // character in it yet.
+    this.invalidateCatalogCache();
+    return saved;
   }
 
   async updateCharacter(id: string, data: Partial<CharacterEntity>) {
@@ -591,7 +745,16 @@ export class AdminService {
     if (!character) throw new NotFoundException('Character not found');
 
     Object.assign(character, data);
-    return this.characterRepo.save(character);
+    const saved = await this.characterRepo.save(character);
+    // This was the actual root cause of "updated character image doesn't
+    // appear immediately": editing a character (avatar_url in particular)
+    // never invalidated CatalogService's cached story detail/list reads,
+    // so the API itself kept serving the OLD avatar_url for up to 90s
+    // after the edit — before the client's own image cache is even in the
+    // picture. Missing here even though every other content-mutating
+    // write in this file (stories, genres, coin packs) already does this.
+    this.invalidateCatalogCache();
+    return saved;
   }
 
   async deleteCharacter(id: string) {
@@ -599,6 +762,7 @@ export class AdminService {
     if (!character) throw new NotFoundException('Character not found');
 
     await this.characterRepo.remove(character);
+    this.invalidateCatalogCache();
     return { success: true, message: `Character "${character.name}" deleted` };
   }
 }

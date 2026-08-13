@@ -1,6 +1,29 @@
 import { Controller, Get, Put, Post, Delete, Body, UseGuards, Req } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { UsersService } from './users.service';
+import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+
+export class UpdateProfileDto {
+  @IsString()
+  @IsOptional()
+  display_name?: string;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  @Max(120)
+  age?: number;
+
+  @IsString()
+  @IsOptional()
+  gender?: string;
+
+  @IsInt()
+  @IsOptional()
+  @Min(0)
+  @Max(100)
+  avatar_index?: number;
+}
 
 @Controller('users')
 @UseGuards(AuthGuard('jwt'))
@@ -14,7 +37,7 @@ export class UsersController {
   }
 
   @Put('me')
-  async updateProfile(@Req() req: any, @Body() body: { display_name?: string; age?: number; gender?: string }) {
+  async updateProfile(@Req() req: any, @Body() body: UpdateProfileDto) {
     return this.usersService.updateProfile(req.user.id, body);
   }
 
