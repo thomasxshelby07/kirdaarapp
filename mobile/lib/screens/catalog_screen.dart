@@ -199,7 +199,7 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
               backgroundColor: const Color(0xFF1E1E24),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24),
-                side: Border.all(color: Colors.white.withOpacity(0.08)),
+                side: BorderSide(color: Colors.white.withOpacity(0.08)),
               ),
               contentPadding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
               content: Column(
