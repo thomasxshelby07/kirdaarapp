@@ -205,10 +205,22 @@ class AuthProvider with ChangeNotifier {
   Future<String?> getValidAccessToken() async {
     if (_accessToken == null) return null;
     if (_isExpiringSoon(_accessToken!)) {
-      final refreshed = await refreshAccessToken();
-      if (!refreshed && _isActuallyExpired(_accessToken!)) {
+      try {
+        final refreshed = await refreshAccessToken();
+        if (!refreshed && _isActuallyExpired(_accessToken!)) {
+          await logout();
+          return null;
+        }
+      } on UnauthorizedException {
+        // Refresh token itself is dead (expired/revoked) on the server —
+        // sign out cleanly.
         await logout();
         return null;
+      } catch (e) {
+        // Network error or other transient issue — do NOT log out.
+        // Return the current access token. The subsequent HTTP or socket
+        // connection attempt will fail naturally and show a connection error.
+        return _accessToken;
       }
     }
     return _accessToken;
@@ -225,10 +237,12 @@ class AuthProvider with ChangeNotifier {
       await prefs.setString('refresh_token', _refreshToken!);
       notifyListeners();
       return true;
-    } catch (e) {
-      // Refresh token itself is dead (expired/revoked) — nothing left to
-      // do but let the caller treat this as logged out.
+    } on UnauthorizedException {
+      // Refresh token is definitely dead/invalid.
       return false;
+    } catch (e) {
+      // Rethrow network/other errors so getValidAccessToken knows not to sign out.
+      rethrow;
     }
   }
 

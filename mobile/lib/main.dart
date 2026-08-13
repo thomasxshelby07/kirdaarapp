@@ -9,6 +9,8 @@ import 'providers/challenge_provider.dart';
 import 'theme/app_theme.dart';
 import 'screens/splash_screen.dart';
 import 'services/deep_link_service.dart';
+import 'services/socket_service.dart';
+import 'services/challenge_socket_service.dart';
 
 void main() {
   // Last line of defense for the "no raw error ever visible to a user"
@@ -52,12 +54,16 @@ void main() {
 
   WidgetsFlutterBinding.ensureInitialized();
 
+  final authProvider = AuthProvider();
+  SocketService().setTokenProvider(() => authProvider.getValidAccessToken());
+  ChallengeSocketService().setTokenProvider(() => authProvider.getValidAccessToken());
+
   runZonedGuarded(
     () {
       runApp(
         MultiProvider(
           providers: [
-            ChangeNotifierProvider(create: (_) => AuthProvider()),
+            ChangeNotifierProvider.value(value: authProvider),
             ChangeNotifierProvider(create: (_) => CatalogProvider()),
             ChangeNotifierProvider(create: (_) => ChatProvider()),
             ChangeNotifierProvider(create: (_) => ChallengeProvider()),

@@ -13,6 +13,12 @@ class SocketService {
   // token knows the existing socket's credentials are now stale.
   String? _tokenInUse;
 
+  Future<String?> Function()? _tokenProvider;
+
+  void setTokenProvider(Future<String?> Function() provider) {
+    _tokenProvider = provider;
+  }
+
   // Now called from several places (splash warm-up, catalog warm-up, app
   // resume, initConversation) since the whole point is to get the socket
   // connecting as early and as often as reasonable rather than only at the
@@ -47,6 +53,26 @@ class SocketService {
           .setAuth({'token': token})
           .build(),
     );
+
+    _socket!.on('disconnect', (_) async {
+      if (_tokenProvider != null) {
+        final newToken = await _tokenProvider!();
+        if (newToken != null && _socket != null) {
+          _socket!.io.options!['auth'] = {'token': newToken};
+          _tokenInUse = newToken;
+        }
+      }
+    });
+
+    _socket!.on('reconnect_attempt', (_) async {
+      if (_tokenProvider != null) {
+        final newToken = await _tokenProvider!();
+        if (newToken != null && _socket != null) {
+          _socket!.io.options!['auth'] = {'token': newToken};
+          _tokenInUse = newToken;
+        }
+      }
+    });
 
     _socket!.connect();
   }

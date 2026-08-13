@@ -11,6 +11,12 @@ class ChallengeSocketService {
   io.Socket? _socket;
   String? _tokenInUse;
 
+  Future<String?> Function()? _tokenProvider;
+
+  void setTokenProvider(Future<String?> Function() provider) {
+    _tokenProvider = provider;
+  }
+
   void connect(String token) {
     if (_socket != null && token != _tokenInUse) {
       _socket!.disconnect();
@@ -31,6 +37,26 @@ class ChallengeSocketService {
           .setAuth({'token': token})
           .build(),
     );
+
+    _socket!.on('disconnect', (_) async {
+      if (_tokenProvider != null) {
+        final newToken = await _tokenProvider!();
+        if (newToken != null && _socket != null) {
+          _socket!.io.options!['auth'] = {'token': newToken};
+          _tokenInUse = newToken;
+        }
+      }
+    });
+
+    _socket!.on('reconnect_attempt', (_) async {
+      if (_tokenProvider != null) {
+        final newToken = await _tokenProvider!();
+        if (newToken != null && _socket != null) {
+          _socket!.io.options!['auth'] = {'token': newToken};
+          _tokenInUse = newToken;
+        }
+      }
+    });
 
     _socket!.connect();
   }
