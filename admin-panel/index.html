@@ -2191,7 +2191,10 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           badge.className = 'badge badge-danger';
           badge.innerText = '● Disconnected';
         }
-        document.getElementById('loginOverlay').style.display = 'flex';
+        // Only trigger login overlay if it's an authentication error, not on general connection failures
+        if (err.message === 'Unauthorized') {
+          document.getElementById('loginOverlay').style.display = 'flex';
+        }
         throw err;
       }
     }
