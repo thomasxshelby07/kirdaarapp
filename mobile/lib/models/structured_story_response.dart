@@ -1,3 +1,33 @@
+// Mirrors OrchestratorService.normalizeSpeakerName on the backend — this
+// client-side parser is only used for the live-streaming preview (parsing
+// the growing raw text turn-by-turn as it arrives) and as a fallback for
+// history rows saved before the structured_content column existed, so it
+// can see the model's raw "Aman says:" formatting slip before the backend's
+// own normalization has had a chance to apply to that same buffer. Without
+// this, the live preview would flash "Aman says:" for a moment even though
+// the final saved message (parsed backend-side) is already clean.
+final _reportingVerbs = <String>{
+  'says', 'say', 'said', 'asks', 'ask', 'asked', 'replies', 'reply', 'replied',
+  'shouts', 'shout', 'shouted', 'whispers', 'whisper', 'whispered',
+  'exclaims', 'exclaim', 'exclaimed', 'adds', 'add', 'added',
+  'continues', 'continue', 'continued', 'mutters', 'mutter', 'muttered',
+  'responds', 'respond', 'responded', 'yells', 'yell', 'yelled',
+  'snaps', 'snap', 'snapped', 'interrupts', 'interrupt', 'interrupted',
+  'sighs', 'sigh', 'sighed', 'laughs', 'laugh', 'laughed',
+};
+
+String _normalizeSpeakerName(String rawName) {
+  final trimmed = rawName.trim();
+  final words = trimmed.split(RegExp(r'\s+'));
+  if (words.length < 2) return trimmed;
+  final lastWord = words.last.toLowerCase().replaceAll(RegExp(r'[.,!?]+$'), '');
+  if (_reportingVerbs.contains(lastWord)) {
+    final withoutVerb = words.sublist(0, words.length - 1).join(' ').trim();
+    return withoutVerb.isNotEmpty ? withoutVerb : trimmed;
+  }
+  return trimmed;
+}
+
 class DialogueLine {
   final String character;
   final String text;
@@ -113,7 +143,7 @@ class StoryTurn {
     // still renders its last, still-arriving line instead of hiding it.
     final lineRegex = RegExp(r'^\s*([\p{L}][\p{L}0-9\x27 .-]{0,40}):\s*["“]([^"”]*)["”]?\s*$', multiLine: true, unicode: true);
     for (final m in lineRegex.allMatches(withoutNarration)) {
-      final name = m.group(1)?.trim() ?? '';
+      final name = _normalizeSpeakerName(m.group(1)?.trim() ?? '');
       final line = m.group(2)?.trim() ?? '';
       if (name.isEmpty) continue;
       dialogue.add(DialogueLine(character: name, text: line));

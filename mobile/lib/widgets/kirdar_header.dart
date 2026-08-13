@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../theme/app_theme.dart';
+import '../providers/auth_provider.dart';
 import 'asset_or_fallback.dart';
+import 'user_avatar.dart';
 
 class KirdarHeader extends StatelessWidget {
   final VoidCallback onSearchTap;
@@ -53,13 +56,16 @@ class KirdarHeader extends StatelessWidget {
           ),
           const SizedBox(width: 4),
 
-          // Profile Icon
-          GestureDetector(
-            onTap: onProfileTap,
-            child: const CircleAvatar(
-              radius: 18,
-              backgroundColor: AppTheme.surface,
-              child: Icon(Icons.person_rounded, color: AppTheme.primary, size: 20),
+          // Profile Icon — the user's own chosen avatar once they've picked
+          // one, same first-letter fallback as everywhere else until then.
+          Consumer<AuthProvider>(
+            builder: (context, auth, _) => GestureDetector(
+              onTap: onProfileTap,
+              child: UserAvatar(
+                avatarIndex: auth.user?.avatarIndex,
+                displayName: auth.user?.displayName ?? auth.user?.username,
+                size: 36,
+              ),
             ),
           ),
         ],

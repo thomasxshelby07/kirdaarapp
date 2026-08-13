@@ -32,6 +32,12 @@ class Story {
   final List<StoryVariable> variables;
   final Character? character; // Primary character (for backward compat)
   final List<Character> allCharacters;
+  // Real engagement data — same numbers the Admin Panel's Story Analytics
+  // shows (see CatalogService.attachPlayCounts on the backend), not a
+  // client-derived placeholder. totalPlays only counts sessions where the
+  // player actually sent a message; totalUsers is distinct players.
+  final int totalPlays;
+  final int totalUsers;
 
   const Story({
     required this.id,
@@ -61,6 +67,8 @@ class Story {
     required this.variables,
     this.character,
     required this.allCharacters,
+    this.totalPlays = 0,
+    this.totalUsers = 0,
   });
 
   factory Story.fromJson(Map<String, dynamic> json) {
@@ -134,6 +142,8 @@ class Story {
       variables: vars,
       character: primaryChar,
       allCharacters: allChars,
+      totalPlays: json['total_plays'] != null ? int.tryParse(json['total_plays'].toString()) ?? 0 : 0,
+      totalUsers: json['total_users'] != null ? int.tryParse(json['total_users'].toString()) ?? 0 : 0,
     );
   }
 }

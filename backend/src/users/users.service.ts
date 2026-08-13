@@ -19,13 +19,22 @@ export class UsersService {
   // Deliberately narrow — only the fields the Profile "Edit" screen actually
   // exposes can be changed here, never username/password/coin_balance/etc.
   // via this route.
-  async updateProfile(userId: string, data: { display_name?: string; age?: number; gender?: string }) {
+  async updateProfile(userId: string, data: { display_name?: string; age?: number; gender?: string; avatar_index?: number }) {
     const user = await this.userRepo.findOne({ where: { id: userId } });
     if (!user) throw new NotFoundException('User not found');
 
     if (data.display_name !== undefined) user.display_name = data.display_name;
     if (data.age !== undefined) user.age = data.age;
     if (data.gender !== undefined) user.gender = data.gender;
+    if (data.avatar_index !== undefined) {
+      // 7 predefined avatars, 0-indexed — reject anything outside that
+      // range rather than silently clamping, so a bad client value never
+      // gets stored as a plausible-looking wrong avatar.
+      if (data.avatar_index !== null && (data.avatar_index < 0 || data.avatar_index > 6)) {
+        throw new BadRequestException('avatar_index must be between 0 and 6');
+      }
+      user.avatar_index = data.avatar_index;
+    }
 
     await this.userRepo.save(user);
     const { password_hash, ...sanitized } = user;

@@ -3,6 +3,9 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/gradient_button.dart';
+import '../widgets/user_avatar.dart';
+import '../widgets/asset_or_fallback.dart';
+import '../widgets/pressable_scale.dart';
 import '../utils/friendly_error.dart';
 
 /// Profile Details — shows Name, Age, Gender, and Username, and lets the
@@ -22,6 +25,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late final TextEditingController _nameController;
   late final TextEditingController _ageController;
   String? _gender;
+  int? _avatarIndex;
   bool _saving = false;
   String? _error;
 
@@ -32,6 +36,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _nameController = TextEditingController(text: user?.displayName ?? user?.username ?? '');
     _ageController = TextEditingController(text: user?.age?.toString() ?? '');
     _gender = user?.gender;
+    _avatarIndex = user?.avatarIndex;
   }
 
   @override
@@ -56,6 +61,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             displayName: name,
             age: int.tryParse(_ageController.text.trim()),
             gender: _gender,
+            avatarIndex: _avatarIndex,
           );
       if (mounted) Navigator.pop(context);
     } catch (e) {
@@ -94,6 +100,20 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             const SizedBox(height: 18),
           ],
 
+          Center(
+            child: UserAvatar(
+              avatarIndex: _avatarIndex,
+              displayName: _nameController.text,
+              size: 88,
+              borderWidth: 2.5,
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text('Avatar', style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 10),
+          _avatarPicker(),
+
+          const SizedBox(height: 22),
           const Text('Full Name', style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5, fontWeight: FontWeight.w600)),
           const SizedBox(height: 7),
           _textField(controller: _nameController),
@@ -152,6 +172,65 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           isDense: true,
           contentPadding: EdgeInsets.symmetric(vertical: 14),
         ),
+      ),
+    );
+  }
+
+  // 7 predefined avatars in a single scrollable row — a grid would work
+  // too, but a row keeps this compact and lets the rest of the form stay
+  // above the fold instead of pushing everything down.
+  Widget _avatarPicker() {
+    return SizedBox(
+      height: 68,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: KirdaarAssets.avatars.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        itemBuilder: (context, index) {
+          final selected = _avatarIndex == index;
+          return PressableScale(
+            pressedScale: 0.93,
+            onTap: () => setState(() => _avatarIndex = index),
+            child: Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: selected ? AppTheme.primary : Colors.white.withOpacity(0.1), width: selected ? 2.5 : 1.5),
+                boxShadow: selected
+                    ? [BoxShadow(color: AppTheme.primary.withOpacity(0.25), blurRadius: 10, offset: const Offset(0, 3))]
+                    : null,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Same slight zoom as UserAvatar (see user_avatar.dart) so
+                  // the picker thumbnails match how the avatar actually
+                  // looks once selected, instead of the thumbnail showing
+                  // more edge/background than the saved result does.
+                  Transform.scale(
+                    scale: 1.18,
+                    child: AssetOrFallback(
+                      assetPath: KirdaarAssets.avatars[index],
+                      fit: BoxFit.cover,
+                      fallback: Container(
+                        color: AppTheme.surfaceElevated,
+                        child: const Icon(Icons.person_rounded, color: AppTheme.textFaint),
+                      ),
+                    ),
+                  ),
+                  if (selected)
+                    Container(
+                      color: Colors.black.withOpacity(0.15),
+                      alignment: Alignment.center,
+                      child: const Icon(Icons.check_circle_rounded, color: AppTheme.primary, size: 22),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }

@@ -11,6 +11,19 @@ class KirdaarAssets {
   static const String splashBackground = 'assets/images/splash_background.png';
   static const String authBackground = 'assets/images/auth_background.png';
   static const String coin = 'assets/images/kirdaar_coin.png';
+
+  // The 7 predefined avatar images — used both for a user's own Profile
+  // avatar selection and (separately, anonymously) for Comments. Index
+  // 0-6 maps 1:1 to avatar_1.jpg..avatar_7.jpg.
+  static const List<String> avatars = [
+    'assets/images/avatar_1.jpg',
+    'assets/images/avatar_2.jpg',
+    'assets/images/avatar_3.jpg',
+    'assets/images/avatar_4.jpg',
+    'assets/images/avatar_5.jpg',
+    'assets/images/avatar_6.jpg',
+    'assets/images/avatar_7.jpg',
+  ];
 }
 
 /// Renders `assetPath` if it's actually bundled; otherwise renders

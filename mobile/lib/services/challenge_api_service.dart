@@ -61,4 +61,18 @@ class ChallengeApiService {
     }
     return byId;
   }
+
+  // Full single-challenge fetch by id — GET /challenges/:id returns the
+  // whole ChallengeEntity, unlike the card-shaped list endpoints above.
+  // Used by DeepLinkService to resolve a shared kirdaar://challenge/<id>
+  // link back into a real Challenge object for ChallengeDetailScreen,
+  // since that screen (like StoryDetailScreen) takes a fully-loaded model,
+  // not just an id.
+  static Future<Challenge> getChallengeById(String id) async {
+    final response = await http.get(Uri.parse('${ApiService.baseUrl}/challenges/$id'));
+    if (response.statusCode != 200) {
+      throw Exception('This challenge is no longer available');
+    }
+    return Challenge.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
 }

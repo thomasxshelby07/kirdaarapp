@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:razorpay_flutter/razorpay_flutter.dart';
 import '../models/wallet_models.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
@@ -29,10 +30,30 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
   bool _loading = true;
   String? _purchasingId;
 
+  late final Razorpay _razorpay;
+  // Tracked outside the Razorpay callbacks (which only get Razorpay's own
+  // response objects) so the success/error handlers know which coin
+  // amount/order this payment was actually for, purely for local UI
+  // (snackbar text, the "mark failed" bookkeeping call). The real,
+  // authoritative crediting decision is made server-side off its own
+  // PaymentOrderEntity row — this is not a trust boundary.
+  int _pendingCoins = 0;
+  String? _pendingOrderId;
+
   @override
   void initState() {
     super.initState();
+    _razorpay = Razorpay();
+    _razorpay.on(Razorpay.EVENT_PAYMENT_SUCCESS, _handlePaymentSuccess);
+    _razorpay.on(Razorpay.EVENT_PAYMENT_ERROR, _handlePaymentError);
+    _razorpay.on(Razorpay.EVENT_EXTERNAL_WALLET, _handleExternalWallet);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _razorpay.clear();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -60,6 +81,12 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
     }
   }
 
+  // Step 1 of 2: ask the backend to create a Razorpay order (it snapshots
+  // the pack/offer's coins+price so nothing about the amount can be
+  // altered client-side from here on), then open Razorpay Checkout with
+  // it. Coins are NOT credited here — only verifyRazorpayPayment (called
+  // from _handlePaymentSuccess once Razorpay hands back a signed result)
+  // can do that, and only if the signature checks out server-side.
   Future<void> _purchase({String? packId, String? offerId, required int coins}) async {
     final auth = context.read<AuthProvider>();
     final token = await auth.getValidAccessToken();
@@ -67,8 +94,51 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
     final id = packId ?? offerId ?? '';
     setState(() => _purchasingId = id);
     try {
-      final res = await ApiService.purchaseCoins(token, packId: packId, offerId: offerId);
-      auth.updateUserCoins(res['coin_balance'] ?? ((auth.user?.coinBalance ?? 0) + coins));
+      final order = await ApiService.createRazorpayOrder(token, packId: packId, offerId: offerId);
+      _pendingCoins = (order['coins'] as num?)?.toInt() ?? coins;
+      _pendingOrderId = order['order_id'] as String?;
+
+      final options = {
+        'key': order['key_id'] ?? '',
+        'order_id': order['order_id'],
+        'amount': order['amount'], // paise, already computed server-side
+        'currency': order['currency'] ?? 'INR',
+        'name': 'KIRDAAR',
+        'description': order['label'] ?? 'Coin purchase',
+        'prefill': {
+          'name': auth.user?.displayName ?? auth.user?.username ?? '',
+        },
+        'theme': {'color': '#FFB800'},
+      };
+      _razorpay.open(options);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _purchasingId = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(backgroundColor: AppTheme.surface, content: Text(friendlyErrorMessage(e, action: 'starting the payment'), style: const TextStyle(color: AppTheme.danger))),
+      );
+    }
+  }
+
+  // Step 2 of 2: Razorpay Checkout succeeded on the client side, meaning
+  // the user completed payment — but that alone is never enough to credit
+  // coins. This sends the payment_id/order_id/signature triple to the
+  // backend, which re-derives the signature with the secret key and only
+  // credits coins if it matches. If verification somehow fails (tampered
+  // response, replay, etc.) no coins are added and the user sees an error
+  // instead of a false "coins added" message.
+  Future<void> _handlePaymentSuccess(PaymentSuccessResponse response) async {
+    final auth = context.read<AuthProvider>();
+    try {
+      final token = await auth.getValidAccessToken();
+      if (token == null) throw Exception('Session expired');
+      final res = await ApiService.verifyRazorpayPayment(
+        token,
+        razorpayOrderId: response.orderId ?? _pendingOrderId ?? '',
+        razorpayPaymentId: response.paymentId ?? '',
+        razorpaySignature: response.signature ?? '',
+      );
+      auth.updateUserCoins(res['coin_balance'] ?? ((auth.user?.coinBalance ?? 0) + _pendingCoins));
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -77,7 +147,7 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
             children: [
               const Icon(Icons.check_circle_rounded, color: AppTheme.success, size: 18),
               const SizedBox(width: 8),
-              Text('$coins coins added', style: const TextStyle(color: AppTheme.textHigh)),
+              Text('${res['purchased_amount'] ?? _pendingCoins} coins added', style: const TextStyle(color: AppTheme.textHigh)),
             ],
           ),
         ),
@@ -85,11 +155,46 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(backgroundColor: AppTheme.surface, content: Text(friendlyErrorMessage(e, action: 'the purchase'), style: const TextStyle(color: AppTheme.danger))),
+        SnackBar(backgroundColor: AppTheme.surface, content: Text(friendlyErrorMessage(e, action: 'verifying the payment'), style: const TextStyle(color: AppTheme.danger))),
       );
     } finally {
       if (mounted) setState(() => _purchasingId = null);
+      _pendingOrderId = null;
     }
+  }
+
+  // Razorpay Checkout itself reported failure or the user cancelled — no
+  // network call to verify/credit is ever made on this path. Just tells
+  // the backend to mark the order 'failed' for bookkeeping and shows a
+  // friendly message; the user's coin balance is untouched.
+  Future<void> _handlePaymentError(PaymentFailureResponse response) async {
+    if (_pendingOrderId != null) {
+      final auth = context.read<AuthProvider>();
+      final token = await auth.getValidAccessToken();
+      if (token != null) {
+        try {
+          await ApiService.markRazorpayFailed(token, _pendingOrderId!);
+        } catch (_) {
+          // Best-effort bookkeeping only — never blocks showing the user
+          // their payment didn't go through.
+        }
+      }
+    }
+    if (mounted) {
+      setState(() => _purchasingId = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(backgroundColor: AppTheme.surface, content: Text('Payment was not completed', style: TextStyle(color: AppTheme.danger))),
+      );
+    }
+    _pendingOrderId = null;
+  }
+
+  void _handleExternalWallet(ExternalWalletResponse response) {
+    if (!mounted) return;
+    setState(() => _purchasingId = null);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(backgroundColor: AppTheme.surface, content: Text('Opening ${response.walletName ?? 'external wallet'}…', style: const TextStyle(color: AppTheme.textHigh))),
+    );
   }
 
   @override
@@ -187,6 +292,24 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
               ),
               ),
 
+              // Trust microcopy — now that Buy actually opens a real Razorpay
+              // payment sheet (instead of instantly crediting coins), a
+              // one-line "what happens when I tap this" cue makes the button
+              // easier to understand at a glance rather than making the
+              // user guess.
+              const SizedBox(height: 10),
+              FadeSlideIn(
+                delay: const Duration(milliseconds: 40),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.lock_rounded, color: AppTheme.textFaint, size: 12),
+                    const SizedBox(width: 5),
+                    Text('Payments secured by Razorpay', style: TextStyle(color: AppTheme.textFaint, fontSize: 11, fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+
               if (_loading) ...[
                 const SizedBox(height: 60),
                 const Center(child: CircularProgressIndicator(color: AppTheme.primary)),
@@ -271,6 +394,15 @@ class _CoinPackCard extends StatelessWidget {
 
   const _CoinPackCard({required this.pack, required this.isPurchasing, required this.onBuy});
 
+  // Pricing hierarchy — computed straight from price vs originalPrice
+  // rather than hand-entered in the Admin Panel, so it's always accurate
+  // and never drifts out of sync if either price is edited later.
+  int? get _discountPercent {
+    final original = pack.originalPrice;
+    if (original == null || original <= pack.price) return null;
+    return (((original - pack.price) / original) * 100).round();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -309,6 +441,18 @@ class _CoinPackCard extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(gradient: AppTheme.goldGradient, borderRadius: BorderRadius.circular(5)),
                     child: const Text('HOT', style: TextStyle(color: Colors.black, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: 0.3)),
+                  ),
+                ],
+                // Discount badge — same green pill treatment as Limited
+                // Offer cards, so the pricing hierarchy (original price
+                // struck through → % saved → final ₹ price on the button)
+                // reads consistently across both sections of the Wallet.
+                if (_discountPercent != null) ...[
+                  const SizedBox(width: 7),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(color: AppTheme.success.withOpacity(0.15), borderRadius: BorderRadius.circular(5)),
+                    child: Text('$_discountPercent% OFF', style: const TextStyle(color: AppTheme.success, fontSize: 8, fontWeight: FontWeight.w800)),
                   ),
                 ],
               ],

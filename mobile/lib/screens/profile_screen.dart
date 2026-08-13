@@ -4,6 +4,9 @@ import 'package:share_plus/share_plus.dart';
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/coin_icon.dart';
+import '../widgets/user_avatar.dart';
+import '../widgets/pressable_scale.dart';
+import '../widgets/fade_slide_in.dart';
 import 'auth_screen.dart';
 import 'edit_profile_screen.dart';
 import 'purchase_history_screen.dart';
@@ -37,78 +40,110 @@ class ProfileScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 32,
-                backgroundColor: AppTheme.primary.withOpacity(0.15),
-                child: Text(
-                  (user?.displayName ?? user?.username ?? 'U').substring(0, 1).toUpperCase(),
-                  style: const TextStyle(color: AppTheme.primary, fontSize: 26, fontWeight: FontWeight.w800),
+          FadeSlideIn(
+            child: Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: AppTheme.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.white.withOpacity(0.06)),
+            ),
+            child: Row(
+              children: [
+                UserAvatar(
+                  avatarIndex: user?.avatarIndex,
+                  displayName: user?.displayName ?? user?.username,
+                  size: 64,
+                  borderWidth: 2,
                 ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      user?.displayName ?? user?.username ?? 'User',
-                      style: const TextStyle(color: AppTheme.textHigh, fontSize: 19, fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 3),
-                    Row(
-                      children: [
-                        const CoinIcon(size: 14),
-                        const SizedBox(width: 4),
-                        Text('${user?.coinBalance ?? 0} coins', style: const TextStyle(color: AppTheme.textMuted, fontSize: 12.5, fontWeight: FontWeight.w600)),
-                      ],
-                    ),
-                  ],
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        user?.displayName ?? user?.username ?? 'User',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: AppTheme.textHigh, fontSize: 19, fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '@${user?.username ?? ''}',
+                        style: const TextStyle(color: AppTheme.textFaint, fontSize: 12.5, fontWeight: FontWeight.w500),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primary.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const CoinIcon(size: 14),
+                            const SizedBox(width: 5),
+                            Text('${user?.coinBalance ?? 0} coins', style: const TextStyle(color: AppTheme.primary, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 28),
+          ),
+          const SizedBox(height: 24),
 
-          _menuGroup([
-            _MenuItem(
-              icon: Icons.person_outline_rounded,
-              label: 'Profile Details',
-              onTap: () => Navigator.push(context, fastRoute(const EditProfileScreen())),
-            ),
-            _MenuItem(
-              icon: Icons.history_rounded,
-              label: 'Purchase History',
-              onTap: () => Navigator.push(context, fastRoute(const PurchaseHistoryScreen())),
-            ),
-          ]),
+          FadeSlideIn(
+            delay: const Duration(milliseconds: 60),
+            child: _menuGroup([
+              _MenuItem(
+                icon: Icons.person_outline_rounded,
+                label: 'Profile Details',
+                onTap: () => Navigator.push(context, fastRoute(const EditProfileScreen())),
+              ),
+              _MenuItem(
+                icon: Icons.history_rounded,
+                label: 'Purchase History',
+                onTap: () => Navigator.push(context, fastRoute(const PurchaseHistoryScreen())),
+              ),
+            ]),
+          ),
           const SizedBox(height: 16),
-          _menuGroup([
-            _MenuItem(
-              icon: Icons.description_outlined,
-              label: 'Terms & Conditions',
-              onTap: () => Navigator.push(context, fastRoute(const TermsScreen())),
-            ),
-            _MenuItem(
-              icon: Icons.privacy_tip_outlined,
-              label: 'Privacy Policy',
-              onTap: () => Navigator.push(context, fastRoute(const PrivacyScreen())),
-            ),
-            _MenuItem(
-              icon: Icons.ios_share_rounded,
-              label: 'Share App',
-              onTap: () => Share.share('Step into living stories on Kirdaar — download the app and start your first story.'),
-            ),
-          ]),
+          FadeSlideIn(
+            delay: const Duration(milliseconds: 100),
+            child: _menuGroup([
+              _MenuItem(
+                icon: Icons.description_outlined,
+                label: 'Terms & Conditions',
+                onTap: () => Navigator.push(context, fastRoute(const TermsScreen())),
+              ),
+              _MenuItem(
+                icon: Icons.privacy_tip_outlined,
+                label: 'Privacy Policy',
+                onTap: () => Navigator.push(context, fastRoute(const PrivacyScreen())),
+              ),
+              _MenuItem(
+                icon: Icons.ios_share_rounded,
+                label: 'Share App',
+                onTap: () => Share.share('Step into living stories on Kirdaar — download the app and start your first story.'),
+              ),
+            ]),
+          ),
           const SizedBox(height: 16),
-          _menuGroup([
-            _MenuItem(
-              icon: Icons.manage_accounts_outlined,
-              label: 'Account Settings',
-              onTap: () => Navigator.push(context, fastRoute(const AccountSettingsScreen())),
-            ),
-          ]),
+          FadeSlideIn(
+            delay: const Duration(milliseconds: 140),
+            child: _menuGroup([
+              _MenuItem(
+                icon: Icons.manage_accounts_outlined,
+                label: 'Account Settings',
+                onTap: () => Navigator.push(context, fastRoute(const AccountSettingsScreen())),
+              ),
+            ]),
+          ),
 
           const SizedBox(height: 32),
           SizedBox(
@@ -150,13 +185,37 @@ class ProfileScreen extends StatelessWidget {
       child: Column(
         children: [
           for (int i = 0; i < items.length; i++) ...[
-            ListTile(
-              leading: Icon(items[i].icon, color: AppTheme.primary),
-              title: Text(items[i].label, style: const TextStyle(color: AppTheme.textHigh, fontSize: 14.5)),
-              trailing: const Icon(Icons.chevron_right_rounded, color: AppTheme.textMuted),
+            PressableScale(
+              pressedScale: 0.98,
               onTap: items[i].onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: AppTheme.primary.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(items[i].icon, color: AppTheme.primary, size: 18),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(items[i].label, style: const TextStyle(color: AppTheme.textHigh, fontSize: 14.5, fontWeight: FontWeight.w500)),
+                    ),
+                    const Icon(Icons.chevron_right_rounded, color: AppTheme.textMuted, size: 20),
+                  ],
+                ),
+              ),
             ),
-            if (i != items.length - 1) Divider(height: 1, color: Colors.white.withOpacity(0.05)),
+            if (i != items.length - 1)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Divider(height: 1, color: Colors.white.withOpacity(0.05)),
+              ),
           ],
         ],
       ),

@@ -1,4 +1,4 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn } from 'typeorm';
 
 // Independent from StoryEntity on purpose — Challenge Mode is a separate
 // game mode from Story Mode (single-arena, score-driven, one NPC) and does
@@ -115,4 +115,13 @@ export class ChallengeEntity {
 
   @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
+
+  // Used by the mobile app as a cache-busting version stamp for
+  // character_avatar_url (see CachedNetworkImage usage in
+  // challenge_chat_screen.dart / challenge_detail_screen.dart) — appending
+  // this timestamp as a query param forces a fresh image fetch the moment
+  // an admin updates the character's photo, without disabling caching for
+  // every other load in between.
+  @UpdateDateColumn({ type: 'timestamptz' })
+  updated_at: Date;
 }

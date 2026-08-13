@@ -1,4 +1,4 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn, Index } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn, Index, UpdateDateColumn } from 'typeorm';
 import { StoryEntity } from './story.entity';
 
 @Entity('characters')
@@ -76,4 +76,12 @@ export class CharacterEntity {
   // ─── Assets ────────────────────────────────────────────────────────────
   @Column({ type: 'text', nullable: true })
   avatar_url?: string;
+
+  // Cache-busting version stamp for avatar_url — same purpose as
+  // ChallengeEntity.updated_at (see that entity's comment). Also doubles as
+  // the signal that invalidates CatalogService's cached story detail/list
+  // reads: see AdminService.createCharacter/updateCharacter/deleteCharacter,
+  // which now call invalidateCatalogCache() on every write.
+  @UpdateDateColumn({ type: 'timestamptz' })
+  updated_at: Date;
 }

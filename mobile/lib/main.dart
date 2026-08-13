@@ -8,6 +8,7 @@ import 'providers/chat_provider.dart';
 import 'providers/challenge_provider.dart';
 import 'theme/app_theme.dart';
 import 'screens/splash_screen.dart';
+import 'services/deep_link_service.dart';
 
 void main() {
   // Last line of defense for the "no raw error ever visible to a user"
@@ -71,12 +72,38 @@ void main() {
   );
 }
 
-class KirdarApp extends StatelessWidget {
+class KirdarApp extends StatefulWidget {
   const KirdarApp({super.key});
+
+  @override
+  State<KirdarApp> createState() => _KirdarAppState();
+}
+
+class _KirdarAppState extends State<KirdarApp> {
+  // A global navigator key so DeepLinkService (a plain Dart class with no
+  // BuildContext of its own — it's driven by a link stream, not a widget)
+  // can push a screen in response to a tapped Share link regardless of
+  // whichever screen happens to be on top when the link arrives.
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      DeepLinkService.instance.init(_navigatorKey);
+    });
+  }
+
+  @override
+  void dispose() {
+    DeepLinkService.instance.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'Kirdar',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,

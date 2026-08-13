@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:share_plus/share_plus.dart';
 import '../models/challenge.dart';
 import '../providers/challenge_provider.dart';
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/pressable_scale.dart';
 import '../utils/markdown_text.dart';
+import '../utils/image_cache_bust.dart';
+import '../utils/share_links.dart';
 import 'challenge_mode_result_screen.dart';
 
 // Independent from chat_screen.dart on purpose — its own layout for its
@@ -118,7 +121,13 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> {
               clipBehavior: Clip.antiAlias,
               child: (challenge.squareImageUrl ?? challenge.cardImageVerticalUrl ?? challenge.characterAvatarUrl) != null
                   ? CachedNetworkImage(
-                      imageUrl: (challenge.squareImageUrl ?? challenge.cardImageVerticalUrl ?? challenge.characterAvatarUrl)!,
+                      // Cache-busted with the challenge's own updated_at — see
+                      // utils/image_cache_bust.dart for why this is needed on
+                      // top of normal URL-based caching.
+                      imageUrl: versionedImageUrl(
+                        challenge.squareImageUrl ?? challenge.cardImageVerticalUrl ?? challenge.characterAvatarUrl,
+                        challenge.updatedAt,
+                      )!,
                       fit: BoxFit.cover,
                       errorWidget: (_, __, ___) => const Icon(Icons.gavel_rounded, size: 18, color: AppTheme.primary),
                     )
@@ -145,6 +154,12 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> {
             ),
           ],
         ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.ios_share_rounded, color: AppTheme.textMuted, size: 20),
+            onPressed: () => Share.share(buildChallengeShareText(challenge)),
+          ),
+        ],
       ),
       body: Column(
         children: [

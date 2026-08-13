@@ -39,6 +39,7 @@ export class ChallengeController {
       character_avatar_url: c.character_avatar_url,
       play_count: c.play_count,
       is_featured: c.is_featured,
+      updated_at: c.updated_at,
     };
   }
 

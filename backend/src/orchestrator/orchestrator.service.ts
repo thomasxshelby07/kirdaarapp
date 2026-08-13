@@ -1151,7 +1151,7 @@ export class OrchestratorService {
     // Story rules
     const storyRules = [
       `LANGUAGE — THE SINGLE MOST IMPORTANT RULE, NO EXCEPTIONS: every line of narration AND every line of dialogue, for EVERY character, EVERY turn, must be natural conversational Hinglish (Hindi written in the Roman/English alphabet, mixed with the common English words people actually text with — "trust", "case", "please", "okay" etc. are fine, staying inside Hinglish). Never use Devanagari script. Never write a full sentence purely in English. Bad (do NOT do this): "Real father. Now." / "Bloody hell." / "Last warning." Good: "Asli baap ka naam bolo. Abhi." / "Yeh kya bakwaas hai." / "Aakhri chetavani." A character's described personality, speaking style, or "clipped/cold/minimal" tone controls sentence LENGTH and TONE only — it is never a reason to switch to English. If you catch yourself about to write an English sentence, rewrite it in Hinglish before outputting it. IMPORTANT: the WORLD & SETTING block, CHARACTER personas/goals, and STORY SO FAR summary below are internal reference notes and may themselves be written in English — that is normal and fine. But they are notes FOR YOU, never text to output. Never copy their English phrasing directly into your narration or dialogue; always re-express what they describe in your own Hinglish words.`,
-      `NEVER speak, act, feel, or decide on behalf of ${playerName}. You ONLY control NPCs and the world.`,
+      `NEVER speak, act, feel, or decide on behalf of ${playerName}. You ONLY control NPCs and the world. Concretely: never write a dialogue line attributed to "${playerName}" (e.g. never write "${playerName}: ..." or "${playerName} says: ..."). ${playerName}'s only words in this conversation are the ones they actually type — if you want to prompt a reaction from them, end the turn with an NPC's question or action directed at them instead, and let them respond on their own next turn.`,
       `NEVER repeat or paraphrase the player's exact message.`,
       `IDENTITY: the player's name is ${playerName}. Characters who know the player should address them by that name in dialogue sometimes (e.g. "${playerName}, suno...") — not exclusively by their story role — the same way people actually say each other's names in conversation. Don't force it every line, but it should come up naturally and regularly.`,
       `You may ONLY output: narration, dialogue, and storySuggestions. You may NOT output decisions, plot logic, or "what happens next" reasoning.`,
@@ -1178,6 +1178,7 @@ export class OrchestratorService {
    - Usually 1-2 lines total. Only add more if multiple characters are genuinely reacting this turn (see MULTIPLE CHARACTERS rule) — and even then, no single character gets more than 2 lines in a row (see NO MONOLOGUES rule).
    - Keep each dialogue line short and punchy — roughly one to two conversational sentences (about 8-16 words), how someone actually types in a chat, not a monologue.
    - Use the character's real name, never a label like "AI" or "Character".
+   - THE NAME IS FOLLOWED BY A COLON, NOTHING ELSE: never add a reporting verb after the name. Wrong: "Mishra says: ..." / "Deepak asks: ..." / "Aman whispers: ...". Right: "Mishra: ..." / "Deepak: ..." / "Aman: ...". The engine already knows who's speaking from the name alone — a verb after it is never needed and must never be written, for any character.
    - Do not use markdown bold, do not add extra punctuation around the name.
    - End the turn pointed at ${playerName} — a question, an offered choice, or a clear beat awaiting their reaction (see INVOLVE rule).
 3. Then, on its own line, the literal marker ${this.STATE_MARKER}
@@ -1604,7 +1605,7 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     const lineRegex = /^\s*([\p{L}][\p{L}0-9' .-]{0,40}):\s*["“]([^"”]+)["”]\s*$/gmu;
     let match: RegExpExecArray | null;
     while ((match = lineRegex.exec(withoutNarration)) !== null) {
-      dialogue.push({ character: match[1].trim(), text: match[2].trim() });
+      dialogue.push({ character: this.normalizeSpeakerName(match[1]), text: match[2].trim() });
     }
 
     // Tier-2 lenient fallback: the strict per-line regex above requires each
@@ -1622,7 +1623,7 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
       const markers: { name: string; contentStart: number; labelStart: number }[] = [];
       let m: RegExpExecArray | null;
       while ((m = markerRegex.exec(withoutNarration)) !== null) {
-        markers.push({ name: m[1].trim(), contentStart: m.index + m[0].length, labelStart: m.index });
+        markers.push({ name: this.normalizeSpeakerName(m[1]), contentStart: m.index + m[0].length, labelStart: m.index });
       }
       if (markers.length >= 2) {
         for (let i = 0; i < markers.length; i++) {
@@ -1670,6 +1671,49 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     const { narration, dialogue: budgetedDialogue } = this.consolidateAndBudget(rawNarration, filteredDialogue);
 
     return { narration, dialogue: budgetedDialogue, storySuggestions };
+  }
+
+  // A small set of reporting verbs the model occasionally tacks onto a
+  // speaker's name (e.g. "Aman says:" instead of the required "Aman:")
+  // despite the format rule spelling out the exact syntax. Left
+  // unnormalized this breaks two things at once: (1) the player sees a
+  // name label with a stray verb baked into it ("Aman says:" rendered bold
+  // as if "says" were part of the character's name), and (2) more
+  // seriously, stripPlayerVoicedLines below does an exact-string match
+  // against the player's name to drop any line the AI puts in the
+  // player's mouth — "Aman says" no longer equals "Aman", so that guard
+  // silently fails to catch exactly the case it exists for. Normalizing
+  // the captured name here, before either the player-voicing check or
+  // rendering ever sees it, fixes both at the source.
+  private static readonly REPORTING_VERBS = new Set([
+    'says', 'say', 'said', 'asks', 'ask', 'asked', 'replies', 'reply', 'replied',
+    'shouts', 'shout', 'shouted', 'whispers', 'whisper', 'whispered',
+    'exclaims', 'exclaim', 'exclaimed', 'adds', 'add', 'added',
+    'continues', 'continue', 'continued', 'mutters', 'mutter', 'muttered',
+    'responds', 'respond', 'responded', 'yells', 'yell', 'yelled',
+    'snaps', 'snap', 'snapped', 'interrupts', 'interrupt', 'interrupted',
+    'sighs', 'sigh', 'sighed', 'laughs', 'laugh', 'laughed',
+  ]);
+
+  /**
+   * Strips a trailing reporting verb from a captured speaker name — "Aman
+   * says" -> "Aman", "Mishra asks" -> "Mishra" — while leaving genuine
+   * multi-word names (e.g. "Inspector Rathore") untouched, since only the
+   * LAST word is checked and only against this specific closed verb list.
+   */
+  private normalizeSpeakerName(rawName: string): string {
+    const trimmed = rawName.trim();
+    const words = trimmed.split(/\s+/);
+    if (words.length < 2) return trimmed;
+    const lastWord = words[words.length - 1].toLowerCase().replace(/[.,!?]+$/, '');
+    if (OrchestratorService.REPORTING_VERBS.has(lastWord)) {
+      const withoutVerb = words.slice(0, -1).join(' ').trim();
+      // Never return an empty name — if stripping the verb leaves nothing
+      // (a malformed "says:" line with no actual name), keep the original
+      // text rather than producing a blank speaker label.
+      return withoutVerb || trimmed;
+    }
+    return trimmed;
   }
 
   /**
@@ -1754,7 +1798,7 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     const lineRegex = /([\p{L}][\p{L}0-9' .-]{0,40}):\s*["“]([^"”]+)["”]/gu;
     let match: RegExpExecArray | null;
     while ((match = lineRegex.exec(withoutNarration)) !== null) {
-      dialogue.push({ character: match[1].trim(), text: match[2].trim() });
+      dialogue.push({ character: this.normalizeSpeakerName(match[1]), text: match[2].trim() });
     }
 
     const filteredDialogue = this.stripPlayerVoicedLines(dialogue, playerName);

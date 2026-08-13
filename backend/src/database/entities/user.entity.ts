@@ -21,6 +21,16 @@ export class UserEntity {
   @Column({ type: 'text', nullable: true })
   avatar_url?: string;
 
+  // Index into the app's 7 predefined avatar images (see
+  // KirdaarAssets.avatars on the mobile side) — null means the user hasn't
+  // picked one yet, and every "show the user's avatar" call site falls
+  // back to a colored circle with the first letter of their display name.
+  // This is also the source of truth Comments render from (see
+  // CommentsService.resolveAvatarIndex) — a comment's avatar is expected to
+  // match this real Profile avatar, including after the user changes it.
+  @Column({ type: 'integer', nullable: true })
+  avatar_index?: number;
+
   // Collected at signup. `gender` is never shown back to the user anywhere
   // in-app — it exists purely so Stories/Challenges can eventually be
   // targeted (see StoryEntity/ChallengeEntity target_gender) and so Admin

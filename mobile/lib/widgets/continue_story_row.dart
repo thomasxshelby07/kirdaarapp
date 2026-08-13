@@ -12,6 +12,13 @@ class ContinueStoryRow extends StatelessWidget {
   final List<Story> stories;
   final Function(Story) onStoryTap;
 
+  // Circle diameter defined once, referenced everywhere below (width,
+  // height, row height, tile width) instead of repeating the same magic
+  // number in several places — keeps the circle an actual circle (equal
+  // width/height can never drift out of sync) and makes resizing later a
+  // one-line change.
+  static const double _diameter = 84;
+
   const ContinueStoryRow({
     super.key,
     required this.stories,
@@ -38,9 +45,8 @@ class ContinueStoryRow extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         SizedBox(
-          // Wider tile + 2-line title budget so titles like "Blackout Mein
-          // Katal" render in full instead of ellipsizing after ~6 chars.
-          height: 138,
+          // Circle + spacing + 2-line title budget below it.
+          height: _diameter + 6 + 32,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -51,19 +57,24 @@ class ContinueStoryRow extends StatelessWidget {
               return GestureDetector(
                 onTap: () => onStoryTap(story),
                 child: Container(
-                  width: 96,
+                  width: _diameter + 12,
                   margin: const EdgeInsets.symmetric(horizontal: 6),
                   child: Column(
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
+                      // Full circular clip — ClipOval (not a rounded rect)
+                      // is what makes this an actual circle rather than a
+                      // very-rounded square. BoxFit.cover inside a square
+                      // (diameter x diameter) bounding box always fills it
+                      // fully with no stretching or distortion, regardless
+                      // of the source image's own aspect ratio.
+                      ClipOval(
                         child: SizedBox(
-                          width: 96,
-                          height: 96,
-                          // Square crop — this is exactly the "smaller
-                          // story list" square-image use case. Falls back
-                          // to the landscape cover if a dedicated square
-                          // image hasn't been set for this story.
+                          width: _diameter,
+                          height: _diameter,
+                          // Existing square story image asset, unchanged —
+                          // squareCoverUrl first, falling back to the
+                          // landscape cover only for stories that don't
+                          // have a square one uploaded yet.
                           child: CachedNetworkImage(
                             imageUrl: story.squareCoverUrl ??
                                 story.coverUrl ??
@@ -73,7 +84,7 @@ class ContinueStoryRow extends StatelessWidget {
                             placeholder: (_, __) => Container(color: AppTheme.surface),
                             errorWidget: (_, __, ___) => Container(
                               color: AppTheme.surface,
-                              child: const Icon(Icons.menu_book_rounded, color: AppTheme.primary, size: 28),
+                              child: const Icon(Icons.menu_book_rounded, color: AppTheme.primary, size: 26),
                             ),
                           ),
                         ),

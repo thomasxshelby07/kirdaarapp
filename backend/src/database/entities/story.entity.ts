@@ -290,6 +290,21 @@ export class StoryEntity {
   @Column({ type: 'varchar', length: 30, default: '0' })
   message_count: string;
 
+  /**
+   * Admin-configurable override for the "N Plays" / "Most Played" number
+   * shown to end users in the catalog and story detail (see
+   * CatalogService.attachPlayCounts). Null (the default) means "show the
+   * real computed count" — set this to make the DISPLAYED number something
+   * else (e.g. to avoid a brand-new story showing "0 Plays"), without
+   * touching the real underlying analytics anywhere: admin's own Story
+   * Stats view (AdminService.getContentStats / GET /admin/stories/:id/stats)
+   * always reads the real, unoverridden count from the conversations table,
+   * completely independent of this field, so the two never get confused
+   * with each other on the admin side.
+   */
+  @Column({ type: 'integer', nullable: true })
+  display_play_count_override?: number | null;
+
   @Column({ type: 'text', nullable: true })
   play_guide_text?: string;
 

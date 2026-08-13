@@ -17,13 +17,38 @@ export class BillingController {
     return this.billingService.getLimitedOffers();
   }
 
-  @Post('purchase')
-  async purchaseCoins(
+  // ── Razorpay: create order, then verify + credit ────────────────────────
+  // The old single-call POST /store/purchase (credited coins immediately,
+  // no payment involved) has been removed — it was a direct hole a client
+  // could hit to grant itself free coins. Every purchase now has to go
+  // through create -> (pay via Razorpay Checkout) -> verify.
+
+  @Post('razorpay/order')
+  async createRazorpayOrder(
     @Req() req: any,
     @Body('pack_id') packId: string,
     @Body('offer_id') offerId: string,
   ) {
-    return this.billingService.purchaseCoins(req.user.id, packId, offerId);
+    return this.billingService.createRazorpayOrder(req.user.id, packId, offerId);
+  }
+
+  @Post('razorpay/verify')
+  async verifyRazorpayPayment(
+    @Req() req: any,
+    @Body('razorpay_order_id') razorpayOrderId: string,
+    @Body('razorpay_payment_id') razorpayPaymentId: string,
+    @Body('razorpay_signature') razorpaySignature: string,
+  ) {
+    return this.billingService.verifyAndCreditPayment(req.user.id, {
+      razorpay_order_id: razorpayOrderId,
+      razorpay_payment_id: razorpayPaymentId,
+      razorpay_signature: razorpaySignature,
+    });
+  }
+
+  @Post('razorpay/failed')
+  async markRazorpayFailed(@Req() req: any, @Body('razorpay_order_id') razorpayOrderId: string) {
+    return this.billingService.markPaymentFailed(req.user.id, razorpayOrderId);
   }
 
   @Get('transactions')

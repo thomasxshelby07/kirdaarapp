@@ -4,6 +4,11 @@ class User {
   final String? email;
   final String? displayName;
   final String? avatarUrl;
+  // Index into the app's 7 predefined avatar images (see
+  // KirdaarAssets.avatars) — null means the user hasn't picked one yet, so
+  // every avatar display falls back to a colored circle with the first
+  // letter of their display name/username.
+  final int? avatarIndex;
   final int coinBalance;
   final int? age;
   final String? gender;
@@ -14,6 +19,7 @@ class User {
     this.email,
     this.displayName,
     this.avatarUrl,
+    this.avatarIndex,
     required this.coinBalance,
     this.age,
     this.gender,
@@ -26,22 +32,24 @@ class User {
       email: json['email'],
       displayName: json['display_name'],
       avatarUrl: json['avatar_url'],
+      avatarIndex: json['avatar_index'],
       coinBalance: json['coin_balance'] ?? 0,
       age: json['age'],
       gender: json['gender'],
     );
   }
 
-  User copyWith({int? coinBalance}) {
+  User copyWith({int? coinBalance, int? avatarIndex, String? displayName, int? age, String? gender}) {
     return User(
       id: id,
       username: username,
       email: email,
-      displayName: displayName,
+      displayName: displayName ?? this.displayName,
       avatarUrl: avatarUrl,
+      avatarIndex: avatarIndex ?? this.avatarIndex,
       coinBalance: coinBalance ?? this.coinBalance,
-      age: age,
-      gender: gender,
+      age: age ?? this.age,
+      gender: gender ?? this.gender,
     );
   }
 }

@@ -9,7 +9,9 @@ import { StoryEntity } from '../database/entities/story.entity';
 // here (not just on the mobile side) since the backend is the one deciding
 // WHICH index a given user gets — the client only ever renders whatever
 // index it's told, it never re-derives one, so the two can't drift apart.
-export const COMMENT_AVATAR_COUNT = 8;
+// 7 predefined avatar images now that real assets exist (was 8 icon/color
+// placeholders before) — see KirdaarAssets.avatars on the mobile side.
+export const COMMENT_AVATAR_COUNT = 7;
 
 const MAX_COMMENT_LENGTH = 500;
 
@@ -24,17 +26,35 @@ export class CommentsService {
     private readonly storyRepo: Repository<StoryEntity>,
   ) {}
 
-  // Stable per-user avatar assignment — same user always lands on the same
-  // one of the 8 generic avatars (until they post their very first comment,
-  // at which point it's frozen on that comment row forever; see
-  // CommentEntity's header comment for why it's frozen rather than
-  // recomputed on every read).
+  // Fallback avatar assignment, written once at comment-creation time (see
+  // create()) — used only when the commenting user can't supply a real
+  // avatar: admin-authored comments (no user_id at all) and users who
+  // haven't picked a Profile avatar yet. Whenever the user IS resolvable and
+  // has a real avatar_index, resolveAvatarIndex() below prefers that live
+  // value instead, so a comment's avatar always matches the user's actual
+  // profile avatar — including after they change it later. (This used to be
+  // the only avatar source, deliberately kept separate from the user's real
+  // Profile avatar for anonymity; that design was superseded — comments are
+  // now expected to show the user's real chosen avatar.)
   private avatarIndexForUser(userId: string): number {
     let hash = 0;
     for (let i = 0; i < userId.length; i++) {
       hash = (hash * 31 + userId.charCodeAt(i)) >>> 0;
     }
     return hash % COMMENT_AVATAR_COUNT;
+  }
+
+  // The comment row's own avatar_index is frozen at post time — kept as a
+  // fallback for admin-created comments (no user_id) and for a user who has
+  // since deleted their account (ON DELETE SET NULL leaves user_id null but
+  // the comment stays). Whenever the commenting user still exists and has
+  // picked a real Profile avatar, that live value wins, which is what keeps
+  // a comment's avatar in sync after the user changes their avatar in
+  // Profile → Edit Profile instead of freezing whatever was true the moment
+  // they first commented.
+  private resolveAvatarIndex(c: CommentEntity): number {
+    const live = c.user?.avatar_index;
+    return live !== null && live !== undefined ? live : c.avatar_index;
   }
 
   // Cursor-based, not offset-based — offset pagination shifts under you if
@@ -47,6 +67,11 @@ export class CommentsService {
   async list(storyId: string, beforeId?: string, limit = 20) {
     const query = this.commentRepo
       .createQueryBuilder('c')
+      // Partial join — only pulls the one column we need (avatar_index) off
+      // the live user row, not the whole user entity, to keep this query as
+      // cheap as it was before the join was added.
+      .leftJoin('c.user', 'user')
+      .addSelect(['user.avatar_index'])
       .where('c.story_id = :storyId', { storyId })
       .orderBy('c.id', 'DESC')
       .take(limit + 1);
@@ -64,7 +89,7 @@ export class CommentsService {
     const comments = (hasMore ? rows.slice(0, limit) : rows).map((c) => ({
       id: c.id,
       displayName: c.display_name,
-      avatarIndex: c.avatar_index,
+      avatarIndex: this.resolveAvatarIndex(c),
       text: c.comment_text,
       likeCount: c.like_count,
       isAdminCreated: c.is_admin_created,
@@ -126,7 +151,11 @@ export class CommentsService {
   // ─── Admin ────────────────────────────────────────────────────────────
 
   async adminList(storyId?: string, search?: string, limit = 50, offset = 0) {
-    const query = this.commentRepo.createQueryBuilder('c').leftJoinAndSelect('c.story', 'story');
+    const query = this.commentRepo
+      .createQueryBuilder('c')
+      .leftJoinAndSelect('c.story', 'story')
+      .leftJoin('c.user', 'user')
+      .addSelect(['user.avatar_index']);
     if (storyId) query.andWhere('c.story_id = :storyId', { storyId });
     if (search) query.andWhere('LOWER(c.comment_text) LIKE :search', { search: `%${search.toLowerCase()}%` });
     query.orderBy('c.created_at', 'DESC').take(limit).skip(offset);
@@ -139,7 +168,7 @@ export class CommentsService {
         storyId: c.story_id,
         storyTitle: c.story?.title || 'Unknown',
         displayName: c.display_name,
-        avatarIndex: c.avatar_index,
+        avatarIndex: this.resolveAvatarIndex(c),
         text: c.comment_text,
         likeCount: c.like_count,
         isAdminCreated: c.is_admin_created,

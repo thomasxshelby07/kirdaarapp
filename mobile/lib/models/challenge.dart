@@ -25,6 +25,10 @@ class Challenge {
   final String? characterAvatarUrl;
   final String playCount;
   final bool isFeatured;
+  // Cache-busting version stamp for characterAvatarUrl (see
+  // utils/image_cache_bust.dart) — bumped server-side any time an admin
+  // edits this challenge, including re-uploading the character's photo.
+  final DateTime? updatedAt;
 
   // Populated only when this challenge came from the "active" endpoint —
   // the player's in-progress state for the catalog card (ACCEPT vs
@@ -54,6 +58,7 @@ class Challenge {
     this.characterAvatarUrl,
     this.playCount = '0',
     this.isFeatured = false,
+    this.updatedAt,
     this.challengeConversationId,
     this.currentScore,
     this.currentMessagesRemaining,
@@ -81,6 +86,7 @@ class Challenge {
       characterAvatarUrl: json['character_avatar_url'],
       playCount: (json['play_count'] ?? '0').toString(),
       isFeatured: json['is_featured'] == true,
+      updatedAt: json['updated_at'] != null ? DateTime.tryParse(json['updated_at'].toString()) : null,
     );
   }
 
@@ -115,6 +121,7 @@ class Challenge {
       characterAvatarUrl: characterAvatarUrl,
       playCount: playCount,
       isFeatured: isFeatured,
+      updatedAt: updatedAt,
       challengeConversationId: challengeConversationId,
       currentScore: currentScore,
       currentMessagesRemaining: currentMessagesRemaining,

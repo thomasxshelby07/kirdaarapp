@@ -12,9 +12,10 @@ export class CoinPackEntity {
   @Column({ type: 'int' })
   coins: number;
 
-  // Stored in the smallest currency unit's display form as a plain decimal
-  // (e.g. 0.99, 3.99) — this app has no live payment gateway wired in yet,
-  // so price is informational/display only, same as the old hardcoded map.
+  // Price in whole Indian Rupees (INR) — e.g. 99, 199. This is what's
+  // actually charged via Razorpay (converted to paise — the smallest INR
+  // unit — at order-creation time; see BillingService.createRazorpayOrder),
+  // not just a display value.
   @Column({ type: 'decimal', precision: 10, scale: 2 })
   price: number;
 

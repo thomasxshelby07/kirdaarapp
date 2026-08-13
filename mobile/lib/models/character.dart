@@ -13,6 +13,8 @@ class Character {
   final List<String> characterGoals;
   final List<String> characterMemories;
   final String? appearance;
+  // Cache-busting version stamp for avatarUrl (see utils/image_cache_bust.dart).
+  final DateTime? updatedAt;
 
   const Character({
     required this.id,
@@ -29,6 +31,7 @@ class Character {
     required this.characterGoals,
     required this.characterMemories,
     this.appearance,
+    this.updatedAt,
   });
 
   factory Character.fromJson(Map<String, dynamic> json) {
@@ -53,6 +56,7 @@ class Character {
           ? List<String>.from(json['character_memories'])
           : [],
       appearance: json['appearance'],
+      updatedAt: json['updated_at'] != null ? DateTime.tryParse(json['updated_at'].toString()) : null,
     );
   }
 }

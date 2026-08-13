@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:share_plus/share_plus.dart';
 import '../providers/chat_provider.dart';
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/story_message_bubble.dart';
 import '../widgets/pressable_scale.dart';
 import '../models/structured_story_response.dart';
+import '../utils/share_links.dart';
 import 'challenge_result_screen.dart';
 import 'story_complete_screen.dart';
 
@@ -498,8 +500,22 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             onSelected: (value) {
               if (value == 'reset') _confirmResetStory(context, chat);
+              if (value == 'share' && story != null) {
+                Share.share(buildStoryShareText(story));
+              }
             },
             itemBuilder: (context) => [
+              if (story != null)
+                PopupMenuItem(
+                  value: 'share',
+                  child: Row(
+                    children: [
+                      Icon(Icons.ios_share_rounded, color: AppTheme.primary, size: 18),
+                      const SizedBox(width: 10),
+                      const Text('Share Story', style: TextStyle(color: AppTheme.textHigh, fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
               PopupMenuItem(
                 value: 'reset',
                 child: Row(
