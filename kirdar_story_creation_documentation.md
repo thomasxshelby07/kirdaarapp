@@ -126,6 +126,8 @@ Hint Button, Fast Forward, Suggested Replies, and L4 Character Memories all defa
 - [ ] Priorities are set so a "loss" outranks a "win" if both could fire the same turn
 - [ ] Min Messages Before Ending (40-60) and Target Message Count (60-100) are both set
 - [ ] Story Rules includes the slow-burn pacing rule (Part B.1)
+- [ ] Story Rules include explicit loop prevention constraints (never repeat clue discovery dialogues)
+- [ ] Story Rules include active steering guidelines (NPCs pivot topic/introduce events if player stalls)
 - [ ] World Description, Opening Narrator Prompt, and Mission Goal are all filled in
 - [ ] Every character has a detailed Persona Prompt and at least one Hard Rule
 - [ ] All player-facing text is natural Hinglish, not Devanagari, not full English sentences
@@ -146,6 +148,8 @@ This part is the actual rulebook. It exists because the Story Engine enforces re
 - **Tone:** premium and cinematic, but chat-paced — this is a chat app, not a novel. Write narrative material with the same economy the engine enforces on live dialogue (see B.2): vivid but brief.
 - **The four load-bearing fields:** every story needs a hook (About), a world (World Description), a why-now (Initial Context / Opening Narrator Prompt), and a want (Mission Goal). If any of these is generic or missing, the story feels flat no matter how good the scenes are.
 - **Always include this pacing rule** in Story Rules, adapted to the story's own variable names: *"This is a slow-burn narrative. Do not let [progress variable] approach its threshold for [finale scene] until the player has done real, specific investigative/relational work across many turns — reward genuine engagement, not just message count."*
+- **Loop Prevention (Loops Rokna):** Add a rule in Story Rules: *"Once a clue or fact is revealed (e.g., badge found, diary read), the character must never repeat the discovery dialogue. Build upon it, introduce new details, or change the topic to push the conversation forward."*
+- **Active Steering & Pivot (Aage Badhna):** Add a rule in Story Rules: *"If the player is stuck or repeating their choices, NPCs must actively prompt the player with a new question, change the location, or trigger an external event (noise, entry, call) to break the loop and force the story forward."*
 
 ## B.2 Engine Rules (already enforced — do not re-author these)
 
@@ -271,15 +275,23 @@ Write a complete, structured story database schema in Hinglish (Hindi in Roman s
 2. Narration language: All internal database fields (like about, world_description, scene.objective, scene.description, play_guide_text) must be written in romanized Hinglish (e.g. "Rathore ka trust scale up karna hai" instead of "Increase trust"). This forces the LLM to write narration in Hinglish instead of English.
 3. Dialogue & word limit:
    - Dialogue example lines must be short conversational chats (8-14 words).
-   - Rules must instruct the LLM: "Limit turns to 60-70 words total. Narration: 1 sentence (8-12 words). Dialogue: 1-2 lines (8-14 words each)."
-4. Loop Prevention: Rules must instruct: "Never repeat clue discovery dialogues. Once a clue/fact (badge, diary, weapon) is mentioned, characters must build upon it or pivot to a new topic."
-5. Scenes & Triggers:
+   - Rules must instruct the LLM: "Limit turns to 60-70 words total. Narration: 1 sentence (8-12 words). Dialogue: 1-2 lines (8-14 words each). Never exceed 80 words total."
+4. Loop Prevention: Rules must instruct the LLM:
+   - "Never repeat clue discovery dialogues or facts already revealed. Once a clue/fact (badge, diary, weapon, identity) is revealed, characters must build upon it, introduce new details, or pivot to a new topic."
+   - "If the player repeats a question or behaves repetitively, NPCs must steer the conversation to break the loop by changing the subject, making a demand, or exiting the location."
+5. Pacing & Active Steering (Aage Badhna): Rules must instruct the LLM:
+   - "Avoid stalling in a single scene. If the player gets stuck or the conversation stalls for more than 4-5 turns without progress, steer the narrative forward. Introduce an active event (e.g., a phone call, someone walking in, a noise from the next room) or have the NPC suggest moving to a different location."
+   - "Write each scene's Objective in Hinglish as an action-oriented instruction. Keep the pacing to a slow burn but keep the story moving forward."
+6. Scenes & Triggers:
    - Provide 3 scenes: Opening, Middle, and Ending (is_ending: true).
    - Scale variables 0-100 (e.g., "suraag", "trust", "shak").
    - Create triggers for transitioning scenes (e.g., when "suraag" >= 30, transition to middle scene).
-6. Realistic & Addictive Storytelling Rules:
-   - Show, Don't Tell: Write rules instructing the LLM to convey emotions through expressions, gestures, and atmospheric details (e.g., voice shaking, cold sweat, tense silence) instead of naming emotions directly.
-   - Information Drip: Pacing must be a slow burn. Keep the player hooked by revealing clues gradually.
+7. Deterministic Story Completion:
+   - Configure at least three endings: Clean Win (successful outcome), Costly Win (success with high risk/loss), and Forced Loss (failure ending).
+   - Ending scenes must be gated by triggers that check combined variable thresholds (e.g., trust >= 80 AND shak <= 35) or a fallback message count floor (e.g., message_count >= 50).
+   - Set "Min Messages Before Ending" to 40-50 and "Target Message Count" to 60-80 to guarantee a substantial play length.
+8. Realistic & Addictive Storytelling Rules:
+   - Show, Don't Tell: Write rules instructing the LLM to convey emotions through expressions, gestures, and atmospheric details (e.g., voice shaking, cold sweat, tense silence) instead of naming emotions directly (e.g. write "Rathore apni mutthi tight kar leta hai" instead of "Rathore gussa hai").
    - Validate Player Input: The AI characters must react dynamically to the player's specific tone (catching lies, reacting to pressure, softening to empathy) rather than proceeding with static replies.
    - Multi-Character Interjections: In multi-character scenes, characters must interact, interrupt, or contradict each other to show realistic chemistry and conflict.
 
