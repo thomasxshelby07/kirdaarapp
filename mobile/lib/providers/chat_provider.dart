@@ -725,9 +725,8 @@ class ChatProvider extends ChangeNotifier {
     );
     _messages.add(aiMsg);
 
-    // Build ONE grouped turn for this AI reply — never split per character.
     final choices = ((data['available_choices'] as List<dynamic>?) ?? [])
-        .map((c) => StoryChoice.fromJson(c as Map<String, dynamic>))
+        .map((c) => StoryChoice.fromJson(Map<String, dynamic>.from(c as Map)))
         .toList();
 
     StructuredStoryResponse structured;
