@@ -60,6 +60,8 @@ class SocketService {
         if (newToken != null && _socket != null) {
           _socket!.io.options!['auth'] = {'token': newToken};
           _tokenInUse = newToken;
+          _socket!.disconnect();
+          _socket!.connect();
         }
       }
     });
@@ -70,6 +72,8 @@ class SocketService {
         if (newToken != null && _socket != null) {
           _socket!.io.options!['auth'] = {'token': newToken};
           _tokenInUse = newToken;
+          _socket!.disconnect();
+          _socket!.connect();
         }
       }
     });

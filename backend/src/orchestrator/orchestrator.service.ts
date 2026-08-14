@@ -175,12 +175,12 @@ export class OrchestratorService {
         this.storyRepo.findOne({ where: { id: conversation.story_id } }),
         this.messageRepo.find({
           where: { conversation_id: conversation.id },
-          order: { created_at: 'ASC' },
+          order: { created_at: 'DESC' },
           take: RECENT_MESSAGES_FETCH_BUFFER,
         }),
       ]);
       if (!story) return onError('Story not found');
-      let recentMessages = initialRecentMessages;
+      let recentMessages = initialRecentMessages.reverse();
 
       // Load all characters for multi-character support
       const allCharacters = await this.characterRepo.find({ where: { story_id: story.id } });
@@ -1176,6 +1176,7 @@ export class OrchestratorService {
       `SCENE PROGRESSION: check the CURRENT SCENE's objective (below) every turn against what has genuinely happened in the conversation so far — not what's implied, not just because several turns passed. The moment it has been clearly and honestly achieved, include "scene_transition" in your STATE JSON set to the id of the next appropriate scene, chosen from SCENE ROADMAP below (usually the next one in sequence, occasionally a different one later in the roadmap if the story clearly calls for it — never one earlier, never one not listed there). If the objective has not been achieved yet, leave scene_transition out entirely and keep developing the current scene — do not stall for many turns past genuine completion, and do not transition early just to keep things moving.`,
       `INVOLVE ${playerName}: ${playerName} is the protagonist, not a spectator. Almost every turn should end in a way that pulls them in — a direct question, a reaction that clearly awaits their input, an object handed to them, a choice put in front of them. Do not end a turn with NPCs having simply finished talking to each other; the last beat should point back at ${playerName}.`,
       `NO VULGARITY OR OFFENSIVE LANGUAGE: Keep the Hinglish natural, funny, and casual (using words like "yaar", "bhai", "impress", etc.), but NEVER generate vulgar, crass, or highly offensive Hindi/Hinglish abuses or sexually colored terms (e.g. do NOT use words like "jhaat", "jhaat ke", "chutiya", "bhenchod", "gand", etc.). This is a PG-13 romance/comedy story, so keep character dialogues clean and respectful.`,
+      `NEVER REPEAT DIALOGUE OR SCENES: Do NOT copy, repeat, or paraphrase dialogue lines, narration sentences, jokes, or physical actions that have ALREADY occurred in the chat history. Every response must move the story forward and introduce fresh banter. Do not repeat the opening scene or characters' initial introductions.`,
       ...(story.story_rules || []),
     ];
     const rulesBlock = storyRules.map((r, i) => `${i + 1}. ${r}`).join('\n');
