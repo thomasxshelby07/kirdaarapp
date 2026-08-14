@@ -431,7 +431,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     // WHERE inside the turn pipeline something hangs: if neither onEnd nor
     // onError has fired within TURN_WATCHDOG_MS, it force-releases the lock
     // and tells the client to retry, instead of leaving them stuck.
-    const TURN_WATCHDOG_MS = 40_000;
+    const TURN_WATCHDOG_MS = 60_000;
     let settled = false;
 
     // Real cancellation, not just "stop waiting" — plumbed all the way

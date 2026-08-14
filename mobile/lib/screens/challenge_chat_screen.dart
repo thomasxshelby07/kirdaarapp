@@ -30,6 +30,7 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> {
   bool _showScrollToBottom = false;
   int? _lastItemCount;
   bool _lastIsGenerating = false;
+  double _lastBottomInset = 0.0;
 
   void _scrollListener() {
     if (!_scrollController.hasClients) return;
@@ -101,6 +102,13 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> {
     // Auto-scroll on new messages or when generation starts
     final currentCount = provider.messages.length;
     final isGen = provider.isGenerating;
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    
+    if (bottomInset > 0 && _lastBottomInset == 0) {
+      _scrollToBottom();
+    }
+    _lastBottomInset = bottomInset;
+
     if (_lastItemCount == null) {
       _lastItemCount = currentCount;
       _lastIsGenerating = isGen;

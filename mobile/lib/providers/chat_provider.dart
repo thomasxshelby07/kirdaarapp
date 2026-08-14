@@ -83,7 +83,7 @@ class ChatProvider extends ChangeNotifier {
   // always gets first chance to resolve things cleanly; this only fires as
   // a last resort.
   Timer? _generationWatchdog;
-  static const Duration _generationWatchdogDuration = Duration(seconds: 55);
+  static const Duration _generationWatchdogDuration = Duration(seconds: 75);
 
   // Pagination — history beyond the most recent page is fetched on demand
   // rather than shipped in full on every reopen.

@@ -214,7 +214,7 @@ export class OrchestratorService {
       // ─── Step 3: Recent Messages (L1 Memory) ─────────────────────────────
       // Already fetched above, in parallel with story — k is only knowable
       // now that story has loaded, everything downstream is unchanged.
-      const k = story.recent_messages_k || 8;
+      const k = story.recent_messages_k || 20;
 
       let triggeringUserMsg: MessageEntity | null = null;
 
@@ -1484,7 +1484,7 @@ ${turnInstruction}`;
   ): Promise<void> {
     if (recentMessages.length < 4) return; // Nothing meaningful to summarize
 
-    const k = story.recent_messages_k || 8;
+    const k = story.recent_messages_k || 20;
     // Summarize all but the last k messages (those stay as L1)
     const toSummarize = recentMessages.slice(0, -k);
     if (toSummarize.length === 0) return;
@@ -1972,15 +1972,28 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     const hints: string[] = availableChoices.slice(0, 2);
 
     if (hints.length < 3 && story.hint_rules) {
+      const recentMessages = await this.messageRepo.find({
+        where: { conversation_id: conversation.id },
+        order: { created_at: 'DESC' },
+        take: 10,
+      });
+      const historyStr = recentMessages
+        .reverse()
+        .map((m) => `${m.role === 'user' ? 'Player' : 'NPC'}: ${m.content}`)
+        .join('\n');
+
       const hintPrompt = `HINT REQUEST for story "${story.title}".
 Current scene: ${conversation.current_scene || 'Opening'}
 Current objective: ${conversation.scene_objective || story.about}
 Variables: ${JSON.stringify(conversation.current_variables || {})}
-Character state: ${JSON.stringify(conversation.character_runtime_state || {})}
+
+RECENT CONVERSATION HISTORY:
+${historyStr}
+
 Hint Rules: ${story.hint_rules}
 ${hints.length > 0 ? `Already offering these options, do not repeat them: ${hints.join(' | ')}` : ''}
 
-Generate ${3 - hints.length} short, distinct hint option(s) the player could send as their next message — each one a single short line the player would actually type, not a description of what to do. Write in natural conversational Hinglish. Guide without spoiling the story. Output ONLY the hint line(s), one per line, no numbering, no quotes, no extra commentary.`;
+Generate ${3 - hints.length} short, distinct hint option(s) the player could send as their next message — each one a single short line the player (writing as "Player", referring to themselves as "tum") would actually type, NOT a description, NOT an NPC line, and NOT a narrator prompt. Write in natural conversational Hinglish. Guide without spoiling the story. Output ONLY the Hinglish text option(s), one per line, no numbering, no quotes, no extra commentary.`;
 
       try {
         const raw = await this.streamLLMResponse(hintPrompt, () => {});

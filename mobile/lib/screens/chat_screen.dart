@@ -11,6 +11,7 @@ import '../models/structured_story_response.dart';
 import '../utils/share_links.dart';
 import 'challenge_result_screen.dart';
 import 'story_complete_screen.dart';
+import 'story_detail_screen.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
@@ -39,9 +40,16 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
   bool _showScrollToBottom = false;
   int? _lastItemCount;
   bool _lastIsGenerating = false;
+  double _lastBottomInset = 0.0;
 
   void _scrollListener() {
     if (!_scrollController.hasClients) return;
+    
+    // Load earlier messages when scrolling near the top
+    if (_scrollController.offset <= 100) {
+      Provider.of<ChatProvider>(context, listen: false).loadEarlierMessages();
+    }
+
     final diff = _scrollController.position.maxScrollExtent - _scrollController.offset;
     final shouldShow = diff > 200;
     if (shouldShow != _showScrollToBottom) {
@@ -153,6 +161,13 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
     // Auto-scroll on new messages or when generation starts
     final currentCount = chatProvider.storyItems.length;
     final isGen = chatProvider.isGenerating;
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    
+    if (bottomInset > 0 && _lastBottomInset == 0) {
+      _scrollToBottom();
+    }
+    _lastBottomInset = bottomInset;
+
     if (_lastItemCount == null) {
       _lastItemCount = currentCount;
       _lastIsGenerating = isGen;
@@ -487,82 +502,99 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
 
           // Story cover thumbnail (square cover, falling back to landscape
           // cover) with online ring — represents the STORY, not one NPC.
-          Stack(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    colors: [AppTheme.primary, AppTheme.secondary],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                if (story != null) {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => StoryDetailScreen(story: story),
+                    ),
+                  );
+                }
+              },
+              child: Row(
+                children: [
+                  // Story cover thumbnail (square cover, falling back to landscape
+                  // cover) with online ring — represents the STORY, not one NPC.
+                  Stack(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: const LinearGradient(
+                            colors: [AppTheme.primary, AppTheme.secondary],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                        ),
+                        padding: const EdgeInsets.all(1.5),
+                        child: ClipOval(
+                          child: CachedNetworkImage(
+                            imageUrl: headerImageUrl ??
+                                'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=400&q=80',
+                            fit: BoxFit.cover,
+                            fadeInDuration: const Duration(milliseconds: 150),
+                            placeholder: (_, __) => Container(color: AppTheme.surface),
+                            errorWidget: (_, __, ___) => Container(
+                              color: AppTheme.surface,
+                              child: const Icon(Icons.auto_stories_rounded,
+                                  color: AppTheme.primary, size: 20),
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Online indicator
+                      Positioned(
+                        right: 1,
+                        bottom: 1,
+                        child: Container(
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: chat.isGenerating ? AppTheme.primary : AppTheme.success,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: AppTheme.surface, width: 1.5),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                padding: const EdgeInsets.all(1.5),
-                child: ClipOval(
-                  child: CachedNetworkImage(
-                    imageUrl: headerImageUrl ??
-                        'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=400&q=80',
-                    fit: BoxFit.cover,
-                    fadeInDuration: const Duration(milliseconds: 150),
-                    placeholder: (_, __) => Container(color: AppTheme.surface),
-                    errorWidget: (_, __, ___) => Container(
-                      color: AppTheme.surface,
-                      child: const Icon(Icons.auto_stories_rounded,
-                          color: AppTheme.primary, size: 20),
+                  const SizedBox(width: 10),
+
+                  // Story title + status
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          story?.title ?? primaryChar?.name ?? 'Story',
+                          style: const TextStyle(
+                            color: AppTheme.textHigh,
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          chat.isGenerating
+                              ? 'Story progressing...'
+                              : isChallenge
+                                  ? '🎯 Challenge · ${chat.messagesRemaining} turns left'
+                                  : chat.currentScene.isNotEmpty
+                                      ? '📍 ${chat.currentScene}'
+                                      : '✨ Story · Online',
+                          style: const TextStyle(color: AppTheme.textMuted, fontSize: 11),
+                        ),
+                      ],
                     ),
                   ),
-                ),
+                ],
               ),
-              // Online indicator
-              Positioned(
-                right: 1,
-                bottom: 1,
-                child: Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: chat.isGenerating ? AppTheme.primary : AppTheme.success,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppTheme.surface, width: 1.5),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(width: 10),
-
-          // Story title + status
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  // Story title, not a character's name — a multi-character
-                  // story isn't "about" whichever NPC happens to be primary,
-                  // and labeling the whole conversation with one character's
-                  // name is misleading once others start speaking too.
-                  story?.title ?? primaryChar?.name ?? 'Story',
-                  style: const TextStyle(
-                    color: AppTheme.textHigh,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  chat.isGenerating
-                      ? 'Story progressing...'
-                      : isChallenge
-                          ? '🎯 Challenge · ${chat.messagesRemaining} turns left'
-                          : chat.currentScene.isNotEmpty
-                              ? '📍 ${chat.currentScene}'
-                              : '✨ Story · Online',
-                  style: const TextStyle(color: AppTheme.textMuted, fontSize: 11),
-                ),
-              ],
             ),
           ),
 
