@@ -104,8 +104,12 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> {
     final isGen = provider.isGenerating;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     
-    if (bottomInset > 0 && _lastBottomInset == 0) {
-      _scrollToBottom();
+    if (bottomInset > 0 && bottomInset != _lastBottomInset) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scrollController.hasClients) {
+          _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+        }
+      });
     }
     _lastBottomInset = bottomInset;
 
