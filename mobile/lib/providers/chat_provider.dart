@@ -597,17 +597,17 @@ class ChatProvider extends ChangeNotifier {
 
     if (data['story_variables_config'] != null) {
       final vars = data['story_variables_config'] as List<dynamic>;
-      _variablesConfig = vars.map((v) => StoryVariable.fromJson(v as Map<String, dynamic>)).toList();
+      _variablesConfig = vars.map((v) => StoryVariable.fromJson(Map<String, dynamic>.from(v as Map))).toList();
     }
 
     if (data['current_variables'] != null) {
-      final vars = data['current_variables'] as Map<String, dynamic>;
+      final vars = Map<String, dynamic>.from(data['current_variables'] as Map);
       _currentVariables = vars.map((k, v) => MapEntry(k, (v as num).toInt()));
     }
 
     if (data['all_characters'] != null) {
       final chars = data['all_characters'] as List<dynamic>;
-      _activeCharacters = chars.map((c) => Character.fromJson(c as Map<String, dynamic>)).toList();
+      _activeCharacters = chars.map((c) => Character.fromJson(Map<String, dynamic>.from(c as Map))).toList();
     }
 
     // Load history — one grouped StoryTurn per assistant row, prefers the
@@ -695,7 +695,7 @@ class ChatProvider extends ChangeNotifier {
 
     // Update variables if backend sent updates
     if (data['updated_variables'] != null) {
-      final vars = data['updated_variables'] as Map<String, dynamic>;
+      final vars = Map<String, dynamic>.from(data['updated_variables'] as Map);
       _currentVariables = vars.map((k, v) => MapEntry(k, (v as num).toInt()));
     }
 
@@ -733,7 +733,7 @@ class ChatProvider extends ChangeNotifier {
     StructuredStoryResponse structured;
     if (data['structured_response'] != null) {
       try {
-        structured = StructuredStoryResponse.fromJson(data['structured_response'] as Map<String, dynamic>);
+        structured = StructuredStoryResponse.fromJson(Map<String, dynamic>.from(data['structured_response'] as Map));
       } catch (_) {
         structured = StructuredStoryResponse(
           narration: StoryTurn.parseFromText(fullText).narration,

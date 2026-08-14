@@ -1685,19 +1685,35 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     }
 
     if (dialogue.length === 0 && withoutNarration) {
-      // Tier-3 fallback: check if the text starts with a name prefix (e.g. "Rathore: Humne..." or "Rathore: 'Humne...'")
-      // even if quotes are malformed or missing or followed by trailing narration
-      const prefixMatch = withoutNarration.match(/^\s*([\p{L}][\p{L}0-9' .-]{0,40})\s*:\s*(.*)$/su);
-      if (prefixMatch) {
-        const rawName = this.normalizeSpeakerName(prefixMatch[1]);
-        const normalizedName = this.matchAndNormalizeSpeaker(rawName, validCharacterNames);
-        const text = prefixMatch[2].trim().replace(/^["“]|["”]$/g, '').trim();
-        dialogue.push({ character: normalizedName, text });
-      } else {
-        dialogue.push({
-          character: fallbackCharacterName,
-          text: withoutNarration.replace(/^["“]|["”]$/g, '').trim(),
-        });
+      // Try line-by-line fallback first to prevent multiple speakers from getting collapsed together if quotes are missing
+      const lines = withoutNarration.split('\n');
+      let parsedLinesCount = 0;
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const lineMatch = line.match(/^\s*([\p{L}][\p{L}0-9' .-]{0,40})\s*:\s*(.*)$/u);
+        if (lineMatch) {
+          const rawName = this.normalizeSpeakerName(lineMatch[1]);
+          const normalizedName = this.matchAndNormalizeSpeaker(rawName, validCharacterNames);
+          const text = lineMatch[2].trim().replace(/^["“'’]|["”'’]$/g, '').trim();
+          dialogue.push({ character: normalizedName, text });
+          parsedLinesCount++;
+        }
+      }
+
+      if (parsedLinesCount === 0) {
+        // Fall back to matching the whole block as one single speaker dialogue if no distinct lines matched name:prefix
+        const prefixMatch = withoutNarration.match(/^\s*([\p{L}][\p{L}0-9' .-]{0,40})\s*:\s*(.*)$/su);
+        if (prefixMatch) {
+          const rawName = this.normalizeSpeakerName(prefixMatch[1]);
+          const normalizedName = this.matchAndNormalizeSpeaker(rawName, validCharacterNames);
+          const text = prefixMatch[2].trim().replace(/^["“'’]|["”'’]$/g, '').trim();
+          dialogue.push({ character: normalizedName, text });
+        } else {
+          dialogue.push({
+            character: fallbackCharacterName,
+            text: withoutNarration.replace(/^["“'’]|["”'’]$/g, '').trim(),
+          });
+        }
       }
     }
 
