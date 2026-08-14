@@ -1551,10 +1551,10 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
   // live streaming preview (formatPartialForDisplay) and the final saved
   // text (parseStructuredResponse) — the same function, the same rules,
   // every time — which is what guarantees the two can never disagree.
-  private readonly NARRATION_WORD_BUDGET = 18;
+  private readonly NARRATION_WORD_BUDGET = 50;
   // Applies to one CONSOLIDATED block per character (see consolidateAndBudget).
-  private readonly DIALOGUE_LINE_WORD_BUDGET = 20;
-  private readonly TOTAL_TURN_WORD_BUDGET = 80;
+  private readonly DIALOGUE_LINE_WORD_BUDGET = 40;
+  private readonly TOTAL_TURN_WORD_BUDGET = 120;
   private readonly MAX_DIALOGUE_BLOCKS = 3;
 
   /**
