@@ -674,6 +674,8 @@ Write a complete, structured story database schema in Hinglish (Hindi in Roman s
    - Provide 3 scenes: Opening, Middle, and Ending (is_ending: true).
    - Scale variables 0-100 (e.g., "suraag", "trust", "shak").
    - Create triggers for transitioning scenes (e.g., when "suraag" >= 30, transition to middle scene).
+   - Rule for Scene Transition: Instruct the LLM in Story Rules: "Do NOT transition scenes or suggest next scene IDs until the scene's exit conditions are fully met. Maintain the scene's pacing and location details naturally until progression triggers are satisfied."
+   - Rule for Variable Scaling: Instruct the LLM in Story Rules: "When updating story variables, use meaningful and noticeable increments (e.g. +10, +15, -10, -15) rather than tiny updates (like +1 or +2). Variables must only change when the player makes a meaningful, progressive choice or dialogue action, never automatically on every message."
 7. Deterministic Story Completion:
    - Configure at least three endings: Clean Win (successful outcome), Costly Win (success with high risk/loss), and Forced Loss (failure ending).
    - Ending scenes must be gated by triggers that check combined variable thresholds (e.g., trust >= 80 AND shak <= 35) or a fallback message count floor (e.g., message_count >= 50).
@@ -714,11 +716,11 @@ Provide the final output with all fields fully filled in (Title, Genres, About, 
             <p style="color:var(--muted); font-size:13px; line-height:1.8;">
               Follow these design guidelines to make your stories feel extremely high-end and prevent common AI roleplay bugs:<br><br>
               
-              <strong style="color:var(--text);">1. The 15-Message Climax Gate (Pacing):</strong> Never let the player trigger an ending immediately. On the scene gating the ending, add an exit condition like <code>message_count_gte: 15</code>. This ensures the player has at least 15 messages of interaction to build evidence or trust before they can win or lose.<br><br>
+              <strong style="color:var(--text);">1. The 15-Message Climax Gate & Scene Progression (Pacing):</strong> Never let the player trigger an ending immediately. On the scene gating the ending, add an exit condition like <code>message_count_gte: 15</code>. Add a rule: *"Ensure scenes change only when their exact exit conditions are fully met; never skip ahead of the plot or change locations prematurely until the current objective is cleared."*<br><br>
               
               <strong style="color:var(--text);">2. Show, Don't Tell (Emotional Depth):</strong> Instruct the LLM in Story Rules to describe physical reactions and sensory details instead of naming feelings. E.g. write <em>"Rathore apni ungliyan table par tap karne laga, maathe par shikan thi"</em> instead of <em>"Rathore gusse mein tha."</em><br><br>
               
-              <strong style="color:var(--text);">3. Attitudinal Shifts (Variable Tuning):</strong> Define how NPCs act based on variable levels inside their Persona. E.g. <em>"Agar trust 40 se kam hai toh be-rukhi se jawab do aur sawal pucho. Agar trust 70+ hai toh case secrets share karo."</em> This makes variables feel alive.<br><br>
+              <strong style="color:var(--text);">3. Attitudinal Shifts & Meaningful Variable Scaling (Variable Tuning):</strong> Define how NPCs act based on variable levels inside their Persona. When updating variables, instruct the LLM to use bold, meaningful increments (like +10 or +15, -15) instead of small +1 or +2 scaling, and only change them when the player makes a meaningful or progressive move. This ensures triggers fire deterministically and progress is visible on screen.<br><br>
               
               <strong style="color:var(--text);">4. Chemistry & Interjections (NPC Banter):</strong> In multi-character scenes, instruct NPCs to talk to each other, interrupt, or roll their eyes at each other. They should not only speak to the player but have their own distinct chemistry.<br><br>
               

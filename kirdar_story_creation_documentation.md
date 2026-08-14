@@ -185,12 +185,14 @@ The engine allows every variable to increase or decrease turn to turn — this w
 
 **Worked example** (Case File 302's `rajbir_trust`): `update_hint: "Rises when the player is straight with him and shares what they find. Falls when they withhold information he directly asked for or he catches them in a lie."` — one sentence for up, one for down, both tied to a concrete player action.
 
+- **Use meaningful variable scaling:** Always instruct the LLM (via your Story Rules) to increment or decrement variables by noticeable values (like +10 or +15, -15) rather than tiny increments like +1 or +2. This ensures progress is evident to the player and triggers fire reliably.
 - The AI judges `variable_updates` every turn based on `update_hint`, your Story Rules text, and the variable's label — write the label and `update_hint` so it's unambiguous what "moving" the variable means in-story.
 
 ## B.4 Story Completion & Scene Transition Rules (the part most likely to go wrong — read carefully)
 
 A trigger is: **one or more conditions (AND'd together) → one action.**
 
+- **Strict Scene Gating & Continuous Flow:** Instruct the LLM in your Story Rules: *"Do NOT transition the scene or suggest next scene IDs until the scene's exit conditions are fully met. Maintain the scene's location and pacing context naturally until progression triggers fire."*
 - **Always use deterministic triggers for scene transitions:** The engine validates LLM-suggested scene transitions against scene `exit_conditions`, but the LLM is highly unreliable at suggesting transitions on its own and variables often climb faster than the LLM can respond, leading to deadlocks. **Never rely on the LLM to transition between your main progression scenes (e.g., `scene_start` -> `scene_middle` -> `scene_end`).** Always define explicit triggers that force these transitions when a variable crosses a threshold:
   ```
   trig_start_to_middle  priority: 1
@@ -286,6 +288,8 @@ Write a complete, structured story database schema in Hinglish (Hindi in Roman s
    - Provide 3 scenes: Opening, Middle, and Ending (is_ending: true).
    - Scale variables 0-100 (e.g., "suraag", "trust", "shak").
    - Create triggers for transitioning scenes (e.g., when "suraag" >= 30, transition to middle scene).
+   - Rule for Scene Transition: Instruct the LLM in Story Rules: "Do NOT transition scenes or suggest next scene IDs until the scene's exit conditions are fully met. Maintain the scene's pacing and location details naturally until progression triggers are satisfied."
+   - Rule for Variable Scaling: Instruct the LLM in Story Rules: "When updating story variables, use meaningful and noticeable increments (e.g. +10, +15, -10, -15) rather than tiny updates (like +1 or +2). Variables must only change when the player makes a meaningful, progressive choice or dialogue action, never automatically on every message."
 7. Deterministic Story Completion:
    - Configure at least three endings: Clean Win (successful outcome), Costly Win (success with high risk/loss), and Forced Loss (failure ending).
    - Ending scenes must be gated by triggers that check combined variable thresholds (e.g., trust >= 80 AND shak <= 35) or a fallback message count floor (e.g., message_count >= 50).
