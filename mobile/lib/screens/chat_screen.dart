@@ -37,6 +37,8 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
   late Animation<double> _hintFadeAnim;
   bool _isHintOverlayVisible = false;
   bool _showScrollToBottom = false;
+  int? _lastItemCount;
+  bool _lastIsGenerating = false;
 
   void _scrollListener() {
     if (!_scrollController.hasClients) return;
@@ -148,11 +150,22 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
     // landscape cover is the fallback for stories without one uploaded yet.
     final headerImageUrl = story?.squareCoverUrl ?? story?.coverUrl;
 
-    // Auto-scroll on new messages
+    // Auto-scroll on new messages or when generation starts
+    final currentCount = chatProvider.storyItems.length;
+    final isGen = chatProvider.isGenerating;
+    if (_lastItemCount == null) {
+      _lastItemCount = currentCount;
+      _lastIsGenerating = isGen;
+      _scrollToBottom();
+    } else if (currentCount > _lastItemCount! || (isGen && !_lastIsGenerating)) {
+      _lastItemCount = currentCount;
+      _lastIsGenerating = isGen;
+      _scrollToBottom();
+    } else if (!isGen && _lastIsGenerating) {
+      _lastIsGenerating = false;
+    }
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (chatProvider.storyItems.isNotEmpty || chatProvider.isGenerating) {
-        _scrollToBottom();
-      }
 
       // Animate scene change banner — guarded so it plays through once per
       // transition instead of restarting on every rebuild while it's showing.

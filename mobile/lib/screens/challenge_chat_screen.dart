@@ -27,6 +27,26 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> {
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   bool _joined = false;
+  bool _showScrollToBottom = false;
+  int? _lastItemCount;
+  bool _lastIsGenerating = false;
+
+  void _scrollListener() {
+    if (!_scrollController.hasClients) return;
+    final diff = _scrollController.position.maxScrollExtent - _scrollController.offset;
+    final shouldShow = diff > 200;
+    if (shouldShow != _showScrollToBottom) {
+      setState(() {
+        _showScrollToBottom = shouldShow;
+      });
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_scrollListener);
+  }
 
   @override
   void didChangeDependencies() {
@@ -45,6 +65,7 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> {
 
   @override
   void dispose() {
+    _scrollController.removeListener(_scrollListener);
     _inputController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -77,9 +98,22 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> {
     final provider = Provider.of<ChallengeProvider>(context);
     final challenge = widget.challenge;
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (provider.messages.isNotEmpty || provider.isGenerating) _scrollToBottom();
+    // Auto-scroll on new messages or when generation starts
+    final currentCount = provider.messages.length;
+    final isGen = provider.isGenerating;
+    if (_lastItemCount == null) {
+      _lastItemCount = currentCount;
+      _lastIsGenerating = isGen;
+      _scrollToBottom();
+    } else if (currentCount > _lastItemCount! || (isGen && !_lastIsGenerating)) {
+      _lastItemCount = currentCount;
+      _lastIsGenerating = isGen;
+      _scrollToBottom();
+    } else if (!isGen && _lastIsGenerating) {
+      _lastIsGenerating = false;
+    }
 
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (provider.justCompleted) {
         provider.clearCompletion();
         Future.delayed(const Duration(milliseconds: 400), () {
@@ -161,30 +195,68 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> {
           ),
         ],
       ),
-      body: Column(
+      body: Stack(
         children: [
-          _ScoreBar(score: provider.score, winScore: provider.winScore, metricLabel: provider.metricLabel),
-          Expanded(
-            child: provider.isConnecting
-                ? const Center(child: CircularProgressIndicator(color: AppTheme.primary))
-                : ListView(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                    children: [
-                      _AboutChallengeCard(challenge: challenge),
-                      const SizedBox(height: 10),
-                      ...provider.messages.map((m) => _ChallengeBubble(message: m)),
-                      if (provider.isGenerating)
-                        _StreamingBubble(text: provider.streamingText),
-                      if (provider.errorMessage != null)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Text(provider.errorMessage!, style: const TextStyle(color: AppTheme.danger, fontSize: 12)),
-                        ),
+          Column(
+            children: [
+              _ScoreBar(score: provider.score, winScore: provider.winScore, metricLabel: provider.metricLabel),
+              Expanded(
+                child: provider.isConnecting
+                    ? const Center(child: CircularProgressIndicator(color: AppTheme.primary))
+                    : ListView(
+                        controller: _scrollController,
+                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                        children: [
+                          _AboutChallengeCard(challenge: challenge),
+                          const SizedBox(height: 10),
+                          ...provider.messages.map((m) => _ChallengeBubble(message: m)),
+                          if (provider.isGenerating)
+                            _StreamingBubble(text: provider.streamingText),
+                          if (provider.errorMessage != null)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Text(provider.errorMessage!, style: const TextStyle(color: AppTheme.danger, fontSize: 12)),
+                            ),
+                        ],
+                      ),
+              ),
+              _InputBar(controller: _inputController, onSend: _send, isGenerating: provider.isGenerating),
+            ],
+          ),
+          if (_showScrollToBottom)
+            Positioned(
+              right: 16,
+              bottom: 86 + MediaQuery.of(context).viewInsets.bottom,
+              child: PressableScale(
+                onTap: _scrollToBottom,
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceElevated.withOpacity(0.9),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: AppTheme.primary.withOpacity(0.3),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.4),
+                        blurRadius: 6,
+                        offset: const Offset(0, 3),
+                      ),
                     ],
                   ),
-          ),
-          _InputBar(controller: _inputController, onSend: _send, isGenerating: provider.isGenerating),
+                  child: const Center(
+                    child: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: AppTheme.primary,
+                      size: 24,
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
