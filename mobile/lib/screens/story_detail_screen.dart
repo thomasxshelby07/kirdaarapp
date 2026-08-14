@@ -419,7 +419,11 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
   // ── Cast & Characters Roster ──────────────────────────────────────────────
 
   Widget _buildCharactersRoster(Story story) {
-    if (story.allCharacters.isEmpty) return const SizedBox.shrink();
+    final hasPlayer = story.playerRoleName != null && story.playerRoleName!.trim().isNotEmpty;
+    if (story.allCharacters.isEmpty && !hasPlayer) return const SizedBox.shrink();
+
+    final totalCount = story.allCharacters.length + (hasPlayer ? 1 : 0);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -429,9 +433,77 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
           height: 90,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
-            itemCount: story.allCharacters.length,
+            itemCount: totalCount,
             itemBuilder: (context, index) {
-              final char = story.allCharacters[index];
+              if (hasPlayer && index == 0) {
+                // Player's own character card
+                return Container(
+                  width: 200,
+                  margin: const EdgeInsets.only(right: 12),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primary.withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: AppTheme.primary,
+                      width: 1.5,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppTheme.primary.withOpacity(0.12),
+                          border: Border.all(
+                            color: AppTheme.primary,
+                            width: 1.5,
+                          ),
+                        ),
+                        child: const Center(
+                          child: Icon(Icons.face_retouching_natural_rounded, color: AppTheme.primary, size: 22),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              story.playerRoleName!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppTheme.textHigh,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            const Text(
+                              'You (Player)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: AppTheme.primary,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                height: 1.2,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              final charIndex = hasPlayer ? index - 1 : index;
+              final char = story.allCharacters[charIndex];
               final avatarUrl = char.avatarUrl;
               return Container(
                 width: 200,

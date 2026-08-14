@@ -691,6 +691,16 @@ export class OrchestratorService {
       // this turn) — lets the client render tappable reply chips.
       const postTurnSceneData = this.getCurrentSceneData(story, conversation);
 
+      // Filter choices to exclude those already selected by the user in this conversation
+      const userMessages = await this.messageRepo.find({
+        where: { conversation_id: conversation.id, role: 'user' },
+        select: { content: true },
+      });
+      const sentTexts = new Set(userMessages.map((m) => m.content.trim().toLowerCase()));
+      const availableChoices = (postTurnSceneData?.choices || []).filter(
+        (c: any) => c.text && !sentTexts.has(c.text.trim().toLowerCase())
+      );
+
       onEnd({
         fullText: displayText,
         structuredResponse,
@@ -705,7 +715,7 @@ export class OrchestratorService {
         firedConsequences: firedConsequences.map((c) => c.consequence_text),
         characterState: conversation.character_runtime_state,
         worldState: conversation.world_state,
-        availableChoices: postTurnSceneData?.choices || [],
+        availableChoices,
         isCompleted: conversation.is_completed,
         result: conversation.result,
       });
@@ -1943,7 +1953,18 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     if (!story) return ['Story ko naturally follow karo.'];
 
     const currentSceneData = this.getCurrentSceneData(story, conversation);
-    const availableChoices = ((currentSceneData?.choices || []) as any[]).map((c) => c.text).filter(Boolean);
+
+    // Filter choices to exclude those already selected by the user in this conversation
+    const userMessages = await this.messageRepo.find({
+      where: { conversation_id: conversation.id, role: 'user' },
+      select: { content: true },
+    });
+    const sentTexts = new Set(userMessages.map((m) => m.content.trim().toLowerCase()));
+
+    const availableChoices = ((currentSceneData?.choices || []) as any[])
+      .map((c) => c.text)
+      .filter(Boolean)
+      .filter((text) => !sentTexts.has(text.trim().toLowerCase()));
 
     // Authored choices are already short and story-tuned — use up to 2,
     // then top up to 3 total with a fresh LLM-generated option so the

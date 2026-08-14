@@ -36,10 +36,23 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
   late Animation<Offset> _hintSlideAnim;
   late Animation<double> _hintFadeAnim;
   bool _isHintOverlayVisible = false;
+  bool _showScrollToBottom = false;
+
+  void _scrollListener() {
+    if (!_scrollController.hasClients) return;
+    final diff = _scrollController.position.maxScrollExtent - _scrollController.offset;
+    final shouldShow = diff > 200;
+    if (shouldShow != _showScrollToBottom) {
+      setState(() {
+        _showScrollToBottom = shouldShow;
+      });
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_scrollListener);
     _ffAnimController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1200),
@@ -66,6 +79,7 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _scrollController.removeListener(_scrollListener);
     _inputController.dispose();
     _scrollController.dispose();
     _ffAnimController.dispose();
@@ -284,6 +298,43 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
               _buildBottomBar(context, chatProvider, isChallenge),
             ],
           ),
+
+          // ── Scroll to Bottom Button ──────────────────────────────────────
+          if (_showScrollToBottom)
+            Positioned(
+              right: 16,
+              bottom: 86 + MediaQuery.of(context).viewInsets.bottom + 
+                  (isStoryMode && chatProvider.pendingChoices.isNotEmpty && chatProvider.completionResult == 'active' && !chatProvider.isGenerating ? 44 : 0),
+              child: PressableScale(
+                onTap: _scrollToBottom,
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceElevated.withOpacity(0.9),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: AppTheme.primary.withOpacity(0.3),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.4),
+                        blurRadius: 6,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: const Center(
+                    child: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: AppTheme.primary,
+                      size: 24,
+                    ),
+                  ),
+                ),
+              ),
+            ),
 
           // ── Hint Overlay (floating, not inline) ───────────────────────────
           if (_isHintOverlayVisible)
@@ -744,7 +795,7 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          const Icon(Icons.flag_rounded, color: AppTheme.primary, size: 13),
+          const Icon(Icons.explore_rounded, color: AppTheme.primary, size: 14),
           const SizedBox(width: 7),
           Expanded(
             child: Text(
