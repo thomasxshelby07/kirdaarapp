@@ -4,4 +4,5 @@
 - [x] Add Firebase packages to `pubspec.yaml`
 - [x] Modify `UserEntity` to add phone number and make password_hash nullable
 - [x] Implement Firebase Admin token validation on NestJS backend
-- [ ] Implement frontend login/onboarding screen redesign
+- [x] Implement frontend login/onboarding screen redesign
+- [ ] Compile and verify client APK (Waiting for user request to build)
