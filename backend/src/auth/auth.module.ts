@@ -37,7 +37,16 @@ export class AuthModule implements OnModuleInit {
         initializeApp({
           credential: cert({
             projectId,
-            privateKey: privateKey.replace(/\\n/g, '\n'),
+            privateKey: (() => {
+              let key = privateKey.replace(/\\n/g, '\n');
+              if (key.startsWith('"') && key.endsWith('"')) {
+                key = key.slice(1, -1);
+              }
+              if (key.startsWith("'") && key.endsWith("'")) {
+                key = key.slice(1, -1);
+              }
+              return key;
+            })(),
             clientEmail,
           }),
         });
