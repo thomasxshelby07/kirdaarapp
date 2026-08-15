@@ -116,14 +116,27 @@ export class BillingService implements OnModuleInit {
     let price: number;
     let label: string;
 
+    // The pack/offer lookup and the user lookup don't depend on each
+    // other's result, so run them concurrently instead of one-after-
+    // another — shaves one full DB round trip off the "Buy Now -> Razorpay
+    // opens" delay, which matters here since this endpoint is on the
+    // critical path the user actually waits on (unlike most reads, which
+    // can hide behind a cache).
+    const [packOrOffer, user] = await Promise.all([
+      packId
+        ? this.coinPackRepo.findOne({ where: { id: packId, is_active: true } })
+        : this.limitedOfferRepo.findOne({ where: { id: offerId, is_active: true } }),
+      this.userRepo.findOne({ where: { id: userId } }),
+    ]);
+
     if (packId) {
-      const pack = await this.coinPackRepo.findOne({ where: { id: packId, is_active: true } });
+      const pack = packOrOffer as CoinPackEntity | null;
       if (!pack) throw new BadRequestException('Invalid coin package');
       coins = pack.coins;
       price = Number(pack.price);
       label = `Coin pack (${pack.coins} coins)`;
     } else {
-      const offer = await this.limitedOfferRepo.findOne({ where: { id: offerId, is_active: true } });
+      const offer = packOrOffer as LimitedOfferEntity | null;
       if (!offer) throw new BadRequestException('Invalid or expired offer');
       if (offer.expires_at && offer.expires_at < new Date()) {
         throw new BadRequestException('This offer has expired');
@@ -133,7 +146,6 @@ export class BillingService implements OnModuleInit {
       label = `Limited offer: ${offer.title}`;
     }
 
-    const user = await this.userRepo.findOne({ where: { id: userId } });
     if (!user) throw new NotFoundException('User not found');
 
     // INR's smallest unit is paise (₹1 = 100 paise) — Razorpay's Orders API

@@ -54,26 +54,39 @@ class SocketService {
           .build(),
     );
 
+    // IMPORTANT: neither handler below may force a manual disconnect()/
+    // connect() cycle. socket.io's own Manager already auto-reconnects
+    // with exponential backoff whenever `reconnection` is enabled (the
+    // default) — these handlers exist ONLY to make sure the credentials
+    // used for the NEXT attempt are fresh, by updating `io.options['auth']`
+    // before the Manager fires it. Forcing a manual reconnect here used to
+    // interrupt the Manager's own in-flight attempt and reset its backoff
+    // back to the shortest delay every single time, which is what produced
+    // production log bursts like "Connection rejected: Invalid/expired
+    // token" repeating every ~1-2s for 20+ seconds straight instead of a
+    // normal, sparse backoff — a self-inflicted reconnect storm. Each of
+    // those forced reconnects also re-triggered 'connect' -> re-emitted
+    // join_conversation -> made the server resend story_intro, which could
+    // race against an in-flight turn and made chat messages/the Story
+    // Begins card appear to randomly disappear mid-conversation. Just
+    // keeping the token fresh here (and letting the Manager handle timing)
+    // fixes both problems at once.
     _socket!.on('disconnect', (_) async {
-      if (_tokenProvider != null) {
+      if (_tokenProvider != null && _socket != null) {
         final newToken = await _tokenProvider!();
         if (newToken != null && _socket != null) {
           _socket!.io.options!['auth'] = {'token': newToken};
           _tokenInUse = newToken;
-          _socket!.disconnect();
-          _socket!.connect();
         }
       }
     });
 
     _socket!.on('reconnect_attempt', (_) async {
-      if (_tokenProvider != null) {
+      if (_tokenProvider != null && _socket != null) {
         final newToken = await _tokenProvider!();
         if (newToken != null && _socket != null) {
           _socket!.io.options!['auth'] = {'token': newToken};
           _tokenInUse = newToken;
-          _socket!.disconnect();
-          _socket!.connect();
         }
       }
     });

@@ -50,21 +50,46 @@ export class RazorpayService {
   // cross-referenced back to our records if support ever needs it.
   async createOrder(params: { amountPaise: number; currency?: string; receipt: string; notes?: Record<string, string> }) {
     this.assertConfigured();
-    const res = await fetch('https://api.razorpay.com/v1/orders', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: this.authHeader(),
-      },
-      body: JSON.stringify({
-        amount: params.amountPaise,
-        currency: params.currency || 'INR',
-        receipt: params.receipt,
-        notes: params.notes || {},
-      }),
-    });
+    const startedAt = Date.now();
+    let res: Response;
+    try {
+      res = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: this.authHeader(),
+        },
+        body: JSON.stringify({
+          amount: params.amountPaise,
+          currency: params.currency || 'INR',
+          receipt: params.receipt,
+          notes: params.notes || {},
+        }),
+        // Without an explicit timeout, Node's fetch will happily hang
+        // indefinitely if Razorpay's API is slow to respond or the
+        // connection stalls — from the user's side that reads as "Buy Now
+        // does nothing" with no error and no way out except backing out of
+        // the screen. 8s is generous for a same-shape API call that
+        // normally completes in a few hundred ms; failing fast past that
+        // point and surfacing a clear retryable error is strictly better
+        // than an unbounded wait.
+        signal: AbortSignal.timeout(8000),
+      });
+    } catch (err: any) {
+      const ms = Date.now() - startedAt;
+      const timedOut = err?.name === 'TimeoutError' || err?.name === 'AbortError';
+      this.logger.error(`Razorpay order creation ${timedOut ? 'timed out' : 'failed to reach Razorpay'} after ${ms}ms: ${err?.message || err}`);
+      throw new ServiceUnavailableException('Could not start payment. Please try again.');
+    }
 
     const data = await res.json().catch(() => ({}) as any);
+    const ms = Date.now() - startedAt;
+    if (ms > 3000) {
+      // Not an error — just makes a genuinely slow Razorpay round trip
+      // (vs. a slow DB query elsewhere in this endpoint) visible in
+      // Railway logs instead of the whole "Buy Now" delay being a black box.
+      this.logger.warn(`Razorpay order creation took ${ms}ms (order creation call to api.razorpay.com)`);
+    }
     if (!res.ok) {
       this.logger.error(`Razorpay order creation failed: ${res.status} ${JSON.stringify(data)}`);
       throw new ServiceUnavailableException('Could not start payment. Please try again.');

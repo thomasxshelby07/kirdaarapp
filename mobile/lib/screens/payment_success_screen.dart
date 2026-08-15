@@ -1,7 +1,34 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../widgets/coin_icon.dart';
 import '../widgets/gradient_button.dart';
+
+// A fixed, deterministic ring of small gold sparkles that burst outward
+// from the checkmark and fade — no randomness (so it looks identical and
+// deliberate every time, not jittery), no extra package dependency. Purely
+// a celebratory flourish layered on top of the existing check/ring
+// animation below, driven by the same AnimationController so it stays in
+// sync with everything else on this screen.
+class _SparkleSpec {
+  final double angleDeg;
+  final double distance;
+  final double size;
+  const _SparkleSpec(this.angleDeg, this.distance, this.size);
+}
+
+const List<_SparkleSpec> _sparkles = [
+  _SparkleSpec(0, 78, 4),
+  _SparkleSpec(36, 62, 3),
+  _SparkleSpec(72, 82, 3.5),
+  _SparkleSpec(108, 60, 3),
+  _SparkleSpec(144, 80, 4),
+  _SparkleSpec(180, 64, 3),
+  _SparkleSpec(216, 84, 3.5),
+  _SparkleSpec(252, 60, 3),
+  _SparkleSpec(288, 78, 4),
+  _SparkleSpec(324, 62, 3),
+];
 
 /// Shown after a Razorpay payment has already been verified server-side and
 /// coins have already been credited (see coin_store_screen.dart's
@@ -83,9 +110,38 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen> with Single
                 child: AnimatedBuilder(
                   animation: _controller,
                   builder: (context, _) {
+                    // Sparkles burst outward a little after the ring starts
+                    // expanding, then fade — mapped from the same controller
+                    // so nothing needs its own AnimationController/dispose.
+                    final burstT = Interval(0.15, 0.7, curve: Curves.easeOut).transform(_controller.value.clamp(0.0, 1.0));
+                    final fadeT = Interval(0.5, 0.95, curve: Curves.easeIn).transform(_controller.value.clamp(0.0, 1.0));
+                    final sparkleOpacity = (1.0 - fadeT).clamp(0.0, 1.0) * (burstT > 0 ? 1.0 : 0.0);
+
                     return Stack(
                       alignment: Alignment.center,
                       children: [
+                        for (final spec in _sparkles)
+                          if (burstT > 0)
+                            Transform.translate(
+                              offset: Offset(
+                                math.cos(spec.angleDeg * math.pi / 180) * spec.distance * burstT,
+                                math.sin(spec.angleDeg * math.pi / 180) * spec.distance * burstT,
+                              ),
+                              child: Opacity(
+                                opacity: sparkleOpacity,
+                                child: Container(
+                                  width: spec.size,
+                                  height: spec.size,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: AppTheme.primary,
+                                    boxShadow: [
+                                      BoxShadow(color: AppTheme.primary.withOpacity(0.7), blurRadius: 4, spreadRadius: 0.5),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
                         Transform.scale(
                           scale: _ringScale.value,
                           child: Opacity(

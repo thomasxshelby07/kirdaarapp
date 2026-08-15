@@ -630,6 +630,7 @@ class ChatProvider extends ChangeNotifier {
   /// real socket event and the cached-snapshot fast path so there's exactly
   /// one place that knows how to interpret that payload shape.
   void _applyStoryIntroPayload(Story story, Map<String, dynamic> data, {bool isCache = false}) {
+    final previousConversationId = _conversationId;
     if (!isCache) {
       _connectTimeout?.cancel();
       _conversationId = data['conversation_id'];
@@ -673,7 +674,30 @@ class ChatProvider extends ChangeNotifier {
     // plain-text `content` for rows saved before that column existed.
     final history = data['history'];
     final hasHistory = history != null && history is List && history.isNotEmpty;
-    if (history != null && history is List) {
+
+    // A reconnect re-join of the SAME already-active conversation — not a
+    // fresh open, not a restart, not the cache warm-up — sends this exact
+    // story_intro shape again purely so the socket is re-registered
+    // server-side. Its `history` is just a fresh DB read at that instant,
+    // which is subject to a genuine eventual-consistency race against
+    // whatever turn was in flight the moment the socket happened to
+    // reconnect (e.g. a message the player just sent, or a reply that was
+    // still streaming, neither of which may be durably committed yet).
+    // Blindly clearing and rebuilding _messages/_storyItems from it on
+    // every reconnect used to be able to overwrite locally-known-current
+    // state with a stale pre-turn snapshot — that race, amplified by the
+    // reconnect-storm bug fixed in socket_service.dart, is what made
+    // messages and the Story Begins card appear to randomly disappear
+    // mid-conversation. Only do the destructive rebuild for a genuinely
+    // fresh view of this conversation (first open, cache warm-up, or a
+    // just-restarted one) — locally-built state is always at least as
+    // up to date as a resynced snapshot could be, so a same-conversation
+    // reconnect just leaves it alone.
+    final isSameConversationRejoin = !isCache &&
+        previousConversationId != null &&
+        previousConversationId == data['conversation_id'];
+
+    if (history != null && history is List && !isSameConversationRejoin) {
       _messages.clear();
       _storyItems.clear();
       for (final item in history) {
@@ -691,7 +715,14 @@ class ChatProvider extends ChangeNotifier {
     // first-turn is coming, so clear the optimistic flag immediately.
     if (hasHistory) _isGenerating = false;
 
-    _hasMoreHistory = data['has_more_history'] ?? false;
+    // Same reasoning as above — a reconnect re-join's has_more_history
+    // reflects a fresh, unpaginated DB read, not how much history this
+    // screen has actually already loaded locally (the player may have
+    // tapped "Load earlier messages" several times already). Overwriting
+    // it here would incorrectly re-show that button or hide it.
+    if (!isSameConversationRejoin) {
+      _hasMoreHistory = data['has_more_history'] ?? false;
+    }
 
     if (!isCache) {
       _saveCachedSnapshot(story.id, data);

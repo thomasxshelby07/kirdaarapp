@@ -117,8 +117,25 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
         'description': order['label'] ?? 'Coin purchase',
         'prefill': {
           'name': auth.user?.displayName ?? auth.user?.username ?? '',
+          // No 'contact'/'email' here on purpose — we never collect a phone
+          // number today (accounts are email-based), so there's nothing of
+          // ours to prefill. Razorpay's own Standard Checkout still asks
+          // for a contact number itself (its own requirement for OTP/UPI
+          // verification, not something this app added) — see the note in
+          // ApiService.createRazorpayOrder / the conversation about this.
         },
-        'theme': {'color': '#FFB800'},
+        // Branding Razorpay's own checkout screen actually supports —
+        // 'theme.color' was already set; 'backdrop_color' tints the sheet
+        // behind the checkout card to match the app instead of Razorpay's
+        // default grey, which is the one extra lever available without a
+        // hosted logo URL (see 'image' note below).
+        'theme': {'color': '#FFB800', 'backdrop_color': '#0C0C0C'},
+        // 'image': a merchant logo URL Razorpay renders in its own checkout
+        // header — assets/images/kirdaar_logo.png exists locally but
+        // Razorpay's native SDK needs a real HTTPS URL, not a Flutter asset
+        // path, and this app doesn't have one hosted yet. Add 'image': '<hosted logo URL>'
+        // here once the logo is uploaded (e.g. via the same Cloudinary
+        // preset the Admin Panel already uses for other images).
       };
       _razorpay.open(options);
     } catch (e) {
