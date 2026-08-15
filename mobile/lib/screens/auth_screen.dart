@@ -38,6 +38,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
 
   String? _verificationId;
   bool _isSendingOtp = false;
+  bool _isVerifyingOtp = false;
 
   late final AnimationController _panelController = AnimationController(
     vsync: this,
@@ -124,6 +125,8 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
   }
 
   Future<void> _verifyOtp() async {
+    if (_isVerifyingOtp) return;
+
     final otp = _otpController.text.trim();
     if (otp.length < 6) {
       setState(() => _errorMessage = 'Please enter a 6-digit OTP');
@@ -136,7 +139,10 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
     }
 
     try {
-      setState(() => _errorMessage = null);
+      setState(() {
+        _isVerifyingOtp = true;
+        _errorMessage = null;
+      });
       final credential = PhoneAuthProvider.credential(
         verificationId: _verificationId!,
         smsCode: otp,
@@ -151,6 +157,12 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
       }
     } catch (e) {
       setState(() => _errorMessage = friendlyErrorMessage(e, action: 'verifying OTP'));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isVerifyingOtp = false;
+        });
+      }
     }
   }
 
@@ -422,7 +434,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
             const SizedBox(height: 26),
             GradientButton(
               text: _currentStep == 0 ? 'Continue' : (_currentStep == 1 ? 'Verify OTP' : 'Complete Setup'),
-              isLoading: isLoading || _isSendingOtp,
+              isLoading: isLoading || _isSendingOtp || _isVerifyingOtp,
               onPressed: _currentStep == 0 ? _sendOtp : (_currentStep == 1 ? _verifyOtp : _submitOnboarding),
             ),
             const SizedBox(height: 10),
