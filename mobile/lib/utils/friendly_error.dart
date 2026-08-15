@@ -65,7 +65,7 @@ String friendlyErrorMessage(Object error, {String action = 'that'}) {
     if (lower.contains('timeoutexception') || lower.contains('timed out')) {
       return 'That took longer than expected. Please try again.';
     }
-    return 'Something went wrong while loading $action. Please try again.';
+    return 'Something went wrong. Please try again.';
   }
 
   // Not technical-looking — likely one of our own clean, short,
@@ -78,5 +78,5 @@ String friendlyErrorMessage(Object error, {String action = 'that'}) {
     return cleaned;
   }
 
-  return 'Something went wrong while loading $action. Please try again.';
+  return 'Something went wrong. Please try again.';
 }
