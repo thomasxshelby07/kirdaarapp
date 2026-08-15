@@ -9,8 +9,11 @@ export class UserEntity {
   @Column({ type: 'varchar', length: 32, unique: true })
   username: string;
 
-  @Column({ type: 'text' })
-  password_hash: string;
+  @Column({ type: 'varchar', length: 32, nullable: true, unique: true })
+  phone?: string;
+
+  @Column({ type: 'text', nullable: true })
+  password_hash?: string;
 
   @Column({ type: 'varchar', length: 255, nullable: true, unique: true })
   email?: string;

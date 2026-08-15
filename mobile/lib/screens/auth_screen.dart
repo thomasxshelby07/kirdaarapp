@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/gradient_button.dart';
@@ -9,15 +10,12 @@ import '../utils/page_transitions.dart';
 import '../utils/friendly_error.dart';
 
 /// Login / Sign Up — full-screen background image with a rounded auth panel
-/// that slides up from the bottom, per the "background image + bottom
-/// sliding panel, Login/Sign Up module anchored at the bottom" brief.
+/// that slides up from the bottom, implementing Firebase Phone Number + OTP.
 ///
-/// Sign Up is a 2-step onboarding wizard rather than one long scrolling
-/// form: Step 1 collects Name + Password (no username — the backend derives
-/// a unique one from the name automatically), Step 2 collects Age + Gender
-/// (Male/Female only) and ends in the Create Account button. Login stays a
-/// single step (username + password) since there's nothing to walk through.
-/// No phone number field anywhere — this app is username+password+JWT only.
+/// Flow:
+/// Step 0: Collect Name & Mobile Number. Click Continue to send OTP.
+/// Step 1: Verify OTP code (supports automatic SMS retrieval).
+/// Step 2 (Conditional onboarding for new users): Collect Age & Gender.
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
 
@@ -26,17 +24,17 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateMixin {
-  bool _isLogin = true;
-  // Sign-up wizard step: 0 = Name + Password, 1 = Age + Gender. Irrelevant
-  // while _isLogin is true.
-  int _signupStep = 0;
+  int _currentStep = 0; // 0 = Name/Phone, 1 = OTP, 2 = Onboarding (Age/Gender)
 
   final _nameController = TextEditingController();
-  final _usernameController = TextEditingController();
-  final _passwordController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _otpController = TextEditingController();
   final _ageController = TextEditingController();
   String? _gender;
   String? _errorMessage;
+
+  String? _verificationId;
+  bool _isSendingOtp = false;
 
   late final AnimationController _panelController = AnimationController(
     vsync: this,
@@ -59,75 +57,151 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
   void dispose() {
     _panelController.dispose();
     _nameController.dispose();
-    _usernameController.dispose();
-    _passwordController.dispose();
+    _phoneController.dispose();
+    _otpController.dispose();
     _ageController.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    final password = _passwordController.text.trim();
+  Future<void> _sendOtp() async {
+    final name = _nameController.text.trim();
+    final phoneNum = _phoneController.text.trim();
 
-    if (_isLogin) {
-      final username = _usernameController.text.trim();
-      if (username.isEmpty || password.isEmpty) {
-        setState(() => _errorMessage = 'Please enter username and password');
-        return;
-      }
-      setState(() => _errorMessage = null);
-      final authProvider = Provider.of<AuthProvider>(context, listen: false);
-      try {
-        await authProvider.login(username, password);
-        if (mounted) {
-          Navigator.pushReplacement(context, fastRoute(const CatalogScreen()));
-        }
-      } catch (e) {
-        setState(() => _errorMessage = friendlyErrorMessage(e, action: 'logging in'));
-      }
+    if (name.isEmpty) {
+      setState(() => _errorMessage = 'Please enter your name');
+      return;
+    }
+    if (phoneNum.isEmpty || phoneNum.length < 10) {
+      setState(() => _errorMessage = 'Please enter a valid mobile number');
       return;
     }
 
-    // Sign up — this only ever runs from step 2 (Age + Gender); Name/Password
-    // were already validated in _goToStep2 before the user could get here.
-    if (_ageController.text.trim().isEmpty || _gender == null) {
+    setState(() {
+      _errorMessage = null;
+      _isSendingOtp = true;
+    });
+
+    final fullPhone = '+91$phoneNum';
+
+    try {
+      await FirebaseAuth.instance.verifyPhoneNumber(
+        phoneNumber: fullPhone,
+        verificationCompleted: (PhoneAuthCredential credential) async {
+          try {
+            final auth = FirebaseAuth.instance;
+            final userCredential = await auth.signInWithCredential(credential);
+            final idToken = await userCredential.user?.getIdToken();
+            if (idToken != null) {
+              await _handleBackendLogin(idToken);
+            }
+          } catch (e) {
+            setState(() => _errorMessage = friendlyErrorMessage(e, action: 'automatic verification'));
+          }
+        },
+        verificationFailed: (FirebaseAuthException e) {
+          setState(() {
+            _isSendingOtp = false;
+            _errorMessage = friendlyErrorMessage(e.message ?? e.code, action: 'sending OTP');
+          });
+        },
+        codeSent: (String verificationId, int? resendToken) {
+          setState(() {
+            _isSendingOtp = false;
+            _verificationId = verificationId;
+            _currentStep = 1; // Go to OTP verification step
+          });
+        },
+        codeAutoRetrievalTimeout: (String verificationId) {
+          _verificationId = verificationId;
+        },
+        timeout: const Duration(seconds: 60),
+      );
+    } catch (e) {
+      setState(() {
+        _isSendingOtp = false;
+        _errorMessage = friendlyErrorMessage(e, action: 'verifying phone number');
+      });
+    }
+  }
+
+  Future<void> _verifyOtp() async {
+    final otp = _otpController.text.trim();
+    if (otp.length < 6) {
+      setState(() => _errorMessage = 'Please enter a 6-digit OTP');
+      return;
+    }
+
+    if (_verificationId == null) {
+      setState(() => _errorMessage = 'Verification session expired. Please resend OTP.');
+      return;
+    }
+
+    try {
+      setState(() => _errorMessage = null);
+      final credential = PhoneAuthProvider.credential(
+        verificationId: _verificationId!,
+        smsCode: otp,
+      );
+
+      final userCredential = await FirebaseAuth.instance.signInWithCredential(credential);
+      final idToken = await userCredential.user?.getIdToken();
+      if (idToken != null) {
+        await _handleBackendLogin(idToken);
+      } else {
+        throw Exception('Failed to retrieve Firebase ID token');
+      }
+    } catch (e) {
+      setState(() => _errorMessage = friendlyErrorMessage(e, action: 'verifying OTP'));
+    }
+  }
+
+  Future<void> _handleBackendLogin(String idToken) async {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    try {
+      final isNewUser = await authProvider.signInWithFirebase(
+        idToken: idToken,
+        displayName: _nameController.text.trim(),
+      );
+
+      if (mounted) {
+        if (isNewUser) {
+          // New user -> Go to onboarding step (Age & Gender)
+          setState(() {
+            _currentStep = 2;
+          });
+        } else {
+          // Returning user -> login directly
+          Navigator.pushReplacement(context, fastRoute(const CatalogScreen()));
+        }
+      }
+    } catch (e) {
+      setState(() => _errorMessage = friendlyErrorMessage(e, action: 'signing in'));
+    }
+  }
+
+  Future<void> _submitOnboarding() async {
+    final ageStr = _ageController.text.trim();
+    if (ageStr.isEmpty || _gender == null) {
       setState(() => _errorMessage = 'Please enter your age and select a gender');
+      return;
+    }
+
+    final age = int.tryParse(ageStr);
+    if (age == null || age < 13 || age > 120) {
+      setState(() => _errorMessage = 'Please enter a valid age (13-120)');
       return;
     }
 
     setState(() => _errorMessage = null);
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     try {
-      await authProvider.signup(
-        password,
-        displayName: _nameController.text.trim(),
-        age: int.tryParse(_ageController.text.trim()),
-        gender: _gender,
-      );
-      if (mounted) {
+      final success = await authProvider.completeOnboarding(age: age, gender: _gender!);
+      if (success && mounted) {
         Navigator.pushReplacement(context, fastRoute(const CatalogScreen()));
       }
     } catch (e) {
-      setState(() => _errorMessage = friendlyErrorMessage(e, action: 'creating your account'));
+      setState(() => _errorMessage = friendlyErrorMessage(e, action: 'completing profile'));
     }
-  }
-
-  /// Step 1 → Step 2: validate Name + Password, then advance the wizard
-  /// without submitting anything yet.
-  void _goToStep2() {
-    final name = _nameController.text.trim();
-    final password = _passwordController.text.trim();
-    if (name.isEmpty) {
-      setState(() => _errorMessage = 'Please enter your name');
-      return;
-    }
-    if (password.length < 6) {
-      setState(() => _errorMessage = 'Password must be at least 6 characters');
-      return;
-    }
-    setState(() {
-      _errorMessage = null;
-      _signupStep = 1;
-    });
   }
 
   @override
@@ -140,8 +214,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Full-screen background — real asset once uploaded, otherwise a
-          // dark premium gradient so the layout still reads correctly today.
+          // Full-screen background image or premium dark gradient fallback
           AssetOrFallback(
             assetPath: KirdaarAssets.authBackground,
             fit: BoxFit.cover,
@@ -155,8 +228,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
               ),
             ),
           ),
-          // Scrim so the panel and any top branding stay legible regardless
-          // of what the background image looks like.
+          // Scrim for panel readability
           Container(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -175,10 +247,6 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
             child: Column(
               children: [
                 const SizedBox(height: 28),
-                // Real logo image, not the text wordmark — same asset the
-                // Splash Screen now uses, per explicit direction to keep
-                // both screens consistent and drop the text-based mark
-                // everywhere it still appeared.
                 AssetOrFallback(
                   assetPath: KirdaarAssets.logo,
                   width: 140,
@@ -237,12 +305,12 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
             const SizedBox(height: 20),
             Row(
               children: [
-                if (!_isLogin && _signupStep == 1)
+                if (_currentStep == 1)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: GestureDetector(
                       onTap: () => setState(() {
-                        _signupStep = 0;
+                        _currentStep = 0;
                         _errorMessage = null;
                       }),
                       child: Container(
@@ -257,9 +325,9 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
                   ),
                 Expanded(
                   child: Text(
-                    _isLogin
-                        ? 'Welcome back'
-                        : (_signupStep == 0 ? 'Create your account' : 'Just a little more'),
+                    _currentStep == 0
+                        ? 'Welcome to Kirdaar'
+                        : (_currentStep == 1 ? 'Verify Mobile Number' : 'Just a little more'),
                     style: const TextStyle(color: AppTheme.textHigh, fontSize: 21, fontWeight: FontWeight.w800),
                   ),
                 ),
@@ -267,17 +335,11 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
             ),
             const SizedBox(height: 4),
             Text(
-              _isLogin
-                  ? 'Log in to continue your stories'
-                  : (_signupStep == 0 ? 'Step 1 of 2 — your name and password' : 'Step 2 of 2 — age and gender'),
+              _currentStep == 0
+                  ? 'Enter your name and mobile number to continue'
+                  : (_currentStep == 1 ? 'An OTP has been sent to +91 ${_phoneController.text}' : 'Complete your profile'),
               style: const TextStyle(color: AppTheme.textMuted, fontSize: 13),
             ),
-            const SizedBox(height: 22),
-            _modeToggle(),
-            if (!_isLogin) ...[
-              const SizedBox(height: 16),
-              _stepDots(),
-            ],
             const SizedBox(height: 22),
             if (_errorMessage != null) ...[
               Container(
@@ -297,14 +359,49 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
               ),
               const SizedBox(height: 16),
             ],
-            if (_isLogin) ...[
-              _field(label: 'Username', controller: _usernameController, hint: 'Your username'),
-              const SizedBox(height: 14),
-              _field(label: 'Password', controller: _passwordController, hint: 'Your password', obscure: true),
-            ] else if (_signupStep == 0) ...[
+            if (_currentStep == 0) ...[
               _field(label: 'Name', controller: _nameController, hint: 'Your name'),
               const SizedBox(height: 14),
-              _field(label: 'Password', controller: _passwordController, hint: 'At least 6 characters', obscure: true),
+              const Text('Mobile Number', style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 7),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surfaceElevated,
+                      borderRadius: BorderRadius.circular(13),
+                      border: Border.all(color: Colors.white.withOpacity(0.07)),
+                    ),
+                    child: const Text('+91', style: TextStyle(color: AppTheme.textHigh, fontSize: 14, fontWeight: FontWeight.w700)),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      decoration: BoxDecoration(
+                        color: AppTheme.surfaceElevated,
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(color: Colors.white.withOpacity(0.07)),
+                      ),
+                      child: TextField(
+                        controller: _phoneController,
+                        keyboardType: TextInputType.phone,
+                        style: const TextStyle(color: AppTheme.textHigh, fontSize: 14),
+                        decoration: const InputDecoration(
+                          hintText: 'Enter 10-digit number',
+                          hintStyle: TextStyle(color: AppTheme.textFaint, fontSize: 13),
+                          border: InputBorder.none,
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(vertical: 14),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ] else if (_currentStep == 1) ...[
+              _field(label: 'Verification Code', controller: _otpController, hint: 'Enter 6-digit OTP', keyboardType: TextInputType.number),
             ] else ...[
               _field(label: 'Age', controller: _ageController, hint: 'Your age', keyboardType: TextInputType.number),
               const SizedBox(height: 14),
@@ -314,53 +411,12 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
             ],
             const SizedBox(height: 26),
             GradientButton(
-              text: _isLogin ? 'Log In' : (_signupStep == 0 ? 'Continue' : 'Create Account'),
-              isLoading: isLoading,
-              onPressed: (!_isLogin && _signupStep == 0) ? _goToStep2 : _submit,
+              text: _currentStep == 0 ? 'Continue' : (_currentStep == 1 ? 'Verify OTP' : 'Complete Setup'),
+              isLoading: isLoading || _isSendingOtp,
+              onPressed: _currentStep == 0 ? _sendOtp : (_currentStep == 1 ? _verifyOtp : _submitOnboarding),
             ),
             const SizedBox(height: 10),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _modeToggle() {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: AppTheme.surfaceElevated, borderRadius: BorderRadius.circular(14)),
-      child: Row(
-        children: [
-          Expanded(child: _modeTab('Log In', true)),
-          Expanded(child: _modeTab('Sign Up', false)),
-        ],
-      ),
-    );
-  }
-
-  Widget _modeTab(String label, bool value) {
-    final selected = _isLogin == value;
-    return GestureDetector(
-      onTap: () => setState(() {
-        _isLogin = value;
-        _signupStep = 0;
-        _errorMessage = null;
-      }),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(vertical: 11),
-        decoration: BoxDecoration(
-          color: selected ? AppTheme.primary : Colors.transparent,
-          borderRadius: BorderRadius.circular(11),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? Colors.black : AppTheme.textMuted,
-            fontWeight: FontWeight.w700,
-            fontSize: 13.5,
-          ),
         ),
       ),
     );
@@ -400,30 +456,6 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
           ),
         ),
       ],
-    );
-  }
-
-  /// Two small dots marking progress through the sign-up wizard — a subtle,
-  /// non-verbose alternative to a progress bar for just 2 steps.
-  Widget _stepDots() {
-    return Row(
-      children: [
-        _dot(active: true),
-        const SizedBox(width: 6),
-        _dot(active: _signupStep == 1),
-      ],
-    );
-  }
-
-  Widget _dot({required bool active}) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      width: active ? 20 : 7,
-      height: 7,
-      decoration: BoxDecoration(
-        color: active ? AppTheme.primary : Colors.white.withOpacity(0.15),
-        borderRadius: BorderRadius.circular(4),
-      ),
     );
   }
 

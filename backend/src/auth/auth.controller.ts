@@ -3,6 +3,7 @@ import { AuthService } from './auth.service';
 import { SignupDto } from './dto/signup.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
+import { FirebaseLoginDto } from './dto/firebase-login.dto';
 import { AuthGuard } from '@nestjs/passport';
 import { RateLimitGuard, RateLimit } from '../common/rate-limit.guard';
 
@@ -34,6 +35,13 @@ export class AuthController {
   @Post('refresh')
   async refresh(@Body() dto: RefreshDto) {
     return this.authService.refresh(dto.refresh_token);
+  }
+
+  @UseGuards(RateLimitGuard)
+  @RateLimit(15, 60)
+  @Post('firebase-login')
+  async firebaseLogin(@Body() dto: FirebaseLoginDto) {
+    return this.authService.firebaseLogin(dto);
   }
 
   @UseGuards(AuthGuard('jwt'))

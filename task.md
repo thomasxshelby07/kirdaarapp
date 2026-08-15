@@ -1,14 +1,7 @@
-- [x] Update mobile client text streaming parser (`structured_story_response.dart`)
-- [x] Add connect_error refresh handlers to `socket_service.dart` and `challenge_socket_service.dart`
-- [x] Reduce client-side watchdog timer in `chat_provider.dart`
-- [x] Lower server-side stale lock and watchdog timers in `chat.gateway.ts`
-- [x] Update challenge engine to accept AbortSignal in `challenge-engine.service.ts`
-- [x] Implement challenge turn watchdog with AbortController in `challenge.gateway.ts`
-- [x] Overhaul Wallet page visual balance card and Coin Pack card visual sizes
-- [x] Overhaul Select Payment Method sheet to be glassmorphic and added Paytm app row
-- [x] Upgrade Chat and Challenge AppBars with premium glassmorphism
-- [x] Add Exit Conditions ON/OFF toggle option to AI Story Generator in Admin Panel and GeminiService API
-- [x] Style active/inactive states for Scenes/Exit Conditions and Stories List filter buttons in Admin Panel
-- [x] Increase server and client turn watchdogs to 45s / 55s to support slow LLMs on OpenRouter
-- [x] Redesign AI Hint Generator to strictly output first-person dialogue option choices
-- [ ] Compile and verify client APK (Waiting for user request to build)
+- [x] Create `google-services.json` in Android client app
+- [x] Create `firebase-service-account.json` in NestJS backend
+- [x] Configure Flutter/Android gradle settings for Google Services
+- [x] Add Firebase packages to `pubspec.yaml`
+- [x] Modify `UserEntity` to add phone number and make password_hash nullable
+- [x] Implement Firebase Admin token validation on NestJS backend
+- [ ] Implement frontend login/onboarding screen redesign

@@ -350,6 +350,53 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
+  Future<bool> signInWithFirebase({required String idToken, String? displayName}) async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final res = await ApiService.loginWithFirebase(idToken, displayName: displayName);
+      _accessToken = res['access_token'];
+      _refreshToken = res['refresh_token'];
+      _user = User.fromJson(res['user']);
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('access_token', _accessToken!);
+      if (_refreshToken != null) await prefs.setString('refresh_token', _refreshToken!);
+      await _persistUser(_user!);
+
+      final isNewUser = res['is_new_user'] == true;
+      _isLoading = false;
+      notifyListeners();
+
+      if (!isNewUser) {
+        startProfilePolling();
+      }
+      return isNewUser; // Return true if onboarding is required
+    } catch (e) {
+      _isLoading = false;
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  Future<bool> completeOnboarding({required int age, required String gender}) async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final success = await updateProfile(age: age, gender: gender);
+      if (success) {
+        startProfilePolling();
+      }
+      _isLoading = false;
+      notifyListeners();
+      return success;
+    } catch (e) {
+      _isLoading = false;
+      notifyListeners();
+      rethrow;
+    }
+  }
+
   void updateUserCoins(int newBalance) async {
     if (_user != null) {
       _user = _user!.copyWith(coinBalance: newBalance);

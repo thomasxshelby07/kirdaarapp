@@ -11,8 +11,9 @@ import 'screens/splash_screen.dart';
 import 'services/deep_link_service.dart';
 import 'services/socket_service.dart';
 import 'services/challenge_socket_service.dart';
+import 'package:firebase_core/firebase_core.dart';
 
-void main() {
+Future<void> main() async {
   // Last line of defense for the "no raw error ever visible to a user"
   // requirement — everything else (friendlyErrorMessage, per-screen
   // try/catch) handles expected failures, but a genuinely unexpected
@@ -53,6 +54,7 @@ void main() {
   };
 
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
 
   final authProvider = AuthProvider();
   SocketService().setTokenProvider(({bool force = false}) => authProvider.getValidAccessToken(force: force));

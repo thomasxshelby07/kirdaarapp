@@ -7,6 +7,8 @@ import { UserEntity } from '../database/entities/user.entity';
 import { RefreshTokenEntity } from '../database/entities/refresh-token.entity';
 import { SignupDto } from './dto/signup.dto';
 import { LoginDto } from './dto/login.dto';
+import { FirebaseLoginDto } from './dto/firebase-login.dto';
+import { getAuth, DecodedIdToken } from 'firebase-admin/auth';
 
 @Injectable()
 export class AuthService {
@@ -93,6 +95,10 @@ export class AuthService {
       throw new UnauthorizedException('Invalid username or password');
     }
 
+    if (!user.password_hash) {
+      throw new UnauthorizedException('Invalid username or password');
+    }
+
     const isPasswordValid = await bcrypt.compare(dto.password, user.password_hash);
     if (!isPasswordValid) {
       throw new UnauthorizedException('Invalid username or password');
@@ -104,6 +110,52 @@ export class AuthService {
     const tokens = await this.generateTokens(user);
     return {
       user: this.sanitizeUser(user),
+      ...tokens,
+    };
+  }
+
+  async firebaseLogin(dto: FirebaseLoginDto) {
+    let decodedToken: DecodedIdToken;
+    try {
+      decodedToken = await getAuth().verifyIdToken(dto.id_token);
+    } catch (e) {
+      throw new UnauthorizedException('Invalid Firebase ID token');
+    }
+
+    const phone = decodedToken.phone_number;
+    if (!phone) {
+      throw new UnauthorizedException('Firebase token does not contain a verified phone number');
+    }
+
+    // Look up the user by phone number
+    let user = await this.userRepository.findOne({ where: { phone } });
+    let isNewUser = false;
+
+    if (!user) {
+      isNewUser = true;
+      // Signup: create a new user entity
+      // Use the provided display name, or fall back to "Player" + portion of phone number
+      const displayName = dto.display_name?.trim() || `User_${phone.slice(-4)}`;
+      const username = await this.generateUniqueUsername(displayName);
+
+      user = this.userRepository.create({
+        username,
+        phone,
+        display_name: displayName,
+        coin_balance: 100, // Initial free coins
+      });
+
+      user = await this.userRepository.save(user);
+    }
+
+    user.last_active = new Date();
+    await this.userRepository.save(user);
+
+    const tokens = await this.generateTokens(user);
+
+    return {
+      user: this.sanitizeUser(user),
+      is_new_user: isNewUser,
       ...tokens,
     };
   }

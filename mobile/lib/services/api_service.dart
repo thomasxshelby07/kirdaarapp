@@ -73,6 +73,24 @@ class ApiService {
     }
   }
 
+  static Future<Map<String, dynamic>> loginWithFirebase(String idToken, {String? displayName}) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/firebase-login'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'id_token': idToken,
+        if (displayName != null) 'display_name': displayName,
+      }),
+    );
+
+    final data = jsonDecode(response.body);
+    if (response.statusCode == 201 || response.statusCode == 200) {
+      return data;
+    } else {
+      throw Exception(data['message'] ?? 'Login failed');
+    }
+  }
+
   // ── Story metadata cache (instant Home-screen paint) ────────────────────
   // Story titles/covers/genres change rarely, so there's no reason a repeat
   // app open should sit on a spinner waiting for the network before showing
