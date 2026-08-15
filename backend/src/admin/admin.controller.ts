@@ -21,6 +21,14 @@ export class GenerateAiStoryDto {
   @IsBoolean()
   @IsOptional()
   includeScenes?: boolean;
+
+  // Which language the ENTIRE generated story (narration + every
+  // character's dialogue) should be written in. Optional — defaults to
+  // 'hinglish' in GeminiService.generateStory so existing admin-panel
+  // callers that don't send this yet keep behaving exactly as before.
+  @IsEnum(['hinglish', 'hindi', 'english', 'tamil', 'telugu', 'kannada', 'bengali', 'marathi', 'malayalam'])
+  @IsOptional()
+  language?: string;
 }
 
 export class SetGeminiKeyDto {
@@ -245,6 +253,7 @@ export class AdminController {
     return this.geminiService.generateStory({
       prompt: body.prompt,
       includeScenes: body.includeScenes !== false,
+      language: body.language || 'hinglish',
     });
   }
 

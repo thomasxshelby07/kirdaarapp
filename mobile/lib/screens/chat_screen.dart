@@ -991,8 +991,7 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
   // the player has actually started playing — once they've sent a message
   // it's just clutter sitting above the live conversation, so it disappears
   // automatically the moment the first player message exists.
-  bool _showIntroCard(ChatProvider chat) =>
-      !chat.storyItems.any((i) => i.type == StoryMessageType.userMessage);
+  bool _showIntroCard(ChatProvider chat) => true;
 
   int _computeItemCount(ChatProvider chat, story, bool isStoryMode) {
     int count = 0;

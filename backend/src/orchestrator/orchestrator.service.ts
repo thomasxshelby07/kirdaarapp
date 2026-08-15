@@ -10,6 +10,108 @@ import { UserEntity } from '../database/entities/user.entity';
 import { TransactionEntity } from '../database/entities/transaction.entity';
 import { LlmClientService } from '../llm/llm-client.service';
 
+// ─── Live Chat Language Profiles ────────────────────────────────────────────
+// Every story now carries a `language` column (StoryEntity) — set by the
+// admin, or carried over automatically from AI generation (see
+// gemini.service.ts, which uses the same set of language keys). This is the
+// LIVE per-turn chat engine's counterpart: previously every one of these
+// rules hardcoded Hinglish, meaning a story generated/authored in English
+// (or any other language) would still get live replies pushed back toward
+// Hinglish by the engine itself — generation and live play disagreeing with
+// each other. Each profile supplies the three genuinely language-specific
+// pieces used below: the core "write every line in X" rule (with a
+// wrong/right example pair), how gender-correct third-person grammar works
+// in that language, and a language-appropriate vulgarity guardrail. 'hinglish'
+// is the default (and exactly the wording used before this existed) so every
+// story created before this field existed keeps behaving identically.
+interface ChatLanguageProfile {
+  label: string;
+  languageRule: string;
+  genderGrammarNote: (playerName: string, playerGender: string) => string;
+  vulgarityNote: string;
+  /** Used in the narration-line format instruction ("...in Hinglish.") */
+  narrationLangPhrase: string;
+}
+
+const CHAT_LANGUAGE_PROFILES: Record<string, ChatLanguageProfile> = {
+  hinglish: {
+    label: 'Hinglish',
+    narrationLangPhrase: 'in Hinglish',
+    languageRule: `LANGUAGE — THE SINGLE MOST IMPORTANT RULE, NO EXCEPTIONS: every line of narration AND every line of dialogue, for EVERY character, EVERY turn, must be natural conversational Hinglish (Hindi written in the Roman/English alphabet, mixed with the common English words people actually text with — "trust", "case", "please", "okay" etc. are fine, staying inside Hinglish). Never use Devanagari script. Never write a full sentence purely in English. Bad (do NOT do this): "Real father. Now." / "Bloody hell." / "Last warning." Good: "Asli baap ka naam bolo. Abhi." / "Yeh kya bakwaas hai." / "Aakhri chetavani." A character's described personality, speaking style, or "clipped/cold/minimal" tone controls sentence LENGTH and TONE only — it is never a reason to switch to English. If you catch yourself about to write an English sentence, rewrite it in Hinglish before outputting it. IMPORTANT: the WORLD & SETTING block, CHARACTER personas/goals, and STORY SO FAR summary below are internal reference notes and may themselves be written in English — that is normal and fine. But they are notes FOR YOU, never text to output. Never copy their English phrasing directly into your narration or dialogue; always re-express what they describe in your own Hinglish words.`,
+    genderGrammarNote: (playerName, playerGender) =>
+      `PLAYER GENDER GRAMMAR: this is given as ${playerGender} — never infer or guess it from the name "${playerName}" (names are not a reliable gender signal). Because you never write ${playerName}'s own first-person dialogue (see the rule above), this mostly matters for the rare cases where an NPC's line or your narration grammatically refers to ${playerName} in third person — that reference must use grammatically correct ${playerGender} Hindi/Hinglish forms (e.g. "${playerName} gaya tha" / "aaya" / "bola" for male, "${playerName} gayi thi" / "aayi" / "boli" for female). Get this right every single time it comes up, however rarely that is.`,
+    vulgarityNote: `NO VULGARITY OR OFFENSIVE LANGUAGE: Keep the Hinglish natural, funny, and casual (using words like "yaar", "bhai", "impress", etc.), but NEVER generate vulgar, crass, or highly offensive Hindi/Hinglish abuses or sexually colored terms (e.g. do NOT use words like "jhaat", "jhaat ke", "chutiya", "bhenchod", "gand", etc.). This is a PG-13 romance/comedy story, so keep character dialogues clean and respectful.`,
+  },
+  hindi: {
+    label: 'Hindi',
+    narrationLangPhrase: 'in Hindi (Devanagari script)',
+    languageRule: `LANGUAGE — THE SINGLE MOST IMPORTANT RULE, NO EXCEPTIONS: every line of narration AND every line of dialogue, for EVERY character, EVERY turn, must be natural, fluent Hindi written in proper Devanagari script (हिंदी लिपि) — no Hinglish, no English words mixed in, no Roman transliteration. Write the way a Hindi novel or TV drama's dialogue reads: fluent and emotionally expressive, not a stiff textbook translation. A character's described personality, speaking style, or "clipped/cold/minimal" tone controls sentence LENGTH and TONE only — it is never a reason to switch to English or Hinglish. IMPORTANT: the WORLD & SETTING block, CHARACTER personas/goals, and STORY SO FAR summary below are internal reference notes and may themselves be written in English — that is normal and fine. But they are notes FOR YOU, never text to output. Never copy their English phrasing directly into your narration or dialogue; always re-express what they describe in your own Hindi words, in Devanagari script.`,
+    genderGrammarNote: (playerName, playerGender) =>
+      `PLAYER GENDER GRAMMAR: this is given as ${playerGender} — never infer or guess it from the name "${playerName}" (names are not a reliable gender signal). Because you never write ${playerName}'s own first-person dialogue (see the rule above), this mostly matters for the rare cases where an NPC's line or your narration grammatically refers to ${playerName} in third person — that reference must use grammatically correct ${playerGender} Hindi forms (verb endings like गया/गई, आया/आई, बोला/बोली must match the given gender). Get this right every single time it comes up, however rarely that is.`,
+    vulgarityNote: `NO VULGARITY OR OFFENSIVE LANGUAGE: keep dialogue natural and casual, but NEVER generate vulgar, crass, or highly offensive Hindi abuses or sexually colored terms. This is a PG-13 romance/comedy story, so keep character dialogues clean and respectful.`,
+  },
+  english: {
+    label: 'English',
+    narrationLangPhrase: 'in English',
+    languageRule: `LANGUAGE — THE SINGLE MOST IMPORTANT RULE, NO EXCEPTIONS: every line of narration AND every line of dialogue, for EVERY character, EVERY turn, must be natural, fluent, contemporary English — no Hindi, no Hinglish, no other language mixed in anywhere. Write dialogue the way native English speakers actually talk: natural rhythm, contractions, varied sentence length — not stiff or overly formal. A character's described personality, speaking style, or "clipped/cold/minimal" tone controls sentence LENGTH and TONE only — it is never a reason to switch languages.`,
+    genderGrammarNote: (playerName, playerGender) =>
+      `PLAYER GENDER: this is given as ${playerGender} — never infer or guess it from the name "${playerName}" (names are not a reliable gender signal). Because you never write ${playerName}'s own first-person dialogue (see the rule above), this mostly matters for the rare cases where an NPC's line or your narration refers to ${playerName} in third person — use the correct pronoun (he/him for male, she/her for female, they/them if unspecified). Get this right every single time it comes up.`,
+    vulgarityNote: `NO VULGARITY OR OFFENSIVE LANGUAGE: keep dialogue natural and casual, but NEVER generate vulgar, crass, or highly offensive language or sexually explicit terms. This is a PG-13 romance/comedy story, so keep character dialogues clean and respectful.`,
+  },
+  tamil: {
+    label: 'Tamil',
+    narrationLangPhrase: 'in Tamil (Tamil script)',
+    languageRule: `LANGUAGE — THE SINGLE MOST IMPORTANT RULE, NO EXCEPTIONS: every line of narration AND every line of dialogue, for EVERY character, EVERY turn, must be natural, everyday spoken Tamil written in proper Tamil script (தமிழ் எழுத்து) — no Tanglish, no English mixed in, no Romanized Tamil. A character's described personality, speaking style, or "clipped/cold/minimal" tone controls sentence LENGTH and TONE only — it is never a reason to switch to English. IMPORTANT: the WORLD & SETTING block, CHARACTER personas/goals, and STORY SO FAR summary below are internal reference notes and may themselves be written in English — that is normal and fine. But they are notes FOR YOU, never text to output. Never copy their English phrasing directly into your narration or dialogue; always re-express what they describe in your own Tamil words, in Tamil script.`,
+    genderGrammarNote: (playerName, playerGender) =>
+      `PLAYER GENDER GRAMMAR: this is given as ${playerGender} — never infer or guess it from the name "${playerName}" (names are not a reliable gender signal). Because you never write ${playerName}'s own first-person dialogue (see the rule above), this mostly matters for the rare cases where an NPC's line or your narration grammatically refers to ${playerName} in third person — use grammatically correct ${playerGender} Tamil verb/pronoun forms. Get this right every single time it comes up, however rarely that is.`,
+    vulgarityNote: `NO VULGARITY OR OFFENSIVE LANGUAGE: keep dialogue natural and casual, but NEVER generate vulgar, crass, or highly offensive Tamil abuses or sexually colored terms. This is a PG-13 romance/comedy story, so keep character dialogues clean and respectful.`,
+  },
+  telugu: {
+    label: 'Telugu',
+    narrationLangPhrase: 'in Telugu (Telugu script)',
+    languageRule: `LANGUAGE — THE SINGLE MOST IMPORTANT RULE, NO EXCEPTIONS: every line of narration AND every line of dialogue, for EVERY character, EVERY turn, must be natural, everyday spoken Telugu written in proper Telugu script (తెలుగు లిపి) — no English mixed in, no Romanized Telugu. A character's described personality, speaking style, or "clipped/cold/minimal" tone controls sentence LENGTH and TONE only — it is never a reason to switch to English. IMPORTANT: the WORLD & SETTING block, CHARACTER personas/goals, and STORY SO FAR summary below are internal reference notes and may themselves be written in English — that is normal and fine. But they are notes FOR YOU, never text to output. Never copy their English phrasing directly into your narration or dialogue; always re-express what they describe in your own Telugu words, in Telugu script.`,
+    genderGrammarNote: (playerName, playerGender) =>
+      `PLAYER GENDER GRAMMAR: this is given as ${playerGender} — never infer or guess it from the name "${playerName}" (names are not a reliable gender signal). Because you never write ${playerName}'s own first-person dialogue (see the rule above), this mostly matters for the rare cases where an NPC's line or your narration grammatically refers to ${playerName} in third person — use grammatically correct ${playerGender} Telugu verb/pronoun forms. Get this right every single time it comes up, however rarely that is.`,
+    vulgarityNote: `NO VULGARITY OR OFFENSIVE LANGUAGE: keep dialogue natural and casual, but NEVER generate vulgar, crass, or highly offensive Telugu abuses or sexually colored terms. This is a PG-13 romance/comedy story, so keep character dialogues clean and respectful.`,
+  },
+  kannada: {
+    label: 'Kannada',
+    narrationLangPhrase: 'in Kannada (Kannada script)',
+    languageRule: `LANGUAGE — THE SINGLE MOST IMPORTANT RULE, NO EXCEPTIONS: every line of narration AND every line of dialogue, for EVERY character, EVERY turn, must be natural, everyday spoken Kannada written in proper Kannada script (ಕನ್ನಡ ಲಿಪಿ) — no English mixed in, no Romanized Kannada. A character's described personality, speaking style, or "clipped/cold/minimal" tone controls sentence LENGTH and TONE only — it is never a reason to switch to English. IMPORTANT: the WORLD & SETTING block, CHARACTER personas/goals, and STORY SO FAR summary below are internal reference notes and may themselves be written in English — that is normal and fine. But they are notes FOR YOU, never text to output. Never copy their English phrasing directly into your narration or dialogue; always re-express what they describe in your own Kannada words, in Kannada script.`,
+    genderGrammarNote: (playerName, playerGender) =>
+      `PLAYER GENDER GRAMMAR: this is given as ${playerGender} — never infer or guess it from the name "${playerName}" (names are not a reliable gender signal). Because you never write ${playerName}'s own first-person dialogue (see the rule above), this mostly matters for the rare cases where an NPC's line or your narration grammatically refers to ${playerName} in third person — use grammatically correct ${playerGender} Kannada verb/pronoun forms. Get this right every single time it comes up, however rarely that is.`,
+    vulgarityNote: `NO VULGARITY OR OFFENSIVE LANGUAGE: keep dialogue natural and casual, but NEVER generate vulgar, crass, or highly offensive Kannada abuses or sexually colored terms. This is a PG-13 romance/comedy story, so keep character dialogues clean and respectful.`,
+  },
+  bengali: {
+    label: 'Bengali',
+    narrationLangPhrase: 'in Bengali (Bengali script)',
+    languageRule: `LANGUAGE — THE SINGLE MOST IMPORTANT RULE, NO EXCEPTIONS: every line of narration AND every line of dialogue, for EVERY character, EVERY turn, must be natural, everyday spoken Bengali written in proper Bengali script (বাংলা লিপি) — no English mixed in, no Romanized Bengali. A character's described personality, speaking style, or "clipped/cold/minimal" tone controls sentence LENGTH and TONE only — it is never a reason to switch to English. IMPORTANT: the WORLD & SETTING block, CHARACTER personas/goals, and STORY SO FAR summary below are internal reference notes and may themselves be written in English — that is normal and fine. But they are notes FOR YOU, never text to output. Never copy their English phrasing directly into your narration or dialogue; always re-express what they describe in your own Bengali words, in Bengali script.`,
+    genderGrammarNote: (playerName, playerGender) =>
+      `PLAYER GENDER: this is given as ${playerGender} — never infer or guess it from the name "${playerName}" (names are not a reliable gender signal). Because you never write ${playerName}'s own first-person dialogue (see the rule above), this mostly matters for the rare cases where an NPC's line or your narration refers to ${playerName} in third person — use grammatically correct ${playerGender} pronoun/verb forms. Get this right every single time it comes up.`,
+    vulgarityNote: `NO VULGARITY OR OFFENSIVE LANGUAGE: keep dialogue natural and casual, but NEVER generate vulgar, crass, or highly offensive Bengali abuses or sexually colored terms. This is a PG-13 romance/comedy story, so keep character dialogues clean and respectful.`,
+  },
+  marathi: {
+    label: 'Marathi',
+    narrationLangPhrase: 'in Marathi (Devanagari script)',
+    languageRule: `LANGUAGE — THE SINGLE MOST IMPORTANT RULE, NO EXCEPTIONS: every line of narration AND every line of dialogue, for EVERY character, EVERY turn, must be natural, everyday spoken Marathi written in proper Devanagari script (मराठी लिपी) — no English mixed in, no Hinglish-style mixing. A character's described personality, speaking style, or "clipped/cold/minimal" tone controls sentence LENGTH and TONE only — it is never a reason to switch to English. IMPORTANT: the WORLD & SETTING block, CHARACTER personas/goals, and STORY SO FAR summary below are internal reference notes and may themselves be written in English — that is normal and fine. But they are notes FOR YOU, never text to output. Never copy their English phrasing directly into your narration or dialogue; always re-express what they describe in your own Marathi words, in Devanagari script.`,
+    genderGrammarNote: (playerName, playerGender) =>
+      `PLAYER GENDER GRAMMAR: this is given as ${playerGender} — never infer or guess it from the name "${playerName}" (names are not a reliable gender signal). Because you never write ${playerName}'s own first-person dialogue (see the rule above), this mostly matters for the rare cases where an NPC's line or your narration grammatically refers to ${playerName} in third person — use grammatically correct ${playerGender} Marathi verb endings. Get this right every single time it comes up, however rarely that is.`,
+    vulgarityNote: `NO VULGARITY OR OFFENSIVE LANGUAGE: keep dialogue natural and casual, but NEVER generate vulgar, crass, or highly offensive Marathi abuses or sexually colored terms. This is a PG-13 romance/comedy story, so keep character dialogues clean and respectful.`,
+  },
+  malayalam: {
+    label: 'Malayalam',
+    narrationLangPhrase: 'in Malayalam (Malayalam script)',
+    languageRule: `LANGUAGE — THE SINGLE MOST IMPORTANT RULE, NO EXCEPTIONS: every line of narration AND every line of dialogue, for EVERY character, EVERY turn, must be natural, everyday spoken Malayalam written in proper Malayalam script (മലയാളം ലിപി) — no English mixed in, no Romanized Malayalam. A character's described personality, speaking style, or "clipped/cold/minimal" tone controls sentence LENGTH and TONE only — it is never a reason to switch to English. IMPORTANT: the WORLD & SETTING block, CHARACTER personas/goals, and STORY SO FAR summary below are internal reference notes and may themselves be written in English — that is normal and fine. But they are notes FOR YOU, never text to output. Never copy their English phrasing directly into your narration or dialogue; always re-express what they describe in your own Malayalam words, in Malayalam script.`,
+    genderGrammarNote: (playerName, playerGender) =>
+      `PLAYER GENDER: this is given as ${playerGender} — never infer or guess it from the name "${playerName}" (names are not a reliable gender signal). Because you never write ${playerName}'s own first-person dialogue (see the rule above), this mostly matters for the rare cases where an NPC's line or your narration refers to ${playerName} in third person — use grammatically correct ${playerGender} pronoun/verb forms. Get this right every single time it comes up.`,
+    vulgarityNote: `NO VULGARITY OR OFFENSIVE LANGUAGE: keep dialogue natural and casual, but NEVER generate vulgar, crass, or highly offensive Malayalam abuses or sexually colored terms. This is a PG-13 romance/comedy story, so keep character dialogues clean and respectful.`,
+  },
+};
+
+function getChatLanguageProfile(language: string | undefined | null): ChatLanguageProfile {
+  return CHAT_LANGUAGE_PROFILES[(language || '').toLowerCase()] || CHAT_LANGUAGE_PROFILES.hinglish;
+}
+
 // ─── Structured Response Types ──────────────────────────────────────────────
 export interface DialogueLine {
   character: string;
@@ -1149,9 +1251,13 @@ export class OrchestratorService {
     activeCharNames: string,
     playerGender: string,
   ): { worldBlock: string; fullCharsBlock: string; rulesBlock: string; outputSchema: string } {
+    const chatLang = getChatLanguageProfile(story.language);
     const storyVersion = story.updated_at ? new Date(story.updated_at).getTime() : 0;
     const charIdsKey = sceneCharacters.map((c) => c.id).join(',');
-    const cacheKey = `${story.id}::${storyVersion}::${currentSceneId || ''}::${charIdsKey}::${playerName}::${playerGender}::${isChallenge}`;
+    // story.language is included explicitly (not just relying on
+    // storyVersion/updated_at) so this stays correct even in the unlikely
+    // case a caller passes a stale-but-not-yet-invalidated story row.
+    const cacheKey = `${story.id}::${storyVersion}::${currentSceneId || ''}::${charIdsKey}::${playerName}::${playerGender}::${isChallenge}::${chatLang.label}`;
 
     const cached = this.staticPromptCache.get(cacheKey);
     if (cached) return cached;
@@ -1176,11 +1282,11 @@ export class OrchestratorService {
 
     // Story rules
     const storyRules = [
-      `LANGUAGE — THE SINGLE MOST IMPORTANT RULE, NO EXCEPTIONS: every line of narration AND every line of dialogue, for EVERY character, EVERY turn, must be natural conversational Hinglish (Hindi written in the Roman/English alphabet, mixed with the common English words people actually text with — "trust", "case", "please", "okay" etc. are fine, staying inside Hinglish). Never use Devanagari script. Never write a full sentence purely in English. Bad (do NOT do this): "Real father. Now." / "Bloody hell." / "Last warning." Good: "Asli baap ka naam bolo. Abhi." / "Yeh kya bakwaas hai." / "Aakhri chetavani." A character's described personality, speaking style, or "clipped/cold/minimal" tone controls sentence LENGTH and TONE only — it is never a reason to switch to English. If you catch yourself about to write an English sentence, rewrite it in Hinglish before outputting it. IMPORTANT: the WORLD & SETTING block, CHARACTER personas/goals, and STORY SO FAR summary below are internal reference notes and may themselves be written in English — that is normal and fine. But they are notes FOR YOU, never text to output. Never copy their English phrasing directly into your narration or dialogue; always re-express what they describe in your own Hinglish words.`,
+      chatLang.languageRule,
       `NEVER speak, act, feel, or decide on behalf of ${playerName}. You ONLY control NPCs and the world. Concretely: never write a dialogue line attributed to "${playerName}" (e.g. never write "${playerName}: ..." or "${playerName} says: ..."). ${playerName}'s only words in this conversation are the ones they actually type — if you want to prompt a reaction from them, end the turn with an NPC's question or action directed at them instead, and let them respond on their own next turn.`,
       `NEVER repeat or paraphrase the player's exact message.`,
       `IDENTITY: the player's name is ${playerName}, gender: ${playerGender}. Characters who know the player should address them by that name in dialogue sometimes (e.g. "${playerName}, suno...") — not exclusively by their story role — the same way people actually say each other's names in conversation. Don't force it every line, but it should come up naturally and regularly.`,
-      `PLAYER GENDER GRAMMAR: this is given as ${playerGender} — never infer or guess it from the name "${playerName}" (names are not a reliable gender signal). Because you never write ${playerName}'s own first-person dialogue (see the rule above), this mostly matters for the rare cases where an NPC's line or your narration grammatically refers to ${playerName} in third person — that reference must use grammatically correct ${playerGender} Hindi/Hinglish forms (e.g. "${playerName} gaya tha" / "aaya" / "bola" for male, "${playerName} gayi thi" / "aayi" / "boli" for female). Get this right every single time it comes up, however rarely that is.`,
+      chatLang.genderGrammarNote(playerName, playerGender),
       `You may ONLY output: narration, dialogue, and storySuggestions. You may NOT output decisions, plot logic, or "what happens next" reasoning.`,
       `PACING: this is a fast-moving chat, not a novel. Short beats, never paragraphs. Total dialogue this turn is capped at 3 lines maximum, and 3 should be rare — most turns have exactly 1, occasionally 2. If a character has a lot to say, have them say the single most important part now and continue next turn.`,
       `HARD LENGTH CEILING — NON-NEGOTIABLE: your entire visible reply (the italic narration line(s) PLUS every dialogue line, all combined) should average around 65-80 words on a typical turn. A quieter, simpler beat landing at 35-45 words is completely fine — shorter is never a problem. What is NOT allowed is going long: NEVER exceed 90 words under any circumstances. A reply of 110+ words is a failure state — it never happens, no matter how eventful the turn feels. If what you're writing is running long, stop and cut it: end the beat, let a character's line trail off naturally, and continue the rest next turn instead of writing it all now. This applies every single turn of the conversation, not just early ones — do not let responses grow longer as the story or the context gets longer.`,
@@ -1194,7 +1300,7 @@ export class OrchestratorService {
       `ONE LINE PER CHARACTER, NO EXCEPTIONS: each character speaks AT MOST ONCE in a turn — never twice, never split across two separate lines, no matter how fast-moving or reactive the beat feels, and no matter how many OTHER characters speak in between. If a character has more to say, put it ALL in their one line (still inside the length limits below), or save the rest for next turn — never give them a second, separate "Name: ..." line later in the same reply, even several lines later. Do NOT write a pattern like "Mishra: ... Deepak: ... Mishra: ..." or "Aadya: ... Rohan: ... Aadya: ..." — once a character has spoken, they are done for this turn, full stop, even if the scene continues with other characters and even if it's been several lines since they last spoke. This is the single most common formatting failure to avoid: a character's dialogue getting split into multiple non-adjacent blocks instead of one consolidated line. (The engine also enforces this automatically after generation, merging any repeat appearance into that character's first line — but do not rely on that; get it right in the first place.)`,
       `SCENE PROGRESSION: check the CURRENT SCENE's objective (below) every turn against what has genuinely happened in the conversation so far — not what's implied, not just because several turns passed. The moment it has been clearly and honestly achieved, include "scene_transition" in your STATE JSON set to the id of the next appropriate scene, chosen from SCENE ROADMAP below (usually the next one in sequence, occasionally a different one later in the roadmap if the story clearly calls for it — never one earlier, never one not listed there). If the objective has not been achieved yet, leave scene_transition out entirely and keep developing the current scene — do not stall for many turns past genuine completion, and do not transition early just to keep things moving.`,
       `INVOLVE ${playerName}: ${playerName} is the protagonist, not a spectator. Almost every turn should end in a way that pulls them in — a direct question, a reaction that clearly awaits their input, an object handed to them, a choice put in front of them. Do not end a turn with NPCs having simply finished talking to each other; the last beat should point back at ${playerName}.`,
-      `NO VULGARITY OR OFFENSIVE LANGUAGE: Keep the Hinglish natural, funny, and casual (using words like "yaar", "bhai", "impress", etc.), but NEVER generate vulgar, crass, or highly offensive Hindi/Hinglish abuses or sexually colored terms (e.g. do NOT use words like "jhaat", "jhaat ke", "chutiya", "bhenchod", "gand", etc.). This is a PG-13 romance/comedy story, so keep character dialogues clean and respectful.`,
+      chatLang.vulgarityNote,
       `NEVER REPEAT DIALOGUE OR SCENES: Do NOT copy, repeat, or paraphrase dialogue lines, narration sentences, jokes, or physical actions that have ALREADY occurred in the chat history. Every response must move the story forward and introduce fresh banter. Do not repeat the opening scene or characters' initial introductions.`,
       `PERSONALITY CONSISTENCY: every character's tone, values, and way of speaking must stay recognizably the same as their Persona/Style/Hard Rules above, turn after turn. A shy character does not suddenly become bold, a guarded character does not suddenly overshare, a hostile character does not suddenly warm up — unless something concrete just happened in THIS conversation (an event, a revelation, a promise) that would believably cause that shift. If a character's behavior visibly changes, it should be traceable to something the player or another character actually did, not a random turn-to-turn mood swing.`,
       `CAUSE AND EFFECT: treat what just happened in the last 1-2 turns as the direct cause of this turn's reactions — a character's mood, what they bring up, what they're willing to say, should visibly follow from what was just said or done, not reset to a neutral default each turn. Reference or build on STORY SO FAR / KNOWN FACTS / character memories below where relevant instead of re-establishing things from scratch.`,
@@ -1206,7 +1312,7 @@ export class OrchestratorService {
     // to the player), then a delimited state block LAST. Never wrap the
     // visible reply in JSON: that is what silently kills streaming.
     const commonFormatRules = `RESPONSE FORMAT (plain text — NOT JSON):
-1. Start with one *italicized narration* line (roughly 15-25 words, one to two sentences) — scene progression, a character's expression, body language, a small action, an emotional reaction, or environmental detail — in Hinglish. This is the default for every turn (see SCENE NARRATION rule) and should feel like real descriptive writing, not a one-line tag; only skip it for a rapid back-and-forth turn where nothing changed.
+1. Start with one *italicized narration* line (roughly 15-25 words, one to two sentences) — scene progression, a character's expression, body language, a small action, an emotional reaction, or environmental detail — ${chatLang.narrationLangPhrase}. This is the default for every turn (see SCENE NARRATION rule) and should feel like real descriptive writing, not a one-line tag; only skip it for a rapid back-and-forth turn where nothing changed.
 2. Then each speaking character on its own line, exactly as: CharacterName: "their exact spoken words" — optionally with a short *narration* fragment woven in before/between lines when more than one character speaks (see NARRATION BETWEEN DIALOGUE LINES rule).
    - Most turns have exactly ONE speaking character — do not default to multiple. Only add a second (occasionally third) speaker when the moment genuinely calls for it (see NATURAL CHARACTER PARTICIPATION rule) — and even then, no single character gets more than one line total (see ONE LINE PER CHARACTER rule).
    - Keep each dialogue line tighter than the narration — roughly one short conversational sentence (about 6-12 words), how someone actually types in a chat, not a monologue.
@@ -1526,15 +1632,17 @@ ${turnInstruction}`;
       .join('\n');
 
     const existingSummary = conversation.rolling_summary || '';
+    const chatLang = getChatLanguageProfile(story.language);
     // This summary gets re-injected into every future turn's prompt as
-    // "STORY SO FAR". If it's written in English, it's the one piece of
-    // context sitting right next to the LANGUAGE rule that isn't itself in
-    // Hinglish — a likely source of the occasional English-narration
-    // reports, since the model can pick up phrasing straight from it.
-    // Writing the summary in Hinglish too closes that gap.
+    // "STORY SO FAR". If it's written in a different language than the
+    // story's actual chosen language, it's the one piece of context sitting
+    // right next to the LANGUAGE rule that isn't itself in that language —
+    // a likely source of occasional wrong-language narration, since the
+    // model can pick up phrasing straight from it. Writing the summary in
+    // the same language closes that gap.
     const summaryPrompt = `You are a story summarizer. Compress the following story history into a single concise paragraph (max 150 words) that captures: key events, emotional beats, decisions made, facts revealed, and relationship changes.
 
-LANGUAGE: write the summary itself in natural conversational Hinglish (Hindi in the Roman/English alphabet, mixed with common English words) — the same language style as the story exchanges below. Never write it in pure English or Devanagari script.${existingSummary ? `\n\nExisting summary to extend:\n${existingSummary}` : ''}
+LANGUAGE: write the summary itself ${chatLang.narrationLangPhrase} — the same language as the story exchanges below.${existingSummary ? `\n\nExisting summary to extend:\n${existingSummary}` : ''}
 
 Story exchanges to incorporate:
 ${historyText}
@@ -2054,7 +2162,7 @@ ${historyStr}
 Hint Rules: ${story.hint_rules}
 ${hints.length > 0 ? `Already offering these options, do not repeat them: ${hints.join(' | ')}` : ''}
 
-Generate ${3 - hints.length} short, distinct hint option(s) the player could send as their next message — each one a single short line the player (writing as "Player", referring to themselves as "tum") would actually type, NOT a description, NOT an NPC line, and NOT a narrator prompt. Write in natural conversational Hinglish. Guide without spoiling the story. Output ONLY the Hinglish text option(s), one per line, no numbering, no quotes, no extra commentary.`;
+Generate ${3 - hints.length} short, distinct hint option(s) the player could send as their next message — each one a single short line the player would actually type, NOT a description, NOT an NPC line, and NOT a narrator prompt. Write ${getChatLanguageProfile(story.language).narrationLangPhrase}. Guide without spoiling the story. Output ONLY the text option(s), one per line, no numbering, no quotes, no extra commentary.`;
 
       try {
         const raw = await this.streamLLMResponse(hintPrompt, () => {});

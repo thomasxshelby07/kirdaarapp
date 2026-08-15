@@ -1493,6 +1493,21 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
             </div>
           </div>
           <div class="form-group">
+            <label>Story Language</label>
+            <div class="hint" style="margin-bottom:6px;">Controls BOTH the AI-generated story content AND the live chat engine while players are actually talking — narration, every character's dialogue, hints, and summaries all stay in this language throughout. Hinglish (Roman-script Hindi mixed with English) is the default and matches every story created before this setting existed.</div>
+            <select class="form-control" id="storyLanguage">
+              <option value="hinglish">Hinglish (Hindi + English mix, Roman script)</option>
+              <option value="hindi">Hindi (Devanagari script)</option>
+              <option value="english">English</option>
+              <option value="tamil">Tamil</option>
+              <option value="telugu">Telugu</option>
+              <option value="kannada">Kannada</option>
+              <option value="bengali">Bengali</option>
+              <option value="marathi">Marathi</option>
+              <option value="malayalam">Malayalam</option>
+            </select>
+          </div>
+          <div class="form-group">
             <label>Genres</label>
             <div class="hint" style="margin-bottom:6px;">Tap to select — sourced from the Popular Genres list, matched against the Home page genre chips.</div>
             <div id="storyGenreChips" class="genre-chip-list"></div>
@@ -1808,6 +1823,22 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
             <button type="button" onclick="setAiIncludeScenes(true)" class="btn btn-secondary btn-sm active-filter" id="aiScenesOnBtn">Scenes: ON</button>
             <button type="button" onclick="setAiIncludeScenes(false)" class="btn btn-secondary btn-sm" id="aiScenesOffBtn">Scenes: OFF</button>
           </div>
+        </div>
+
+        <div class="form-group">
+          <label>Story Language</label>
+          <div class="hint" style="margin-bottom:6px;">The AI writes the ENTIRE story — narration, every character's dialogue, rules, everything — in this language. It's also saved on the story, so the live chat engine keeps replying in the same language once players are actually chatting, not just at generation time.</div>
+          <select class="form-control" id="aiStoryLanguage">
+            <option value="hinglish">Hinglish (Hindi + English mix, Roman script)</option>
+            <option value="hindi">Hindi (Devanagari script)</option>
+            <option value="english">English</option>
+            <option value="tamil">Tamil</option>
+            <option value="telugu">Telugu</option>
+            <option value="kannada">Kannada</option>
+            <option value="bengali">Bengali</option>
+            <option value="marathi">Marathi</option>
+            <option value="malayalam">Malayalam</option>
+          </select>
         </div>
 
         <div id="aiGenerateStatus" class="hint" style="display:none; margin-top:4px;"></div>
@@ -2962,6 +2993,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
     function openAiStoryModal() {
       document.getElementById('aiStoryPrompt').value = '';
       setAiIncludeScenes(true);
+      setSelectVal('aiStoryLanguage', 'hinglish');
       document.getElementById('aiGeminiKeyInput').value = '';
       document.getElementById('aiExamplePromptText').textContent = AI_EXAMPLE_PROMPT;
       // Collapsed only if the admin explicitly collapsed it on a previous
@@ -2990,11 +3022,12 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       statusEl.textContent = 'The AI is writing the story — this can take up to 2 minutes for a full scene graph (it double-checks and retries once if anything comes back incomplete).';
 
       const requestedScenes = aiIncludeScenes;
+      const requestedLanguage = getSelectVal('aiStoryLanguage') || 'hinglish';
 
       try {
         const result = await apiFetch('/admin/ai/generate-story', {
           method: 'POST',
-          body: JSON.stringify({ prompt, includeScenes: requestedScenes }),
+          body: JSON.stringify({ prompt, includeScenes: requestedScenes, language: requestedLanguage }),
         });
         // _includeScenes/_aiWarnings are metadata from the backend, not
         // real story fields — stripped out before handing off to the Story
@@ -3065,6 +3098,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       selectedStoryGenres = [...(storyData?.genres || [])];
       renderGenreChipPicker('storyGenreChips', selectedStoryGenres);
       setSelectVal('storyTargetGender', storyData?.target_gender || 'everyone');
+      setSelectVal('storyLanguage', storyData?.language || 'hinglish');
 
       // Reset dynamic lists
       clearDynamicList('variablesList');
@@ -3162,6 +3196,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         is_challenge: false,
         genres: [...selectedStoryGenres],
         target_gender: getSelectVal('storyTargetGender') || 'everyone',
+        language: getSelectVal('storyLanguage') || 'hinglish',
         cover_url: getVal('storyCoverUrl') || null,
         vertical_cover_url: getVal('storyVerticalCoverUrl') || null,
         square_cover_url: getVal('storySquareCoverUrl') || null,

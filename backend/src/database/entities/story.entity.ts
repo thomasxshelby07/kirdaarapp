@@ -83,6 +83,24 @@ export class StoryEntity {
   target_gender: string;
 
   // ─── Story Narrative ─────────────────────────────────────────────────
+  /**
+   * The language the ENTIRE story is generated and played in — narration,
+   * every character's dialogue, and the player's own expected replies.
+   * 'hinglish' (default, preserves pre-existing behavior for every story
+   * created before this field existed) mixes Hindi and English the way
+   * Indian conversational speech naturally does. 'hindi' is pure
+   * Devanagari-leaning Hindi with no English mixing. 'english' is plain
+   * English with no Hindi/Hinglish at all. The remaining values are pure
+   * single-language modes for that language, no English or Hindi mixing.
+   * Read by both gemini.service.ts (story generation) and
+   * orchestrator.service.ts (live per-turn chat) so the whole pipeline
+   * stays in the same language instead of generation and live chat
+   * disagreeing with each other.
+   */
+  @Column({ type: 'varchar', length: 20, default: 'hinglish' })
+  // 'hinglish' | 'hindi' | 'english' | 'tamil' | 'telugu' | 'kannada' | 'bengali' | 'marathi' | 'malayalam'
+  language: string;
+
   /** Short description shown on catalog card */
   @Column({ type: 'text', nullable: true })
   about?: string;

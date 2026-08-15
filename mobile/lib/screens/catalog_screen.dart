@@ -1273,29 +1273,20 @@ class _NavGlowPainter extends CustomPainter {
     final gradient = LinearGradient(
       colors: [
         AppTheme.primary.withOpacity(0.0),
-        AppTheme.primary.withOpacity(0.65),
-        AppTheme.primaryLight.withOpacity(0.85),
-        AppTheme.primary.withOpacity(0.65),
+        AppTheme.primary.withOpacity(0.12),
+        AppTheme.primaryLight.withOpacity(0.20),
+        AppTheme.primary.withOpacity(0.12),
         AppTheme.primary.withOpacity(0.0),
       ],
       stops: const [0.0, 0.25, 0.5, 0.75, 1.0],
     );
     final shader = gradient.createShader(rect);
 
-    // Soft glow layer — wider, blurred stroke sitting behind the hairline.
-    final glowPaint = Paint()
-      ..shader = shader
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 5
-      ..strokeCap = StrokeCap.round
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5);
-    canvas.drawPath(path, glowPaint);
-
     // Crisp hairline on top, same path, no blur.
     final linePaint = Paint()
       ..shader = shader
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
+      ..strokeWidth = 1.0
       ..strokeCap = StrokeCap.round;
     canvas.drawPath(path, linePaint);
   }
