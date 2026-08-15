@@ -1148,15 +1148,15 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
                 children: [
                   Text(
                     story.about ?? 'Step into the scene and respond naturally.',
-                    // Compact single line — this intro card sits directly at
-                    // the top of the chat, above the very first turn, and a
-                    // long multi-line pitch here pushed the actual story
-                    // start well below the fold. The full description is
-                    // still available on the Story Detail screen (one tap
-                    // away via the app bar above); this is just a quick
-                    // reminder of what the story's about before diving in.
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    // Full text, no line cap — this was previously clamped to
+                    // a single ellipsized line to keep the intro card short,
+                    // but that meant the Story Begins card never actually
+                    // showed the complete pitch, which read as "the story
+                    // intro is cut off / disappearing." The header subtitle
+                    // above (a few pixels up, in the app bar) is the
+                    // deliberately-single-line compact version for glancing
+                    // at while scrolled down — this card is the one place
+                    // that's supposed to show the whole thing.
                     style: const TextStyle(
                         color: AppTheme.narrationText, fontSize: 13, height: 1.55),
                   ),

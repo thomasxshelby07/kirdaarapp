@@ -125,8 +125,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   // conversations (a story played over many sessions) used to send the
   // ENTIRE message history in one payload every time the player reopened
   // it, which is real, avoidable latency/bandwidth on every reconnect.
-  // Older messages are fetched on demand via load_earlier_messages.
-  private readonly HISTORY_PAGE_SIZE = 30;
+  // Older messages are fetched on demand via load_earlier_messages. Raised
+  // from 30 to 50 raw message rows — since each AI turn is one row but
+  // renders as a grouped narration+dialogue card, 30 raw rows could read as
+  // only ~10-15 visible turns once a few user messages are mixed in, which
+  // felt like "barely any history" on reopen even though pagination itself
+  // was working correctly.
+  private readonly HISTORY_PAGE_SIZE = 50;
 
   @SubscribeMessage('join_conversation')
   async handleJoinConversation(

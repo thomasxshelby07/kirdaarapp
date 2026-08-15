@@ -1,6 +1,7 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, OnModuleInit, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { LessThan, IsNull, MoreThan, Repository } from 'typeorm';
+import * as crypto from 'crypto';
 import { UserEntity } from '../database/entities/user.entity';
 import { TransactionEntity } from '../database/entities/transaction.entity';
 import { CoinPackEntity } from '../database/entities/coin-pack.entity';
@@ -9,7 +10,9 @@ import { PaymentOrderEntity } from '../database/entities/payment-order.entity';
 import { RazorpayService } from './razorpay.service';
 
 @Injectable()
-export class BillingService {
+export class BillingService implements OnModuleInit {
+  private readonly logger = new Logger(BillingService.name);
+
   constructor(
     @InjectRepository(UserEntity)
     private readonly userRepo: Repository<UserEntity>,
@@ -23,6 +26,34 @@ export class BillingService {
     private readonly paymentOrderRepo: Repository<PaymentOrderEntity>,
     private readonly razorpay: RazorpayService,
   ) {}
+
+  // One-time cleanup on every boot — createRazorpayOrder used to insert a
+  // PaymentOrderEntity row with a placeholder razorpay_order_id: '' BEFORE
+  // calling Razorpay, then filled in the real id afterward. razorpay_order_id
+  // has a UNIQUE, NOT NULL constraint, so the very first time that second
+  // step didn't happen (a Razorpay API hiccup, a deploy restart mid-request,
+  // anything interrupting the two-step save), a permanent row with
+  // razorpay_order_id = '' was left behind — and because the column is
+  // unique, EVERY subsequent purchase attempt's own placeholder insert then
+  // collided with that one orphaned row and failed with "duplicate key value
+  // violates unique constraint idx_payment_orders_razorpay_order". That
+  // matches the "Something went wrong" on every single Buy tap exactly.
+  // createRazorpayOrder below no longer creates placeholder rows at all
+  // (it calls Razorpay first, then does one INSERT with the real id), so
+  // this can never recur — but any row already stuck at '' from before this
+  // fix would keep blocking every future purchase forever if left in place,
+  // so it's swept on startup. Completely safe to delete: these rows never
+  // reached Razorpay, were never paid, and status is still 'created'.
+  async onModuleInit() {
+    try {
+      const result = await this.paymentOrderRepo.delete({ razorpay_order_id: '', status: 'created' });
+      if (result.affected) {
+        this.logger.warn(`Cleaned up ${result.affected} orphaned payment_orders row(s) with an empty razorpay_order_id (pre-existing bug — see createRazorpayOrder comment).`);
+      }
+    } catch (e) {
+      this.logger.error(`Orphaned payment_orders cleanup failed (non-fatal): ${e}`);
+    }
+  }
 
   // ─── Wallet page content — fully Admin Panel-managed ───────────────────
 
@@ -110,13 +141,34 @@ export class BillingService {
     // paisa to avoid floating-point remainders like 4.989999999999999.
     const amountPaise = Math.round(price * 100);
 
-    // Create our own record FIRST (status 'created') so we have a coins/
-    // price snapshot to verify against even if the Razorpay API call
-    // that follows fails partway or the client never comes back.
-    const order = await this.paymentOrderRepo.save(
+    // Call Razorpay FIRST, then do exactly one INSERT with the real,
+    // already-unique razorpay_order_id. This used to insert our own row
+    // FIRST with a placeholder razorpay_order_id: '' and fill in the real
+    // id afterward — but that column is UNIQUE and NOT NULL, so any
+    // interruption between the two saves (a Razorpay API hiccup, a deploy
+    // restart mid-request) left a permanent row stuck at '' that then
+    // collided with every future purchase attempt's own placeholder insert
+    // (Postgres: "duplicate key value violates unique constraint
+    // idx_payment_orders_razorpay_order") — i.e. one bad request could
+    // permanently block ALL future purchases for ALL users until that row
+    // was cleaned up (see onModuleInit above, which sweeps any such row
+    // left over from before this fix). Calling Razorpay first means: if it
+    // fails, nothing is ever written to our DB, so there's no partial state
+    // to ever collide with later — the receipt reference is a fresh random
+    // id rather than our own row's id, since that row doesn't exist yet at
+    // this point.
+    const receipt = crypto.randomUUID();
+    const razorpayOrder = await this.razorpay.createOrder({
+      amountPaise,
+      currency: 'INR',
+      receipt,
+      notes: { user_id: String(user.id), label },
+    });
+
+    await this.paymentOrderRepo.save(
       this.paymentOrderRepo.create({
         user_id: user.id,
-        razorpay_order_id: '', // filled in right below once Razorpay responds
+        razorpay_order_id: razorpayOrder.id,
         pack_id: packId,
         offer_id: offerId,
         coins,
@@ -126,16 +178,6 @@ export class BillingService {
         label,
       }),
     );
-
-    const razorpayOrder = await this.razorpay.createOrder({
-      amountPaise,
-      currency: 'INR',
-      receipt: order.id,
-      notes: { user_id: String(user.id), label },
-    });
-
-    order.razorpay_order_id = razorpayOrder.id;
-    await this.paymentOrderRepo.save(order);
 
     return {
       order_id: razorpayOrder.id,
