@@ -13,6 +13,8 @@ import { CoinPackEntity } from '../database/entities/coin-pack.entity';
 import { LimitedOfferEntity } from '../database/entities/limited-offer.entity';
 import { ChallengeEntity } from '../database/entities/challenge.entity';
 import { ChallengeConversationEntity } from '../database/entities/challenge_conversation.entity';
+import { PaymentOrderEntity } from '../database/entities/payment-order.entity';
+import { OfferBannerEntity } from '../database/entities/offer-banner.entity';
 import { RedisModule } from '../redis/redis.module';
 
 @Module({
@@ -29,6 +31,8 @@ import { RedisModule } from '../redis/redis.module';
       LimitedOfferEntity,
       ChallengeEntity,
       ChallengeConversationEntity,
+      PaymentOrderEntity,
+      OfferBannerEntity,
     ]),
     RedisModule,
   ],

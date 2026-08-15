@@ -161,7 +161,10 @@ export class BillingService {
 
     // Idempotent — a retried verify call (client re-submitting after a
     // dropped response, for example) for an order already credited must
-    // never credit coins a second time.
+    // never credit coins a second time. Same short-circuit the webhook path
+    // below relies on, so however the "this order is paid" signal arrives
+    // first (client verify call or Razorpay webhook), whichever arrives
+    // second is a safe no-op.
     if (order.status === 'verified') {
       const user = await this.userRepo.findOne({ where: { id: userId } });
       return { message: 'Coins credited successfully', coin_balance: user?.coin_balance ?? 0, purchased_amount: order.coins };
@@ -180,14 +183,32 @@ export class BillingService {
       throw new BadRequestException('Payment verification failed');
     }
 
-    const user = await this.userRepo.findOne({ where: { id: userId } });
+    const user = await this.creditOrder(order, razorpay_payment_id);
+    return {
+      message: 'Coins credited successfully',
+      coin_balance: user.coin_balance,
+      purchased_amount: order.coins,
+    };
+  }
+
+  // Shared by both crediting paths — the client's own verify call
+  // (verifyAndCreditPayment above) AND the Razorpay webhook
+  // (handleWebhookPaymentCaptured below). Whichever one reaches here FIRST
+  // for a given order does the actual crediting; the other is a no-op
+  // because the order is already 'verified' by the time it checks. This is
+  // what makes "coins cannot be credited twice for the same payment" true
+  // even when both paths fire for the same payment (normal — the client
+  // verify call and the webhook are two independent, racing confirmations
+  // of the same event, not two different events).
+  private async creditOrder(order: PaymentOrderEntity, razorpayPaymentId: string) {
+    const user = await this.userRepo.findOne({ where: { id: order.user_id } });
     if (!user) throw new NotFoundException('User not found');
 
     user.coin_balance += order.coins;
     await this.userRepo.save(user);
 
     order.status = 'verified';
-    order.razorpay_payment_id = razorpay_payment_id;
+    order.razorpay_payment_id = razorpayPaymentId;
     await this.paymentOrderRepo.save(order);
 
     await this.transactionRepo.save(
@@ -199,11 +220,47 @@ export class BillingService {
       }),
     );
 
-    return {
-      message: 'Coins credited successfully',
-      coin_balance: user.coin_balance,
-      purchased_amount: order.coins,
-    };
+    return user;
+  }
+
+  // ─── Razorpay webhook (server-to-server, no user JWT) ───────────────────
+  // A durable backstop alongside the client's own verify call — the client
+  // call can be lost (app killed right after payment, network drops before
+  // the response), in which case a payment genuinely succeeded on
+  // Razorpay's side but the wallet never got credited. The webhook is
+  // Razorpay proactively telling us the same thing from its side, so the
+  // wallet gets credited either way. Both paths funnel through creditOrder()
+  // above, which is what keeps this idempotent no matter which one fires
+  // first — see RazorpayWebhookController for the signature verification
+  // that has to happen before either of these is ever called.
+
+  async handleWebhookPaymentCaptured(razorpayOrderId: string, razorpayPaymentId: string) {
+    const order = await this.paymentOrderRepo.findOne({ where: { razorpay_order_id: razorpayOrderId } });
+    if (!order) {
+      // Not necessarily an error — could be a webhook for an order created
+      // by a different environment/testing session. Logged by the caller.
+      return { handled: false, reason: 'order_not_found' };
+    }
+    if (order.status === 'verified') {
+      return { handled: true, reason: 'already_verified' };
+    }
+    await this.creditOrder(order, razorpayPaymentId);
+    return { handled: true, reason: 'credited' };
+  }
+
+  async handleWebhookPaymentFailed(razorpayOrderId: string) {
+    const order = await this.paymentOrderRepo.findOne({ where: { razorpay_order_id: razorpayOrderId } });
+    // Never downgrade an already-verified (credited) order because of a
+    // late/out-of-order failure event — once coins are credited, a
+    // subsequent 'payment.failed' webhook (e.g. for a separate retried
+    // payment attempt on the same order) must not silently mark a
+    // successful purchase as failed in our own records.
+    if (!order || order.status === 'verified') {
+      return { handled: false };
+    }
+    order.status = 'failed';
+    await this.paymentOrderRepo.save(order);
+    return { handled: true };
   }
 
   // Marks an order as failed when the client reports a cancelled/failed

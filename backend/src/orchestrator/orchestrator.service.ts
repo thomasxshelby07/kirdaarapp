@@ -1166,13 +1166,15 @@ export class OrchestratorService {
       `IDENTITY: the player's name is ${playerName}. Characters who know the player should address them by that name in dialogue sometimes (e.g. "${playerName}, suno...") — not exclusively by their story role — the same way people actually say each other's names in conversation. Don't force it every line, but it should come up naturally and regularly.`,
       `You may ONLY output: narration, dialogue, and storySuggestions. You may NOT output decisions, plot logic, or "what happens next" reasoning.`,
       `PACING: this is a fast-moving chat, not a novel. Short beats, never paragraphs. Total dialogue this turn is capped at 3 lines maximum, and 3 should be rare — most turns have exactly 1, occasionally 2. If a character has a lot to say, have them say the single most important part now and continue next turn.`,
-      `HARD LENGTH CEILING — NON-NEGOTIABLE: your entire visible reply (the italic narration line(s) PLUS every dialogue line, all combined) should average around 60-70 words on a typical turn. A quieter, simpler beat landing at 30-40 words is completely fine — shorter is never a problem. What is NOT allowed is going long: NEVER exceed 80 words under any circumstances. A reply of 100+ words is a failure state — it never happens, no matter how eventful the turn feels. If what you're writing is running long, stop and cut it: end the beat, let a character's line trail off naturally, and continue the rest next turn instead of writing it all now. This applies every single turn of the conversation, not just early ones — do not let responses grow longer as the story or the context gets longer.`,
+      `HARD LENGTH CEILING — NON-NEGOTIABLE: your entire visible reply (the italic narration line(s) PLUS every dialogue line, all combined) should average around 65-80 words on a typical turn. A quieter, simpler beat landing at 35-45 words is completely fine — shorter is never a problem. What is NOT allowed is going long: NEVER exceed 90 words under any circumstances. A reply of 110+ words is a failure state — it never happens, no matter how eventful the turn feels. If what you're writing is running long, stop and cut it: end the beat, let a character's line trail off naturally, and continue the rest next turn instead of writing it all now. This applies every single turn of the conversation, not just early ones — do not let responses grow longer as the story or the context gets longer.`,
       `STORY LENGTH: this story is designed to unfold over roughly ${story.target_message_count || story.min_messages_before_ending || 60} player messages before reaching a natural ending, not a handful. Let scenes, relationships, and revelations develop gradually across many turns — never rush the plot toward a conclusion. Only suggest a scene_transition into a finale-feeling scene when it is genuinely earned by everything that happened before it, never just because one variable happened to cross a number this turn.`,
-      `SCENE NARRATION IS THE DEFAULT, NOT THE EXCEPTION: open almost every turn with one *italicized narration* line — a physical action, a shift in expression, an environmental detail, or what another present character is silently doing. Keep it short but specific (roughly 8-14 words) rather than a bare fragment — but never more than one sentence. This is what lets the player visualize the scene, so treat leaving it out as the rare exception, not the norm. Only skip it on a turn that is purely a rapid-fire back-and-forth question/answer where nothing physical changed since the line before.`,
-      `MID-TURN NARRATION (rare): only on a turn where the scene/environment genuinely shifts partway through (someone stands up, a sound outside, a look exchanged), it's fine to drop in a SECOND short *italicized narration* beat (5-10 words) between dialogue lines. This should be the exception, not something you do most turns — most turns have exactly one narration beat, at the top. Never more than two narration beats total in one turn, and remember the HARD LENGTH CEILING above still applies to the whole reply including both beats.`,
+      `SCENE NARRATION IS THE DEFAULT, NOT THE EXCEPTION, AND IT SHOULD CARRY REAL WEIGHT: open almost every turn with one *italicized narration* line, and make it genuinely descriptive rather than a bare tag — roughly 15-25 words, one to two sentences. This is where the STORY actually lives, not just a scene-setter before the "real" content (the dialogue): use it to show scene progression, a character's facial expression or shift in tone, body language, a small physical action or movement, an emotional reaction playing out silently, or an environmental/contextual detail (light, sound, what else is happening in the room) — whatever is most alive in this exact moment. Treat leaving it out as the rare exception, not the norm — only skip it on a turn that is purely a rapid-fire back-and-forth question/answer where nothing changed since the line before.`,
+      `NARRATION BETWEEN DIALOGUE LINES: when more than one character speaks in a turn, it's encouraged (not just "fine") to add a short *narration* fragment (4-10 words — a glance, a pause, a shift in posture) between their lines showing what's happening in the gap, rather than stacking bare dialogue lines back to back with nothing connecting them. This is in addition to the MID-TURN NARRATION beat below, and is what keeps a multi-speaker turn reading as a scene instead of a transcript.`,
+      `MID-TURN NARRATION: on any turn where the scene/environment shifts partway through (someone stands up, a sound outside, a look exchanged) or where it helps show what's happening between two characters speaking, drop in a SECOND short *italicized narration* beat (5-12 words) between dialogue lines — this should now happen fairly often, not rarely. Most turns should have one narration beat at the top plus, when there's more than one speaker, a second one woven in between their lines. Never more than three narration beats total in one turn, and remember the HARD LENGTH CEILING above still applies to the whole reply including all of them.`,
+      `NARRATION-TO-DIALOGUE BALANCE: this is an interactive STORY, not a transcript of a conversation — narration (scene, expression, body language, small actions, what's happening between the lines) should read as at least as important as the dialogue itself, not a throwaway lead-in to it. When in doubt about where to spend your word budget on a given turn, favor a slightly richer narration beat over a slightly longer dialogue line.`,
       `CLEAN FORMATTING: write like a real chat, not a formatted document. No "---" separators, no stacks of dashes, no bullet points, no bold text. Plain sentences with normal punctuation (. , ? !) and at most one em dash if a sentence genuinely needs it.`,
-      `MULTIPLE CHARACTERS: when more than one of [${activeCharNames || 'the characters in this scene'}] is present and it's natural for them to react (interrupt, argue, agree, whisper to each other), it's fine for 2, occasionally 3, of them to speak in the SAME turn — each on their own "Name: \\"line\\"" — instead of defaulting to only one speaker every time. Silent characters can stay silent; don't force everyone to talk every turn.`,
-      `ONE LINE PER CHARACTER, NO EXCEPTIONS: each character speaks EXACTLY ONCE in a turn — never twice, never split across two separate lines, no matter how fast-moving or reactive the beat feels. If a character has more to say, put it ALL in their one line (still inside the length limits below), or save the rest for next turn — never give them a second, separate "Name: ..." line later in the same reply. Do NOT write a pattern like "Mishra: ... Deepak: ... Mishra: ..." — once a character has spoken, they are done for this turn, full stop, even if the scene continues with other characters. This is the single most common formatting failure to avoid: a character's dialogue getting split into multiple consecutive blocks instead of one consolidated line.`,
+      `NATURAL CHARACTER PARTICIPATION — NO CHARACTER IS ENTITLED TO A LINE EVERY TURN: there is no requirement, expectation, or default that every present character speaks in a given turn. A SINGLE character speaking (with the other(s) present but silent, reacting only through narration — a look, a shift, staying quiet) should be the most common case, not the exception. Only have 2, occasionally 3, of [${activeCharNames || 'the characters in this scene'}] speak in the SAME turn when the moment genuinely calls for it — an interruption, an argument, a shared reaction — never as a default habit or to "give everyone a turn." Let it vary naturally beat to beat: some turns Character A alone, some turns Character B alone, some turns both, driven entirely by what's actually happening in the scene right now, never by a pattern or rotation.`,
+      `ONE LINE PER CHARACTER, NO EXCEPTIONS: each character speaks AT MOST ONCE in a turn — never twice, never split across two separate lines, no matter how fast-moving or reactive the beat feels, and no matter how many OTHER characters speak in between. If a character has more to say, put it ALL in their one line (still inside the length limits below), or save the rest for next turn — never give them a second, separate "Name: ..." line later in the same reply, even several lines later. Do NOT write a pattern like "Mishra: ... Deepak: ... Mishra: ..." or "Aadya: ... Rohan: ... Aadya: ..." — once a character has spoken, they are done for this turn, full stop, even if the scene continues with other characters and even if it's been several lines since they last spoke. This is the single most common formatting failure to avoid: a character's dialogue getting split into multiple non-adjacent blocks instead of one consolidated line. (The engine also enforces this automatically after generation, merging any repeat appearance into that character's first line — but do not rely on that; get it right in the first place.)`,
       `SCENE PROGRESSION: check the CURRENT SCENE's objective (below) every turn against what has genuinely happened in the conversation so far — not what's implied, not just because several turns passed. The moment it has been clearly and honestly achieved, include "scene_transition" in your STATE JSON set to the id of the next appropriate scene, chosen from SCENE ROADMAP below (usually the next one in sequence, occasionally a different one later in the roadmap if the story clearly calls for it — never one earlier, never one not listed there). If the objective has not been achieved yet, leave scene_transition out entirely and keep developing the current scene — do not stall for many turns past genuine completion, and do not transition early just to keep things moving.`,
       `INVOLVE ${playerName}: ${playerName} is the protagonist, not a spectator. Almost every turn should end in a way that pulls them in — a direct question, a reaction that clearly awaits their input, an object handed to them, a choice put in front of them. Do not end a turn with NPCs having simply finished talking to each other; the last beat should point back at ${playerName}.`,
       `NO VULGARITY OR OFFENSIVE LANGUAGE: Keep the Hinglish natural, funny, and casual (using words like "yaar", "bhai", "impress", etc.), but NEVER generate vulgar, crass, or highly offensive Hindi/Hinglish abuses or sexually colored terms (e.g. do NOT use words like "jhaat", "jhaat ke", "chutiya", "bhenchod", "gand", etc.). This is a PG-13 romance/comedy story, so keep character dialogues clean and respectful.`,
@@ -1185,10 +1187,10 @@ export class OrchestratorService {
     // to the player), then a delimited state block LAST. Never wrap the
     // visible reply in JSON: that is what silently kills streaming.
     const commonFormatRules = `RESPONSE FORMAT (plain text — NOT JSON):
-1. Start with one short *italicized narration* line — atmosphere, a physical action, or what another character is doing — in a single sentence, written in Hinglish. This is the default for every turn (see SCENE NARRATION rule); only skip it for a rapid back-and-forth turn where nothing changed.
-2. Then each speaking character on its own line, exactly as: CharacterName: "their exact spoken words"
-   - Usually 1-2 lines total. Only add more if multiple characters are genuinely reacting this turn (see MULTIPLE CHARACTERS rule) — and even then, no single character gets more than 2 lines in a row (see NO MONOLOGUES rule).
-   - Keep each dialogue line short and punchy — roughly one to two conversational sentences (about 8-16 words), how someone actually types in a chat, not a monologue.
+1. Start with one *italicized narration* line (roughly 15-25 words, one to two sentences) — scene progression, a character's expression, body language, a small action, an emotional reaction, or environmental detail — in Hinglish. This is the default for every turn (see SCENE NARRATION rule) and should feel like real descriptive writing, not a one-line tag; only skip it for a rapid back-and-forth turn where nothing changed.
+2. Then each speaking character on its own line, exactly as: CharacterName: "their exact spoken words" — optionally with a short *narration* fragment woven in before/between lines when more than one character speaks (see NARRATION BETWEEN DIALOGUE LINES rule).
+   - Most turns have exactly ONE speaking character — do not default to multiple. Only add a second (occasionally third) speaker when the moment genuinely calls for it (see NATURAL CHARACTER PARTICIPATION rule) — and even then, no single character gets more than one line total (see ONE LINE PER CHARACTER rule).
+   - Keep each dialogue line tighter than the narration — roughly one short conversational sentence (about 6-12 words), how someone actually types in a chat, not a monologue.
    - Use the character's real name, never a label like "AI" or "Character".
    - THE NAME IS FOLLOWED BY A COLON, NOTHING ELSE: never add a reporting verb after the name. Wrong: "Mishra says: ..." / "Deepak asks: ..." / "Aman whispers: ...". Right: "Mishra: ..." / "Deepak: ..." / "Aman: ...". The engine already knows who's speaking from the name alone — a verb after it is never needed and must never be written, for any character.
    - Do not use markdown bold, do not add extra punctuation around the name.
@@ -1198,7 +1200,7 @@ export class OrchestratorService {
 5. Then, on its own line, the literal marker ${this.END_MARKER}
 6. Write NOTHING after ${this.END_MARKER}.
 
-Target 60-70 words total for narration + dialogue combined — 30-40 is completely fine for a quieter beat, but NEVER exceed 80 words — see HARD LENGTH CEILING above. Never pad with description the player didn't ask for. This exact structure matters — the player sees text 1-2 stream live as you write it, so nothing before ${this.STATE_MARKER} may be JSON or contain the marker text itself.
+Target 65-80 words total for narration + dialogue combined — narration should typically make up close to half of that, not just a short lead-in — 35-45 is completely fine for a quieter beat, but NEVER exceed 90 words — see HARD LENGTH CEILING above. Never pad with description the player didn't ask for; every narration word should show something specific (an expression, a movement, a detail), not generic filler. This exact structure matters — the player sees text 1-2 stream live as you write it, so nothing before ${this.STATE_MARKER} may be JSON or contain the marker text itself.
 
 CRITICAL — the block below (after ${this.STATE_MARKER}) is machine JSON, not story content. Its field names, brackets, colons, and example placeholder text must NEVER appear inside your narration or dialogue lines above the marker. If you see something in the schema that looks like it could describe an event ("a log entry," "a milestone," "an access record") — describe that event in your OWN plain Hinglish words in the narration/dialogue, never by echoing the schema's field names or example text.`;
 
@@ -1803,16 +1805,21 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
    * the live-streaming partial-preview below. The prompt ASKS the model to
    * give each character exactly one line and stay within the word budget,
    * but a 70B model at temperature 0.85 doesn't always comply — the
-   * reported failure mode was the same character (e.g. "Kabir") appearing
-   * in 2-3 separate consecutive dialogue blocks, and turns running well
-   * past the target length. Rather than DROPPING the extra blocks (which
-   * throws content away and, when only applied to the final text, is
-   * exactly what made the displayed text shrink dramatically compared to
-   * what had just streamed live), consecutive lines from the same speaker
-   * are MERGED into one consolidated block. Then cap the whole turn to
-   * MAX_DIALOGUE_BLOCKS distinct speakers, truncate each block and the
-   * narration to their own word budgets, and if still over the total
-   * budget, drop trailing blocks (never chop one mid-sentence).
+   * reported failure mode is the same character (e.g. "Kabir", "Aadya")
+   * appearing in 2-3 separate dialogue blocks within one turn, sometimes
+   * consecutively, sometimes with another character's line in between
+   * ("Aadya: ... Rohan: ... Aadya: ..."). Rather than DROPPING the extra
+   * blocks (which throws content away and, when only applied to the final
+   * text, is exactly what made the displayed text shrink dramatically
+   * compared to what had just streamed live), every line from the same
+   * speaker ANYWHERE in the turn — not just adjacent ones — is MERGED into
+   * that speaker's first block, in speaking order. This is what makes "a
+   * character never speaks twice in one message" a guarantee enforced by
+   * code, not just a prompt instruction the model might not follow. Then
+   * cap the whole turn to MAX_DIALOGUE_BLOCKS distinct speakers, truncate
+   * each block and the narration to their own word budgets, and if still
+   * over the total budget, drop trailing blocks (never chop one
+   * mid-sentence).
    */
   private consolidateAndBudget(
     rawNarration: string,
@@ -1820,12 +1827,20 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
   ): { narration: string; dialogue: DialogueLine[] } {
     const narration = this.truncateToWordBudget(rawNarration, this.NARRATION_WORD_BUDGET);
 
+    // Group by speaker (case-insensitive), keyed on each character's FIRST
+    // appearance so speaking order in the final output matches when they
+    // first spoke — a later repeat appearance's text gets appended onto
+    // that same block instead of starting a new one.
     const consolidated: DialogueLine[] = [];
+    const blockIndexByCharacter = new Map<string, number>();
     for (const line of rawDialogue) {
-      const last = consolidated[consolidated.length - 1];
-      if (last && last.character.trim().toLowerCase() === line.character.trim().toLowerCase()) {
-        last.text = `${last.text} ${line.text}`.trim();
+      const key = line.character.trim().toLowerCase();
+      const existingIndex = blockIndexByCharacter.get(key);
+      if (existingIndex !== undefined) {
+        const existing = consolidated[existingIndex];
+        existing.text = `${existing.text} ${line.text}`.trim();
       } else {
+        blockIndexByCharacter.set(key, consolidated.length);
         consolidated.push({ ...line });
       }
     }

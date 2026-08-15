@@ -7,6 +7,7 @@ import '../models/popular_genre.dart';
 import '../models/search_result.dart';
 import '../models/wallet_models.dart';
 import '../models/comment.dart';
+import '../models/offer_banner.dart';
 
 /// Thrown specifically on a 401 from an authenticated endpoint, so callers
 /// can tell "the access token expired" apart from a generic network/server
@@ -168,6 +169,26 @@ class ApiService {
     }
     final List<dynamic> data = jsonDecode(response.body);
     return data.map((j) => PopularGenre.fromJson(Map<String, dynamic>.from(j))).toList();
+  }
+
+  // Admin-managed Home page offer banner. Returns null whenever there's no
+  // enabled banner (or the request fails) — deliberately fails silently/
+  // returns null rather than throwing, since this is a purely decorative
+  // section: a broken or slow banner fetch should never hold up or error
+  // out the rest of the Home page load.
+  static Future<OfferBanner?> getOfferBanner() async {
+    try {
+      final response = await http.get(Uri.parse('$baseUrl/catalog/offer-banner'));
+      if (response.statusCode != 200) return null;
+      final body = response.body.trim();
+      if (body.isEmpty || body == 'null') return null;
+      final data = jsonDecode(body);
+      if (data == null) return null;
+      final banner = OfferBanner.fromJson(Map<String, dynamic>.from(data));
+      return banner.enabled ? banner : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   // Unified Search — stories, challenges, and genres in one call. `query`

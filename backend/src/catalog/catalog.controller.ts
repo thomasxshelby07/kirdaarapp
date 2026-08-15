@@ -25,6 +25,14 @@ export class CatalogController {
     return this.catalogService.getPopularGenres();
   }
 
+  // Admin-managed Home page promo banner (Featured/For You section) — see
+  // offer-banner.entity.ts. Returns null when no banner is enabled, which
+  // the mobile app treats as "render nothing," not an error state.
+  @Get('offer-banner')
+  async getOfferBanner() {
+    return this.catalogService.getOfferBanner();
+  }
+
   // Unified search across stories, challenges, and genres — powers the
   // redesigned Search page. Card-shaped results for all three, not just text.
   @Get('search')

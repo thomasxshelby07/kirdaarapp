@@ -7,13 +7,14 @@ import { LimitedOfferEntity } from '../database/entities/limited-offer.entity';
 import { PaymentOrderEntity } from '../database/entities/payment-order.entity';
 import { BillingService } from './billing.service';
 import { BillingController } from './billing.controller';
+import { RazorpayWebhookController } from './razorpay-webhook.controller';
 import { RazorpayService } from './razorpay.service';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([UserEntity, TransactionEntity, CoinPackEntity, LimitedOfferEntity, PaymentOrderEntity]),
   ],
-  controllers: [BillingController],
+  controllers: [BillingController, RazorpayWebhookController],
   providers: [BillingService, RazorpayService],
   exports: [BillingService],
 })

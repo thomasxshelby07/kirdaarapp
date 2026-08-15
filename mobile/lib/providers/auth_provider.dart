@@ -226,7 +226,35 @@ class AuthProvider with ChangeNotifier {
     return _accessToken;
   }
 
-  Future<bool> refreshAccessToken() async {
+  // In-flight refresh de-duplication. The backend rotates refresh tokens on
+  // every use (auth.service.ts's refresh() revokes the old refresh_token the
+  // moment a new pair is issued), so two overlapping calls to
+  // refreshAccessToken() racing on the SAME stale refresh_token is a genuine
+  // failure mode, not just wasted work: whichever request loses the race
+  // gets "revoked or expired" back from the server and, upstream in
+  // getValidAccessToken(), that UnauthorizedException triggers a logout —
+  // even though the winner's refresh succeeded moments earlier and the user
+  // is actually still validly signed in. This was a real source of the
+  // intermittent "Session Disconnected" reports: any two near-simultaneous
+  // API/socket calls that both noticed an expiring token would each try to
+  // refresh independently. Coalescing concurrent callers onto one shared
+  // Future ensures only one actual network refresh happens at a time.
+  Future<bool>? _refreshInFlight;
+
+  Future<bool> refreshAccessToken() {
+    final existing = _refreshInFlight;
+    if (existing != null) return existing;
+    final future = _doRefreshAccessToken();
+    _refreshInFlight = future;
+    future.whenComplete(() {
+      if (identical(_refreshInFlight, future)) {
+        _refreshInFlight = null;
+      }
+    });
+    return future;
+  }
+
+  Future<bool> _doRefreshAccessToken() async {
     if (_refreshToken == null) return false;
     try {
       final res = await ApiService.refreshToken(_refreshToken!);

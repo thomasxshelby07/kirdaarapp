@@ -336,6 +336,9 @@
         <div class="nav-item" id="nav-comments" onclick="switchTab('comments', this)">
           <span class="icon">💬</span> Comments
         </div>
+        <div class="nav-item" id="nav-payments" onclick="switchTab('payments', this)">
+          <span class="icon">💳</span> Payments
+        </div>
       </div>
       <div style="padding: 16px; border-top: 1px solid var(--border);">
         <button onclick="logout()" class="btn btn-secondary btn-sm" style="width: 100%;">🔒 Reset Auth</button>
@@ -1150,6 +1153,65 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
 
         <!-- 🏠 HOME PAGE CONTENT TAB -->
         <div id="tab-homecontent" style="display: none;">
+          <!-- 🎯 Offer Banner ─────────────────────────────────────────── -->
+          <div class="table-card" style="padding: 20px 24px; margin-bottom: 20px;">
+            <div class="section-header" style="margin-bottom:14px;">
+              <div>
+                <h3 style="font-size:16px; font-weight:700;">🎯 Home Offer Banner</h3>
+                <p style="font-size:12px; color:var(--muted); margin-top:3px;">A promotional banner inside the Home page's Featured / For You section. Toggle it off any time — the app simply omits the section when disabled, no placeholder shown.</p>
+              </div>
+              <label class="switch" style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600;">
+                <input type="checkbox" id="offerBannerEnabled" />
+                Enabled
+              </label>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Banner Image</label>
+                <div class="hint" style="margin-bottom:6px;">Recommended size: 1280 × 480px (wide banner)</div>
+                <div class="img-upload">
+                  <div class="img-upload-preview-wrap" id="offerBannerImage_previewWrap">
+                    <span class="placeholder">No image</span>
+                  </div>
+                  <input type="file" accept="image/*" onchange="handleImageUpload(event, 'offerBannerImage')" />
+                  <div class="img-upload-status" id="offerBannerImage_status"></div>
+                  <input type="hidden" id="offerBannerImage" />
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Title</label>
+                <input type="text" id="offerBannerTitle" class="form-control" placeholder="e.g. Double Coins Weekend" />
+                <div style="height:12px;"></div>
+                <label>Subtitle</label>
+                <textarea id="offerBannerSubtitle" class="form-control" rows="2" placeholder="e.g. Top up before Sunday and get 2x bonus coins."></textarea>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Button Label</label>
+                <input type="text" id="offerBannerCtaLabel" class="form-control" placeholder="e.g. Get Coins" />
+              </div>
+              <div class="form-group">
+                <label>Button Action</label>
+                <select id="offerBannerCtaType" class="form-control" onchange="updateOfferBannerCtaHint()">
+                  <option value="none">No button (announcement only)</option>
+                  <option value="wallet">Open Wallet / Coin Store</option>
+                  <option value="story">Open a specific Story</option>
+                  <option value="challenge">Open a specific Challenge</option>
+                  <option value="external_url">Open an external link</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Action Value</label>
+                <input type="text" id="offerBannerCtaValue" class="form-control" placeholder="—" />
+                <div class="hint" id="offerBannerCtaHint" style="margin-top:4px;">Not needed for this action.</div>
+              </div>
+            </div>
+            <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+              <button onclick="saveOfferBanner()" class="btn btn-primary">💾 Save Banner</button>
+            </div>
+          </div>
+
           <div class="table-card" style="padding: 20px 24px;">
             <h3 style="margin-bottom:6px;">Home Page Content</h3>
             <p style="color:var(--muted); font-size:13px; line-height:1.6;">
@@ -1300,6 +1362,34 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
               <div style="display:flex;gap:8px;">
                 <button id="btnPrevCommentsPage" onclick="prevCommentsPage()" class="btn btn-secondary btn-sm">‹ Prev</button>
                 <button id="btnNextCommentsPage" onclick="nextCommentsPage()" class="btn btn-secondary btn-sm">Next ›</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 💳 PAYMENTS TAB (Razorpay, read-only) -->
+        <div id="tab-payments" style="display: none;">
+          <div class="table-card">
+            <div class="table-header">
+              <h3>💳 Razorpay Payments</h3>
+              <select id="paymentsStatusFilter" class="form-control" style="width:160px;" onchange="paymentsPage=1;loadPayments()">
+                <option value="">All Status</option>
+                <option value="verified">Verified (Credited)</option>
+                <option value="created">Created (Pending)</option>
+                <option value="failed">Failed</option>
+              </select>
+            </div>
+            <table>
+              <thead>
+                <tr><th>User</th><th>Order</th><th>Razorpay Order ID</th><th>Razorpay Payment ID</th><th>Coins</th><th>Amount</th><th>Status</th><th>Date</th></tr>
+              </thead>
+              <tbody id="paymentsTableBody"></tbody>
+            </table>
+            <div style="padding: 16px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border);">
+              <div style="font-size: 13px; color: var(--muted);" id="paymentsPaginationText">—</div>
+              <div style="display: flex; gap: 8px;">
+                <button onclick="prevPaymentsPage()" class="btn btn-secondary btn-sm" id="btnPrevPaymentsPage">← Prev</button>
+                <button onclick="nextPaymentsPage()" class="btn btn-secondary btn-sm" id="btnNextPaymentsPage">Next →</button>
               </div>
             </div>
           </div>
@@ -2151,6 +2241,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
     let commentsSearchTimeout = null;
     let commentsTotal = 0;
     const COMMENTS_PAGE_SIZE = 20;
+    let paymentsPage = 1;
     // Same 8-color palette as the mobile app's CommentAvatar widget — kept
     // visually identical so an admin picking an avatar here sees the same
     // options a real commenter could be assigned, not a different-looking
@@ -2319,7 +2410,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       }
     }
     // ── Tab Router ─────────────────────────────────────────────────────────
-    const ALL_TABS = ['dashboard', 'stories', 'storyguide', 'challengemode', 'challengeguide', 'characters', 'genres', 'homecontent', 'coinpacks', 'limitedoffers', 'users', 'analytics', 'comments'];
+    const ALL_TABS = ['dashboard', 'stories', 'storyguide', 'challengemode', 'challengeguide', 'characters', 'genres', 'homecontent', 'coinpacks', 'limitedoffers', 'users', 'analytics', 'comments', 'payments'];
     const TAB_TITLES = {
       dashboard: 'Dashboard Overview',
       stories: 'Stories Catalog',
@@ -2333,7 +2424,8 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       limitedoffers: 'Limited Offers',
       users: 'User Management',
       analytics: 'Platform Analytics',
-      comments: 'Comment Management'
+      comments: 'Comment Management',
+      payments: 'Payments (Razorpay)'
     };
 
     function switchTab(tabId, navEl) {
@@ -2428,12 +2520,13 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       else if (currentTab === 'challengemode') loadChallengeMode();
       else if (currentTab === 'characters') loadCharactersTab();
       else if (currentTab === 'genres') loadGenres();
-      else if (currentTab === 'homecontent') loadHomeContent();
+      else if (currentTab === 'homecontent') { loadHomeContent(); loadOfferBanner(); }
       else if (currentTab === 'coinpacks') loadCoinPacks();
       else if (currentTab === 'limitedoffers') loadLimitedOffers();
       else if (currentTab === 'users') loadUsers();
       else if (currentTab === 'analytics') loadAnalytics();
       else if (currentTab === 'comments') loadComments();
+      else if (currentTab === 'payments') loadPayments();
     }
 
     function initDashboard() {
@@ -3936,6 +4029,60 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
     }
 
+    // ── Home Offer Banner ─────────────────────────────────────────────────
+    // Single-row config, not a list — see offer-banner.entity.ts. The GET
+    // lazily creates a disabled default row server-side the first time it's
+    // requested, so this always has something to populate the form from.
+    const OFFER_BANNER_CTA_HINTS = {
+      none: 'Not needed for this action.',
+      wallet: 'Not needed — always opens the Wallet / Coin Store screen.',
+      story: 'Paste the Story ID (visible on the Stories tab / story edit URL).',
+      challenge: 'Paste the Challenge ID (visible on the Challenge Mode tab).',
+      external_url: 'Paste the full link, e.g. https://example.com/promo',
+    };
+
+    function updateOfferBannerCtaHint() {
+      const type = getVal('offerBannerCtaType') || document.getElementById('offerBannerCtaType').value;
+      const hintEl = document.getElementById('offerBannerCtaHint');
+      if (hintEl) hintEl.textContent = OFFER_BANNER_CTA_HINTS[type] || '';
+      const valueInput = document.getElementById('offerBannerCtaValue');
+      if (valueInput) valueInput.disabled = (type === 'none' || type === 'wallet');
+    }
+
+    async function loadOfferBanner() {
+      try {
+        const data = await apiFetch('/admin/offer-banner');
+        document.getElementById('offerBannerEnabled').checked = !!data.enabled;
+        setVal('offerBannerImage', data.image_url || '');
+        setImagePreview(document.getElementById('offerBannerImage_previewWrap'), data.image_url || '');
+        const statusEl = document.getElementById('offerBannerImage_status');
+        if (statusEl) { statusEl.textContent = ''; statusEl.className = 'img-upload-status'; }
+        setVal('offerBannerTitle', data.title || '');
+        setVal('offerBannerSubtitle', data.subtitle || '');
+        setVal('offerBannerCtaLabel', data.cta_label || '');
+        document.getElementById('offerBannerCtaType').value = data.cta_type || 'none';
+        setVal('offerBannerCtaValue', data.cta_value || '');
+        updateOfferBannerCtaHint();
+      } catch (e) {}
+    }
+
+    async function saveOfferBanner() {
+      const payload = {
+        enabled: document.getElementById('offerBannerEnabled').checked,
+        image_url: getVal('offerBannerImage') || null,
+        title: getVal('offerBannerTitle'),
+        subtitle: getVal('offerBannerSubtitle') || null,
+        cta_label: getVal('offerBannerCtaLabel'),
+        cta_type: document.getElementById('offerBannerCtaType').value,
+        cta_value: getVal('offerBannerCtaValue') || null,
+      };
+      try {
+        await apiFetch('/admin/offer-banner', { method: 'PUT', body: JSON.stringify(payload) });
+        showToast('Offer banner saved');
+        loadOfferBanner();
+      } catch (e) {}
+    }
+
     // ── Home Page Content ─────────────────────────────────────────────────
     // Lets an admin curate Featured / New Releases / Top Rank without a
     // separate save button per row — every field edit is tracked in
@@ -4161,6 +4308,51 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         loadComments();
       } catch (e) {}
     }
+
+    // ── Payments (Razorpay, read-only) ───────────────────────────────────
+    // No create/edit/delete here on purpose — every row is a
+    // PaymentOrderEntity snapshot from an actual Razorpay order, not
+    // something an admin should be able to fabricate or alter. This tab
+    // exists purely so support/finance can look up what happened for a
+    // given user/payment without touching the database directly. Never
+    // renders anything from RAZORPAY_KEY_SECRET — the backend doesn't even
+    // send it anywhere near this response.
+    async function loadPayments() {
+      const status = document.getElementById('paymentsStatusFilter').value;
+      try {
+        const res = await apiFetch(`/admin/payments?page=${paymentsPage}&limit=30&status=${status}`);
+        const tbody = document.getElementById('paymentsTableBody');
+        tbody.innerHTML = '';
+        if (!res.data.length) {
+          tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);">No payments found</td></tr>';
+        } else {
+          const statusBadge = (s) => {
+            if (s === 'verified') return '<span class="badge badge-success">Verified</span>';
+            if (s === 'failed') return '<span class="badge badge-danger">Failed</span>';
+            return '<span class="badge">Created</span>';
+          };
+          res.data.forEach(p => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+              <td><div style="font-weight:600;">${escapeHtml(p.display_name || p.username || 'Unknown')}</div>${p.username ? `<div style="font-size:11px;color:var(--muted);">@${escapeHtml(p.username)}</div>` : ''}</td>
+              <td style="font-size:12px;color:var(--muted);">${escapeHtml(p.label || '—')}</td>
+              <td style="font-size:11px;font-family:monospace;">${escapeHtml(p.razorpay_order_id)}</td>
+              <td style="font-size:11px;font-family:monospace;">${p.razorpay_payment_id ? escapeHtml(p.razorpay_payment_id) : '—'}</td>
+              <td><strong>${p.coins}</strong> 🪙</td>
+              <td>₹${(p.amount_paise / 100).toFixed(0)}</td>
+              <td>${statusBadge(p.status)}</td>
+              <td style="font-size:12px;color:var(--muted);">${new Date(p.created_at).toLocaleString()}</td>
+            `;
+            tbody.appendChild(tr);
+          });
+        }
+        document.getElementById('paymentsPaginationText').innerText = `Page ${res.page} of ${res.totalPages} (${res.total} total)`;
+        document.getElementById('btnPrevPaymentsPage').disabled = res.page <= 1;
+        document.getElementById('btnNextPaymentsPage').disabled = res.page >= res.totalPages;
+      } catch (e) {}
+    }
+    function prevPaymentsPage() { if (paymentsPage > 1) { paymentsPage--; loadPayments(); } }
+    function nextPaymentsPage() { paymentsPage++; loadPayments(); }
 
     async function openAddCommentModal() {
       await ensureStoriesCacheLoaded();

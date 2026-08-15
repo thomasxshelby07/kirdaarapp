@@ -143,6 +143,23 @@ export class AdminController {
     return this.adminService.adjustUserCoins(id, body.action, Number(body.amount), body.reason);
   }
 
+  // ─── Payments (Razorpay, read-only) ────────────────────────────────────
+
+  @Get('payments')
+  async listPayments(
+    @Headers('x-admin-secret') secret: string,
+    @Query('status') status?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.listPayments({
+      status,
+      page: page ? parseInt(page, 10) : 1,
+      limit: limit ? parseInt(limit, 10) : 30,
+    });
+  }
+
   // ─── Stories CRUD ─────────────────────────────────────────────────────────
 
   @Get('stories')
@@ -257,6 +274,20 @@ export class AdminController {
   async deleteGenre(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
     this.checkAuth(secret);
     return this.adminService.deleteGenre(id);
+  }
+
+  // ─── Home Offer Banner (single-row config) ─────────────────────────────
+
+  @Get('offer-banner')
+  async getOfferBanner(@Headers('x-admin-secret') secret: string) {
+    this.checkAuth(secret);
+    return this.adminService.getOfferBannerAdmin();
+  }
+
+  @Put('offer-banner')
+  async updateOfferBanner(@Headers('x-admin-secret') secret: string, @Body() body: any) {
+    this.checkAuth(secret);
+    return this.adminService.updateOfferBanner(body);
   }
 
   // ─── Coin Packs CRUD (Wallet page) ─────────────────────────────────────

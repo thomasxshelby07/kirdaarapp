@@ -139,6 +139,16 @@ class StoryTurn {
     final withoutNarration = text.replaceAll(RegExp(r'\*([^*]+)\*'), '').trim();
 
     final dialogue = <DialogueLine>[];
+    // character (lowercased) -> index into `dialogue` of that speaker's
+    // first line — a repeat appearance later in the same text gets merged
+    // into that same block instead of becoming a second one. Mirrors the
+    // server-side consolidation in orchestrator.service.ts's
+    // consolidateAndBudget(); this path only runs for legacy rows saved
+    // before structured_content existed (new rows already arrive
+    // pre-consolidated), plus the live-streaming preview, so the same
+    // "a character never speaks twice in one message" guarantee needs to
+    // hold here too rather than relying solely on the backend.
+    final blockIndexByCharacter = <String, int>{};
     // Tolerates an in-progress (not-yet-closed) quote so live streaming text
     // still renders its last, still-arriving line instead of hiding it.
     final lineRegex = RegExp(r'^\s*([\p{L}][\p{L}0-9\x27 .-]{0,40}):\s*["“]([^"”]*)["”]?\s*$', multiLine: true, unicode: true);
@@ -146,7 +156,15 @@ class StoryTurn {
       final name = _normalizeSpeakerName(m.group(1)?.trim() ?? '');
       final line = m.group(2)?.trim() ?? '';
       if (name.isEmpty) continue;
-      dialogue.add(DialogueLine(character: name, text: line));
+      final key = name.toLowerCase();
+      final existingIndex = blockIndexByCharacter[key];
+      if (existingIndex != null) {
+        final existing = dialogue[existingIndex];
+        dialogue[existingIndex] = DialogueLine(character: existing.character, text: '${existing.text} $line'.trim());
+      } else {
+        blockIndexByCharacter[key] = dialogue.length;
+        dialogue.add(DialogueLine(character: name, text: line));
+      }
     }
 
     return StoryTurn(

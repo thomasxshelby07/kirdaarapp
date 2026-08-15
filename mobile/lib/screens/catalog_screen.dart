@@ -3,17 +3,20 @@ import 'dart:async';
 import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:share_plus/share_plus.dart';
 import '../providers/auth_provider.dart';
 import '../providers/catalog_provider.dart';
 import '../providers/chat_provider.dart';
 import '../models/story.dart';
 import '../models/challenge.dart';
 import '../models/popular_genre.dart';
+import '../models/offer_banner.dart';
 import '../services/challenge_api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/kirdar_header.dart';
 import '../widgets/featured_carousel.dart';
 import '../widgets/continue_story_row.dart';
+import '../widgets/offer_banner_card.dart';
 import '../widgets/category_tab_bar.dart';
 import '../widgets/story_card.dart';
 import '../widgets/challenge_card.dart';
@@ -29,6 +32,7 @@ import 'coin_store_screen.dart';
 import 'profile_screen.dart';
 import 'challenge_chat_screen.dart';
 import 'challenge_detail_screen.dart';
+import 'deep_link_resolver_screen.dart';
 
 class CatalogScreen extends StatefulWidget {
   const CatalogScreen({super.key});
@@ -72,6 +76,7 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
       catalogProvider.fetchFeaturedStories();
       catalogProvider.fetchHomePreviews();
       catalogProvider.fetchPopularGenres();
+      catalogProvider.fetchOfferBanner();
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       if (authProvider.accessToken != null) {
         Provider.of<CatalogProvider>(context, listen: false).fetchActiveStories(authProvider);
@@ -346,6 +351,38 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
     }
   }
 
+  /// Routes the Home offer banner's CTA tap to wherever the admin configured
+  /// it — see offer-banner.entity.ts's cta_type doc comment for the full
+  /// list of destinations this mirrors.
+  void _handleOfferBannerTap(OfferBanner banner) {
+    final value = banner.ctaValue?.trim() ?? '';
+    switch (banner.ctaType) {
+      case 'wallet':
+        setState(() => _currentNavIndex = 3);
+        break;
+      case 'story':
+        if (value.isEmpty) return;
+        Navigator.push(context, fastRoute(DeepLinkResolverScreen(type: 'story', id: value)));
+        break;
+      case 'challenge':
+        if (value.isEmpty) return;
+        Navigator.push(context, fastRoute(DeepLinkResolverScreen(type: 'challenge', id: value)));
+        break;
+      case 'external_url':
+        // No url_launcher dependency in this project — Share.share puts the
+        // link in the same native share sheet the app's own Share feature
+        // already uses (see share_links.dart), which on most devices lists
+        // the browser as a direct target. Simple, no new dependency, and
+        // consistent with an already-shipped, already-tested code path.
+        if (value.isEmpty) return;
+        Share.share(value);
+        break;
+      default:
+        // 'none' — no destination configured, nothing to do.
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -436,31 +473,20 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
                     ),
                   ),
                 ),
-                // Refined top border — a warm gold hairline that stays
-                // visibly present across the full width (not fading to
-                // nothing at the corners the way a pure center sweep did),
-                // with the faintest golden glint sitting just behind it.
-                // Deliberately no blur/spread big enough to read as a glow.
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: Container(
-                    height: 1.4,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          AppTheme.primary.withOpacity(0.22),
-                          AppTheme.primary.withOpacity(0.65),
-                          AppTheme.primaryLight.withOpacity(0.75),
-                          AppTheme.primary.withOpacity(0.65),
-                          AppTheme.primary.withOpacity(0.22),
-                        ],
-                        stops: const [0.0, 0.25, 0.5, 0.75, 1.0],
-                      ),
-                      boxShadow: [
-                        BoxShadow(color: AppTheme.primary.withOpacity(0.18), blurRadius: 5, offset: const Offset(0, 0.5)),
-                      ],
+                // Refined top border — a warm gold hairline with a soft
+                // glow behind it. Previously drawn as a flat rectangle
+                // (Container with left:0/right:0), which meant its ends hit
+                // the screen edges as hard 90° corners even though the bar
+                // itself has rounded top corners (26px) right underneath —
+                // the line and the shape it sat on visibly didn't match.
+                // This traces the SAME rounded-corner path the bar's own
+                // ClipRRect uses, so the line curves down into the corner
+                // exactly like the bar's edge does, instead of cutting
+                // across it in a straight line.
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: _NavGlowPainter(radius: 26),
                     ),
                   ),
                 ),
@@ -630,7 +656,14 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
                             children: [
                               TextSpan(text: '${_getGreeting()}, ', style: const TextStyle(color: AppTheme.textHigh)),
                               TextSpan(
-                                text: user?.username ?? 'Storyteller',
+                                // Real Name, not username — "Good morning,
+                                // Aman" reads as a personal greeting;
+                                // "Good morning, aman123" reads like a
+                                // system log. Same displayName-first,
+                                // username-as-fallback order used
+                                // everywhere else the app shows the user's
+                                // identity (Profile, header avatar, etc.).
+                                text: user?.displayName ?? user?.username ?? 'Storyteller',
                                 style: const TextStyle(color: AppTheme.primary),
                               ),
                             ],
@@ -710,6 +743,20 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
                               onStoryTap: (story) => _navigateToStory(story),
                             ),
                             const SizedBox(height: 20),
+                            // ── Admin-controlled Offer Banner ─────────────
+                            // Inside the Featured/For You section per spec,
+                            // right after Continue Your Story. Renders
+                            // nothing at all (not even a SizedBox — no
+                            // reserved space) when there's no enabled
+                            // banner, so it never affects layout or paint
+                            // time on the common "no banner configured" case.
+                            if (catalogProvider.offerBanner != null) ...[
+                              OfferBannerCard(
+                                banner: catalogProvider.offerBanner!,
+                                onCtaTap: () => _handleOfferBannerTap(catalogProvider.offerBanner!),
+                              ),
+                              const SizedBox(height: 20),
+                            ],
                           ],
 
                           if (isForYou) ...[
@@ -994,25 +1041,22 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
                           ),
                         ],
                       )
-                    // Same card used on the Home screen's "Stories & Series"
-                    // grid — clean cover-image cards instead of a plain
-                    // ListTile row, and visually consistent with the rest
-                    // of the app instead of introducing a third distinct
-                    // "story item" look.
-                    : GridView.builder(
+                    // Horizontal list rows — same layout language as the
+                    // Messages/Chat list (cover thumbnail on the left, title
+                    // + progress + a clear Continue action on the right)
+                    // instead of the grid-of-posters treatment used for
+                    // browsing. Active Stories is a "pick up where you left
+                    // off" list, not a discovery surface, so it reads more
+                    // like an inbox than a catalog.
+                    : ListView.separated(
                         padding: const EdgeInsets.only(bottom: 16),
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          childAspectRatio: 0.70,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                        ),
                         itemCount: activeList.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
                         itemBuilder: (context, index) {
                           final story = activeList[index];
                           return FadeSlideIn(
                             delay: Duration(milliseconds: 25 * (index % 10)),
-                            child: StoryCard(
+                            child: _ActiveStoryRow(
                               story: story,
                               onTap: () => _navigateToStory(story),
                               onContinueTap: () => _continueStory(story),
@@ -1027,6 +1071,237 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
       ),
     );
   }
+}
+
+/// One row on the Active Stories ("Chats") tab — a compact cover thumbnail,
+/// title, a real progress indicator (messages sent vs. this story's
+/// configured length), and an unmissable Continue action. Deliberately an
+/// inbox-style row rather than a poster card: this tab is "pick up where you
+/// left off," not "browse and discover," so it should read like the rest of
+/// the Messages/Chat surface, not like the story catalog above it.
+class _ActiveStoryRow extends StatefulWidget {
+  final Story story;
+  final VoidCallback onTap;
+  final VoidCallback onContinueTap;
+
+  const _ActiveStoryRow({
+    required this.story,
+    required this.onTap,
+    required this.onContinueTap,
+  });
+
+  @override
+  State<_ActiveStoryRow> createState() => _ActiveStoryRowState();
+}
+
+class _ActiveStoryRowState extends State<_ActiveStoryRow> {
+  double _scale = 1.0;
+
+  void _setPressed(bool pressed) => setState(() => _scale = pressed ? 0.98 : 1.0);
+
+  @override
+  Widget build(BuildContext context) {
+    final story = widget.story;
+    final sentCount = int.tryParse(story.messageCount) ?? 0;
+    final maxMessages = story.maxMessages > 0 ? story.maxMessages : 1;
+    final progress = (sentCount / maxMessages).clamp(0.0, 1.0);
+    final isChallenge = story.contentType == 'challenge' || story.isChallenge;
+
+    return GestureDetector(
+      onTap: widget.onTap,
+      onTapDown: (_) => _setPressed(true),
+      onTapUp: (_) => _setPressed(false),
+      onTapCancel: () => _setPressed(false),
+      child: AnimatedScale(
+        scale: _scale,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOut,
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: AppTheme.cardBg,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.35),
+                blurRadius: 12,
+                offset: const Offset(0, 5),
+              ),
+            ],
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // ── Cover thumbnail — square, rounded, consistent with the
+              // rest of the app's card language rather than a full-bleed
+              // poster (that treatment belongs to the browse/grid cards).
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox(
+                  width: 72,
+                  height: 72,
+                  child: CachedNetworkImage(
+                    imageUrl: story.squareCoverUrl ??
+                        story.verticalCoverUrl ??
+                        story.coverUrl ??
+                        'https://images.unsplash.com/photo-1544717305-2782549b5136?w=600&q=80',
+                    fit: BoxFit.cover,
+                    fadeInDuration: const Duration(milliseconds: 150),
+                    placeholder: (_, __) => Container(color: AppTheme.surface),
+                    errorWidget: (_, __, ___) => Container(
+                      color: AppTheme.surface,
+                      child: const Icon(Icons.menu_book_rounded, color: AppTheme.primary, size: 26),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              // ── Title, status line, progress bar ──────────────────────
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      story.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppTheme.textHigh,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Icon(
+                          isChallenge ? Icons.emoji_events_rounded : Icons.auto_stories_rounded,
+                          size: 12,
+                          color: AppTheme.primary,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            isChallenge
+                                ? 'Challenge in progress'
+                                : (story.genres.isNotEmpty ? story.genres.first : 'Story in progress'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: AppTheme.textMuted, fontSize: 11.5, fontWeight: FontWeight.w500),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 9),
+                    // Real progress — messages sent so far against this
+                    // story's configured length, the same numbers driving
+                    // the chat screen's own progress UI, not a decorative
+                    // placeholder bar.
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 5,
+                        backgroundColor: Colors.white.withOpacity(0.08),
+                        valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.primary),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '$sentCount / ${story.maxMessages} messages',
+                      style: const TextStyle(color: AppTheme.textMuted, fontSize: 10.5, fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              // ── Continue action — explicit button, not just "the whole
+              // row is tappable," so the next step is never ambiguous.
+              GestureDetector(
+                onTap: widget.onContinueTap,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primary,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.play_arrow_rounded, color: Colors.black, size: 15),
+                      SizedBox(width: 2),
+                      Text(
+                        'Continue',
+                        style: TextStyle(color: Colors.black, fontSize: 11.5, fontWeight: FontWeight.w800),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Draws the bottom nav bar's top glow line following the exact same
+/// rounded-corner path as the bar itself (see the ClipRRect around
+/// BottomNavigationBar above, also radius 26) — a soft blurred stroke
+/// underneath a crisp hairline on top, both traced along that curved path
+/// instead of a flat rectangle. This is what makes the glow's ends curve
+/// smoothly down into the bar's corners instead of hitting the screen
+/// edges as hard, straight-line cutoffs.
+class _NavGlowPainter extends CustomPainter {
+  final double radius;
+  const _NavGlowPainter({required this.radius});
+
+  Path _borderPath(Size size) {
+    final r = radius.clamp(0.0, size.width / 2);
+    return Path()
+      ..moveTo(0, r)
+      ..quadraticBezierTo(0, 0, r, 0)
+      ..lineTo(size.width - r, 0)
+      ..quadraticBezierTo(size.width, 0, size.width, r);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = _borderPath(size);
+    final rect = Rect.fromLTWH(0, 0, size.width, radius + 2);
+    final gradient = LinearGradient(
+      colors: [
+        AppTheme.primary.withOpacity(0.0),
+        AppTheme.primary.withOpacity(0.65),
+        AppTheme.primaryLight.withOpacity(0.85),
+        AppTheme.primary.withOpacity(0.65),
+        AppTheme.primary.withOpacity(0.0),
+      ],
+      stops: const [0.0, 0.25, 0.5, 0.75, 1.0],
+    );
+    final shader = gradient.createShader(rect);
+
+    // Soft glow layer — wider, blurred stroke sitting behind the hairline.
+    final glowPaint = Paint()
+      ..shader = shader
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5
+      ..strokeCap = StrokeCap.round
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5);
+    canvas.drawPath(path, glowPaint);
+
+    // Crisp hairline on top, same path, no blur.
+    final linePaint = Paint()
+      ..shader = shader
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPath(path, linePaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _NavGlowPainter oldDelegate) => oldDelegate.radius != radius;
 }
 
 /// Icon + label chips for the For You page's "Popular Genres" section.

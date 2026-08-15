@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Adaptive icon background — matches the app icon artwork's own
+         near-black background exactly, so the foreground mark (see
+         mipmap-*/ic_launcher_foreground.png) sits on a seamless backdrop
+         instead of a visible padding ring around it. -->
+    <color name="ic_launcher_background">#000000</color>
+</resources>

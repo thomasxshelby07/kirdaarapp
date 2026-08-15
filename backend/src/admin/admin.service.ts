@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, MoreThan } from 'typeorm';
+import { Repository, MoreThan, In } from 'typeorm';
 import { StoryEntity } from '../database/entities/story.entity';
 import { CharacterEntity } from '../database/entities/character.entity';
 import { ConversationEntity } from '../database/entities/conversation.entity';
@@ -12,6 +12,8 @@ import { CoinPackEntity } from '../database/entities/coin-pack.entity';
 import { LimitedOfferEntity } from '../database/entities/limited-offer.entity';
 import { ChallengeEntity } from '../database/entities/challenge.entity';
 import { ChallengeConversationEntity } from '../database/entities/challenge_conversation.entity';
+import { PaymentOrderEntity } from '../database/entities/payment-order.entity';
+import { OfferBannerEntity } from '../database/entities/offer-banner.entity';
 import { RedisCacheService } from '../redis/redis-cache.service';
 
 @Injectable()
@@ -39,6 +41,10 @@ export class AdminService {
     private readonly challengeRepo2: Repository<ChallengeEntity>,
     @InjectRepository(ChallengeConversationEntity)
     private readonly challengeConversationRepo: Repository<ChallengeConversationEntity>,
+    @InjectRepository(PaymentOrderEntity)
+    private readonly paymentOrderRepo: Repository<PaymentOrderEntity>,
+    @InjectRepository(OfferBannerEntity)
+    private readonly offerBannerRepo: Repository<OfferBannerEntity>,
     private readonly cache: RedisCacheService,
   ) {}
 
@@ -90,6 +96,29 @@ export class AdminService {
   async reorderGenres(orderedIds: string[]) {
     await Promise.all(orderedIds.map((id, index) => this.genreRepo.update(id, { sort_order: index })));
     return this.listGenres();
+  }
+
+  // ─── Home Offer Banner (single-row config) ─────────────────────────────
+  // Always exactly one row — the Admin Panel edits "the banner" as a form,
+  // not a list. getOfferBannerAdmin() lazily creates the (disabled-by-
+  // default) row the first time it's requested, so there's no separate
+  // migration/seed step needed after this feature ships.
+
+  async getOfferBannerAdmin() {
+    let banner = await this.offerBannerRepo.findOne({ where: {}, order: { id: 'ASC' } as any });
+    if (!banner) {
+      banner = await this.offerBannerRepo.save(
+        this.offerBannerRepo.create({ enabled: false, title: '', cta_label: '', cta_type: 'none' }),
+      );
+    }
+    return banner;
+  }
+
+  async updateOfferBanner(body: Partial<OfferBannerEntity>) {
+    const existing = await this.getOfferBannerAdmin();
+    await this.offerBannerRepo.update(existing.id, body);
+    this.invalidateCatalogCache();
+    return this.offerBannerRepo.findOne({ where: { id: existing.id } });
   }
 
   // ─── Coin Packs CRUD (Wallet page) ─────────────────────────────────────
@@ -410,6 +439,50 @@ export class AdminService {
     );
 
     return { success: true, id, coin_balance: user.coin_balance };
+  }
+
+  // ─── Payments (Razorpay) ────────────────────────────────────────────────
+  // Read-only — view only, per the requirement that the Admin Panel never
+  // handles or exposes the Razorpay Secret Key. Every row here is a
+  // PaymentOrderEntity snapshot (see that entity's header comment for why
+  // it's the tamper-proof source of truth), so this is genuinely what
+  // happened, not something reconstructable from client input.
+  async listPayments(params: { status?: string; page?: number; limit?: number }) {
+    const { status, page = 1, limit = 30 } = params;
+    const qb = this.paymentOrderRepo.createQueryBuilder('p').orderBy('p.created_at', 'DESC');
+    if (status) qb.andWhere('p.status = :status', { status });
+
+    const total = await qb.getCount();
+    qb.skip((page - 1) * limit).take(limit);
+    const orders = await qb.getMany();
+
+    const userIds = [...new Set(orders.map((o) => o.user_id))];
+    const users = userIds.length ? await this.userRepo.find({ where: { id: In(userIds) } }) : [];
+    const userById = new Map(users.map((u) => [String(u.id), u]));
+
+    return {
+      data: orders.map((o) => {
+        const u = userById.get(String(o.user_id));
+        return {
+          id: o.id,
+          user_id: o.user_id,
+          username: u?.username || null,
+          display_name: u?.display_name || null,
+          razorpay_order_id: o.razorpay_order_id,
+          razorpay_payment_id: o.razorpay_payment_id || null,
+          coins: o.coins,
+          amount_paise: o.amount_paise,
+          currency: o.currency,
+          status: o.status,
+          label: o.label || null,
+          created_at: o.created_at,
+        };
+      }),
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
   }
 
   // ─── Analytics ────────────────────────────────────────────────────────────

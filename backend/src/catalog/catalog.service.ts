@@ -6,6 +6,7 @@ import { CharacterEntity } from '../database/entities/character.entity';
 import { ConversationEntity } from '../database/entities/conversation.entity';
 import { PopularGenreEntity } from '../database/entities/popular-genre.entity';
 import { ChallengeEntity } from '../database/entities/challenge.entity';
+import { OfferBannerEntity } from '../database/entities/offer-banner.entity';
 import { RedisCacheService } from '../redis/redis-cache.service';
 
 @Injectable()
@@ -23,8 +24,28 @@ export class CatalogService implements OnModuleInit {
     private readonly genreRepository: Repository<PopularGenreEntity>,
     @InjectRepository(ChallengeEntity)
     private readonly challengeRepository: Repository<ChallengeEntity>,
+    @InjectRepository(OfferBannerEntity)
+    private readonly offerBannerRepository: Repository<OfferBannerEntity>,
     private readonly cache: RedisCacheService,
   ) {}
+
+  // ─── Home Offer Banner ──────────────────────────────────────────────────
+  // Requested on essentially every Home page load, same read-heavy profile
+  // as Popular Genres, so it gets the same cache-aside treatment. Explicitly
+  // NOT allowed to slow down Home page loading: this returns `null` (not an
+  // error, not a slow synchronous fetch of the image itself — that's the
+  // client's job via its own image cache) whenever there's no enabled
+  // banner, so the mobile app can skip rendering the section entirely with
+  // one cheap, cached check.
+  async getOfferBanner() {
+    return this.cache.getOrSet('catalog:offer_banner', 45, async () => {
+      const banner = await this.offerBannerRepository.findOne({
+        where: { enabled: true },
+        order: { updated_at: 'DESC' },
+      });
+      return banner ?? null;
+    });
+  }
 
   // ─── Popular Genres (Home page chip rows) ──────────────────────────────
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/story.dart';
 import '../models/popular_genre.dart';
+import '../models/offer_banner.dart';
 import '../services/api_service.dart';
 import '../utils/friendly_error.dart';
 import 'auth_provider.dart';
@@ -41,6 +42,11 @@ class CatalogProvider with ChangeNotifier {
   // the Home page's genre row is fully configurable from the Admin Panel.
   List<PopularGenre> _popularGenres = [];
 
+  // Admin-managed Home offer banner — null whenever no banner is enabled
+  // (or the fetch hasn't completed/failed silently), in which case the Home
+  // page simply omits the section. See OfferBanner + ApiService.getOfferBanner.
+  OfferBanner? _offerBanner;
+
   List<Story> get stories => _stories;
   List<Story> get featuredStories => _featuredStories.isNotEmpty ? _featuredStories : _stories;
   List<Story> get newReleasesPreview => _newReleasesPreview;
@@ -59,6 +65,17 @@ class CatalogProvider with ChangeNotifier {
 
   List<Story> get activeStories => _activeStories;
   bool get activeStoriesLoading => _activeStoriesLoading;
+  OfferBanner? get offerBanner => _offerBanner;
+
+  // Fire-and-forget by design — see ApiService.getOfferBanner's own
+  // "never throw" contract. Called alongside fetchFeaturedStories() so the
+  // banner is ready by the time the For You tab first paints, without ever
+  // blocking or slowing that paint if this particular call is slow.
+  Future<void> fetchOfferBanner() async {
+    final banner = await ApiService.getOfferBanner();
+    _offerBanner = banner;
+    notifyListeners();
+  }
 
 
   // The real root cause of "active chats disappear after restart": the

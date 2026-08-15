@@ -90,9 +90,24 @@ flutter:
 flutter_launcher_icons:
   android: "launcher_icon"
   ios: true
+  # Flat/legacy icon (iOS + pre-Android-8 devices) — the full-bleed source
+  # artwork, edge to edge, no padding of its own.
   image_path: "assets/images/app_icon.png"
+  # Adaptive icon (Android 8+) — background/foreground MUST be two separate
+  # layers, not the same full-bleed image twice. Reusing image_path here
+  # (the previous config) was exactly what caused the "icon inside another
+  # icon" look: Android auto-insets whatever foreground it's given into the
+  # safe zone, so handing it an already-edge-to-edge image made it shrink
+  # AGAIN on top of that, effectively padding it twice. app_icon_foreground
+  # is a separate, pre-generated transparent-background asset with the mark
+  # already confined to Android's safe zone, matched against a solid
+  # background the same near-black as the artwork's own background so the
+  # backdrop reads as intentional, not as a border — see
+  # android/app/src/main/res/mipmap-anydpi-v26/launcher_icon.xml and the
+  # mipmap-*/ic_launcher_foreground.png files for the already-generated
+  # result; this section only matters if icons are regenerated later.
   adaptive_icon_background: "#000000"
-  adaptive_icon_foreground: "assets/images/app_icon.png"
+  adaptive_icon_foreground: "assets/images/app_icon_foreground.png"
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/assets-and-images/#resolution-aware

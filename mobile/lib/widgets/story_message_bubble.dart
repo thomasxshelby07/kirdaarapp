@@ -143,14 +143,21 @@ class StoryTurnCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
         decoration: BoxDecoration(
           color: AppTheme.aiBubble,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: Colors.white.withOpacity(0.06)),
+          border: Border.all(color: Colors.white.withOpacity(0.07)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.22),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -215,15 +222,25 @@ class StoryTurnCard extends StatelessWidget {
   // ─── Narration (Cinematic Italic Text) ──────────────────────────────────
 
   Widget _buildNarration() {
-    return Text(
-      turn.narration,
-      textAlign: TextAlign.start,
-      style: const TextStyle(
-        color: AppTheme.narrationText,
-        fontStyle: FontStyle.italic,
-        fontSize: 13.5,
-        height: 1.6,
-        letterSpacing: 0.1,
+    // A thin accent rule down the left edge is the one addition here — a
+    // quiet, standard "scene direction" visual cue that separates narration
+    // from dialogue at a glance without changing the text treatment itself
+    // (still italic, same size/line-height as before).
+    return Container(
+      padding: const EdgeInsets.only(left: 10),
+      decoration: BoxDecoration(
+        border: Border(left: BorderSide(color: AppTheme.primary.withOpacity(0.28), width: 2)),
+      ),
+      child: Text(
+        turn.narration,
+        textAlign: TextAlign.start,
+        style: const TextStyle(
+          color: AppTheme.narrationText,
+          fontStyle: FontStyle.italic,
+          fontSize: 13.5,
+          height: 1.6,
+          letterSpacing: 0.1,
+        ),
       ),
     );
   }
@@ -234,13 +251,14 @@ class StoryTurnCard extends StatelessWidget {
     final color = _colorForCharacter(line.character);
     const dialogueStyle = TextStyle(color: AppTheme.textHigh, fontSize: 14.5, height: 1.5, fontWeight: FontWeight.w400);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 10),
       child: RichText(
         text: TextSpan(
           children: [
             TextSpan(
               text: '${line.character}: ',
-              style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 14.5, height: 1.5),
+              style: TextStyle(
+                  color: color, fontWeight: FontWeight.w800, fontSize: 14.5, height: 1.5, letterSpacing: 0.15),
             ),
             // No wrapping quotes — reads like a real chat message, not a
             // script transcript. The name + colon prefix already makes

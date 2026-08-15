@@ -95,12 +95,16 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
             fallback: Container(color: Colors.black),
           ),
           // The uploaded background is a dense poster-grid collage. Per
-          // updated direction, the background should now read darker and
-          // more subdued overall — a uniform dark veil across the whole
-          // image — with extra darkening concentrated behind the logo so
-          // it stands out clearly. The image itself is never cropped or
-          // distorted, just dimmed.
-          Container(color: Colors.black.withOpacity(0.55)),
+          // updated direction, the background should read distinctly
+          // subtle/dark rather than a background image with a light tint
+          // over it — 0.55 still read as "too visible" in practice, so this
+          // is a deliberately heavier veil (0.78) across the whole image,
+          // with extra darkening concentrated behind the logo (the radial
+          // gradient below) so it stands out clearly. The image itself is
+          // never cropped or distorted, just dimmed — enough of it still
+          // shows through at the edges to give the screen depth, it just no
+          // longer competes with the logo/tagline for attention.
+          Container(color: Colors.black.withOpacity(0.78)),
           Container(
             decoration: const BoxDecoration(
               gradient: RadialGradient(

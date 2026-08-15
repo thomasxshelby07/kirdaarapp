@@ -9,6 +9,7 @@ import '../widgets/coin_icon.dart';
 import '../widgets/pressable_scale.dart';
 import '../widgets/fade_slide_in.dart';
 import 'purchase_history_screen.dart';
+import 'payment_success_screen.dart';
 import '../utils/page_transitions.dart';
 import '../utils/friendly_error.dart';
 
@@ -39,6 +40,12 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
   // PaymentOrderEntity row — this is not a trust boundary.
   int _pendingCoins = 0;
   String? _pendingOrderId;
+  // Retained purely so a failed/cancelled payment's Retry action knows what
+  // to re-purchase — never used to decide what gets credited (that's
+  // entirely server-side, off the order snapshot created at _purchase time).
+  String? _pendingPackId;
+  String? _pendingOfferId;
+  double _pendingAmount = 0;
 
   @override
   void initState() {
@@ -97,6 +104,9 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
       final order = await ApiService.createRazorpayOrder(token, packId: packId, offerId: offerId);
       _pendingCoins = (order['coins'] as num?)?.toInt() ?? coins;
       _pendingOrderId = order['order_id'] as String?;
+      _pendingPackId = packId;
+      _pendingOfferId = offerId;
+      _pendingAmount = ((order['amount'] as num?)?.toDouble() ?? 0) / 100;
 
       final options = {
         'key': order['key_id'] ?? '',
@@ -138,17 +148,20 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
         razorpayPaymentId: response.paymentId ?? '',
         razorpaySignature: response.signature ?? '',
       );
-      auth.updateUserCoins(res['coin_balance'] ?? ((auth.user?.coinBalance ?? 0) + _pendingCoins));
+      final newBalance = (res['coin_balance'] as num?)?.toInt() ?? ((auth.user?.coinBalance ?? 0) + _pendingCoins);
+      auth.updateUserCoins(newBalance);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppTheme.surface,
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle_rounded, color: AppTheme.success, size: 18),
-              const SizedBox(width: 8),
-              Text('${res['purchased_amount'] ?? _pendingCoins} coins added', style: const TextStyle(color: AppTheme.textHigh)),
-            ],
+      // Full-screen confirmation instead of just a snackbar — a real
+      // purchase deserves a clear, satisfying "yes, this genuinely
+      // happened" moment, especially since it's real money. The numbers
+      // shown here all come from `res`, the verified backend response, not
+      // anything guessed client-side.
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => PaymentSuccessScreen(
+            amountPaid: _pendingAmount,
+            coinsAdded: (res['purchased_amount'] as num?)?.toInt() ?? _pendingCoins,
+            newBalance: newBalance,
           ),
         ),
       );
@@ -180,13 +193,33 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
         }
       }
     }
+    // Covers every non-success path Razorpay can report: the user
+    // cancelling/closing checkout, a declined/failed payment, or a network
+    // drop mid-flow — Razorpay's SDK funnels all of these into this one
+    // callback. Coin balance is never touched here; only markRazorpayFailed
+    // (bookkeeping) runs, no crediting path is anywhere near this method.
+    final retryPackId = _pendingPackId;
+    final retryOfferId = _pendingOfferId;
+    final retryCoins = _pendingCoins;
     if (mounted) {
       setState(() => _purchasingId = null);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(backgroundColor: AppTheme.surface, content: Text('Payment was not completed', style: TextStyle(color: AppTheme.danger))),
+        SnackBar(
+          backgroundColor: AppTheme.surface,
+          content: const Text('Payment was not completed', style: TextStyle(color: AppTheme.danger)),
+          action: (retryPackId != null || retryOfferId != null)
+              ? SnackBarAction(
+                  label: 'Retry',
+                  textColor: AppTheme.primary,
+                  onPressed: () => _purchase(packId: retryPackId, offerId: retryOfferId, coins: retryCoins),
+                )
+              : null,
+        ),
       );
     }
     _pendingOrderId = null;
+    _pendingPackId = null;
+    _pendingOfferId = null;
   }
 
   void _handleExternalWallet(ExternalWalletResponse response) {

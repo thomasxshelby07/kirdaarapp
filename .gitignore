@@ -35,3 +35,8 @@ build/
 # NestJS / TypeScript
 *.tsbuildinfo
 graphify-out/
+
+# Database dumps and local test scripts
+kchat_backup.dump
+backend/src/temp_check_story.ts
+backend/src/test_regex.ts

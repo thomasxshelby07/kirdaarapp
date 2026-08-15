@@ -5,7 +5,14 @@ import { AllExceptionsFilter } from './common/all-exceptions.filter';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create(AppModule);
+  // rawBody: true — Nest additionally captures the exact raw request bytes
+  // (req.rawBody) alongside the normal parsed req.body, for every request.
+  // Only the Razorpay webhook handler uses it (RazorpayWebhookController),
+  // to verify Razorpay's signature against the exact bytes it signed —
+  // verifying against a re-serialized JSON.stringify(req.body) can differ
+  // byte-for-byte (key order, whitespace) and silently fail signature
+  // checks that should have passed. Every other route is unaffected.
+  const app = await NestFactory.create(AppModule, { rawBody: true });
 
   app.enableCors({
     origin: '*',

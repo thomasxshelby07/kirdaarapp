@@ -42,12 +42,35 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
   bool _lastIsGenerating = false;
   double _lastBottomInset = 0.0;
 
+  // ── Older-message pagination, scroll-position-preserving ────────────────
+  // This list is a plain top-to-bottom ListView (not `reverse: true`), so
+  // prepending older messages at index 0 grows storyItems.length by exactly
+  // the same signal a genuinely NEW message arriving does — without the
+  // tracking below, build()'s generic "item count grew -> scroll to bottom"
+  // logic couldn't tell the two apart and yanked the view straight back
+  // down to the newest message the instant older history finished loading,
+  // which is what made pagination feel broken even though the fetch itself
+  // worked. `_lastLoadingEarlier` lets build() detect the exact frame a
+  // history load just finished so it can restore position instead.
+  bool _lastLoadingEarlier = false;
+  double? _extentBeforeEarlierLoad;
+
+  // Shared by both entry points ("scroll near top" and the tappable "Load
+  // earlier messages" row) so neither one can start a load without first
+  // capturing the scroll extent to restore afterward.
+  void _loadEarlierMessagesPreservingScroll(ChatProvider chat) {
+    if (!chat.hasMoreHistory || chat.loadingEarlierMessages) return;
+    _extentBeforeEarlierLoad =
+        _scrollController.hasClients ? _scrollController.position.maxScrollExtent : null;
+    chat.loadEarlierMessages();
+  }
+
   void _scrollListener() {
     if (!_scrollController.hasClients) return;
-    
+
     // Load earlier messages when scrolling near the top
     if (_scrollController.offset <= 100) {
-      Provider.of<ChatProvider>(context, listen: false).loadEarlierMessages();
+      _loadEarlierMessagesPreservingScroll(Provider.of<ChatProvider>(context, listen: false));
     }
 
     final diff = _scrollController.position.maxScrollExtent - _scrollController.offset;
@@ -172,7 +195,35 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
     }
     _lastBottomInset = bottomInset;
 
-    if (_lastItemCount == null) {
+    // Checked BEFORE the generic "item count grew -> scroll to bottom"
+    // logic below — an older-messages load finishing also grows
+    // currentCount (storyItems.length), and without this check it would be
+    // indistinguishable from a new message arriving, undoing the whole
+    // point of pagination by yanking the view back to the newest message
+    // the moment older history loads.
+    final earlierLoadJustFinished = _lastLoadingEarlier && !chatProvider.loadingEarlierMessages;
+    _lastLoadingEarlier = chatProvider.loadingEarlierMessages;
+
+    if (earlierLoadJustFinished) {
+      _lastItemCount = currentCount; // absorb the growth — not a "new message" signal
+      final capturedExtent = _extentBeforeEarlierLoad;
+      _extentBeforeEarlierLoad = null;
+      if (capturedExtent != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!_scrollController.hasClients) return;
+          // maxScrollExtent grew by exactly the height of the older
+          // messages that just got prepended (nothing else changed) —
+          // shifting the offset by that same delta keeps whatever the
+          // player was looking at fixed in place instead of visually
+          // jumping when new content appears above it.
+          final newExtent = _scrollController.position.maxScrollExtent;
+          final delta = newExtent - capturedExtent;
+          if (delta > 0) {
+            _scrollController.jumpTo(_scrollController.offset + delta);
+          }
+        });
+      }
+    } else if (_lastItemCount == null) {
       _lastItemCount = currentCount;
       _lastIsGenerating = isGen;
       _scrollToBottom();
@@ -965,7 +1016,7 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
                   child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primary),
                 )
               : GestureDetector(
-                  onTap: () => chat.loadEarlierMessages(),
+                  onTap: () => _loadEarlierMessagesPreservingScroll(chat),
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                     decoration: BoxDecoration(
@@ -1089,6 +1140,15 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
                 children: [
                   Text(
                     story.about ?? 'Step into the scene and respond naturally.',
+                    // Compact single line — this intro card sits directly at
+                    // the top of the chat, above the very first turn, and a
+                    // long multi-line pitch here pushed the actual story
+                    // start well below the fold. The full description is
+                    // still available on the Story Detail screen (one tap
+                    // away via the app bar above); this is just a quick
+                    // reminder of what the story's about before diving in.
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                         color: AppTheme.narrationText, fontSize: 13, height: 1.55),
                   ),
