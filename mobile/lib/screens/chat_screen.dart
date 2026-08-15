@@ -643,6 +643,14 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
                                   : chat.currentScene.isNotEmpty
                                       ? '📍 ${chat.currentScene}'
                                       : '✨ Story · Online',
+                          // The header subtitle must stay compact — a single
+                          // line, truncated with "…" — never wrapping to a
+                          // second line and pushing the header taller. This
+                          // is distinct from the initial story message in
+                          // the chat feed itself, which must always show its
+                          // full text; only this header line is capped.
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: AppTheme.textMuted, fontSize: 11),
                         ),
                       ],
@@ -1155,22 +1163,35 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      if (story.playerRoleName != null) ...[
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.05),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: Colors.white.withOpacity(0.1)),
-                          ),
-                          child: Text(
-                            '👤 ${story.playerRoleName}',
-                            style: const TextStyle(
-                                color: AppTheme.textMuted, fontSize: 11),
-                          ),
-                        ),
-                        const Spacer(),
-                      ],
+                      // The story no longer authors a fixed "Your Role Name"
+                      // — the player's own account name is always the role,
+                      // read live from AuthProvider rather than a per-story
+                      // field, so it's automatically correct for whoever is
+                      // actually playing.
+                      Builder(builder: (_) {
+                        final playerName =
+                            Provider.of<AuthProvider>(context, listen: false).user?.displayName;
+                        if (playerName == null || playerName.trim().isEmpty) return const SizedBox.shrink();
+                        return Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.05),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: Colors.white.withOpacity(0.1)),
+                              ),
+                              child: Text(
+                                '👤 $playerName',
+                                style: const TextStyle(
+                                    color: AppTheme.textMuted, fontSize: 11),
+                              ),
+                            ),
+                            const Spacer(),
+                          ],
+                        );
+                      }),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(

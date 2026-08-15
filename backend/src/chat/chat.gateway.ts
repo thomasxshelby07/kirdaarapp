@@ -232,8 +232,18 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         has_more_history: hasMoreHistory,
       });
 
-      // Trigger AI first turn for new conversations
-      if (totalCount === 0) {
+      // Trigger AI first turn for new conversations. Guarded against
+      // inFlightTurns too, not just totalCount === 0 — a duplicate
+      // join_conversation for the same brand-new conversation (the client
+      // can legitimately send one if its own connect-timeout retry fires
+      // while the first join is still being processed, or from a fast
+      // double-navigation) would otherwise call triggerAITurn a second time
+      // while the first one is still running; triggerAITurn's own lock
+      // check already rejects that safely, but skipping the call entirely
+      // here avoids even emitting the (client-confusing) "please wait"
+      // error for what is, from the server's point of view, a completely
+      // expected and harmless redundant request.
+      if (totalCount === 0 && !this.inFlightTurns.has(conversation.id)) {
         this.triggerAITurn(client, conversation.id, userId, { isFirstTurn: true });
       }
     } catch (e) {

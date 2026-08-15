@@ -389,6 +389,7 @@
 
           <div style="display: flex; gap: 12px; margin-bottom: 28px; flex-wrap: wrap;">
             <button onclick="switchTab('stories', document.getElementById('nav-stories')); openStoryModal()" class="btn btn-primary">➕ Create Story</button>
+            <button onclick="switchTab('stories', document.getElementById('nav-stories')); openAiStoryModal()" class="btn btn-primary" style="background: var(--gradient, linear-gradient(90deg,#7c3aed,#db2777)); background-image: linear-gradient(90deg,#7c3aed,#db2777);">✨ Create with AI</button>
             <button onclick="switchTab('challengemode', document.getElementById('nav-challengemode')); openChallengeModeModal()" class="btn btn-primary" style="background: var(--purple); color:#000;">⚡ Create Challenge</button>
             <button onclick="switchTab('users', document.getElementById('nav-users'))" class="btn btn-secondary">👥 Manage Users</button>
             <button onclick="switchTab('analytics', document.getElementById('nav-analytics'))" class="btn btn-secondary">📊 Analytics</button>
@@ -453,8 +454,7 @@
               <tr><td>Featured / Card / Continue images</td><td>No</td><td>Landscape, vertical, square covers. <strong>The square cover is what the in-chat header shows</strong> — upload it when possible</td></tr>
               <tr><td>About / Pitch</td><td>Recommended</td><td>2-3 sentence hook for the catalog card, written for the player</td></tr>
               <tr><td>World & Setting Description</td><td>Recommended</td><td>Injected into every LLM call — time period, place, atmosphere, world rules</td></tr>
-              <tr><td>Player Role Name</td><td>No</td><td>Usually leave blank — falls back to the player's username</td></tr>
-              <tr><td>Player Role Description</td><td>Recommended</td><td>One line, e.g. "Private Investigator, hired on a hunch"</td></tr>
+              <tr><td>Player Role Description</td><td>Recommended</td><td>One line, e.g. "Private Investigator, hired on a hunch". There's no separate role <em>name</em> field — every player's real account name is used automatically at runtime.</td></tr>
               <tr><td>Mission / Primary Goal</td><td>Recommended</td><td>Headline objective shown in the intro — see Goal & Objective Rules below</td></tr>
             </table>
           </div>
@@ -688,7 +688,7 @@ Write a complete, structured story database schema in Hinglish (Hindi in Roman s
    - Validate Player Input: The AI characters must react dynamically to the player's specific tone (catching lies, reacting to pressure, softening to empathy) rather than proceeding with static replies.
    - Multi-Character Interjections: In multi-character scenes, characters must interact, interrupt, or contradict each other to show realistic chemistry and conflict.
 
-Provide the final output with all fields fully filled in (Title, Genres, About, World Description, Player Role Name, Player Role Description, Mission Goal, Variables, Characters, Scenes, Choices, and Triggers).</textarea>
+Provide the final output with all fields fully filled in (Title, Genres, About, World Description, Player Role Description, Mission Goal, Variables, Characters, Scenes, Choices, and Triggers). Do not invent a player role name — the player's real account name is used automatically at runtime.</textarea>
             </div>
           </div>
 
@@ -781,8 +781,7 @@ Provide the final output with all fields fully filled in (Title, Genres, About, 
                 <tr><td style="color:var(--muted);">Genres</td><td>Crime, Thriller, Mystery</td></tr>
                 <tr><td style="color:var(--muted);">About / Pitch</td><td>Tumhare college ke sabse popular senior, Rustam, achanak gayab ho jaata hai — uski scooty campus ke bahar milti hai, engine abhi bhi garam. Sab kehte hain woh bhaag gaya. Tumhe lagta hai kisi ne use gayab kiya hai.</td></tr>
                 <tr><td style="color:var(--muted);">World & Setting Description</td><td>Ek mid-size Indian university campus, present day. Rustam final-year student council president tha — popular, ambitious, aur kai logon ka raaz jaanta tha. Campus mein politics, jealousy, aur paisों ka lena-dena chalta hai jo upar se dikhta nahi.</td></tr>
-                <tr><td style="color:var(--muted);">Player Role Name</td><td><em>(left blank — falls back to username)</em></td></tr>
-                <tr><td style="color:var(--muted);">Player Role Description</td><td>Rustam ka close dost aur ek chhota sa campus reporter</td></tr>
+                <tr><td style="color:var(--muted);">Player Role Description</td><td>Rustam ka close dost aur ek chhota sa campus reporter <em>(no separate role name — the player's real account name is used automatically)</em></td></tr>
                 <tr><td style="color:var(--muted);">Mission / Primary Goal</td><td>Pata lagao Rustam ke saath asal mein kya hua — bhaaga, ya use gayab kiya gaya — aur agar khatra hai toh use waqt rehte bachao.</td></tr>
               </table>
             </div>
@@ -943,7 +942,10 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
               <button onclick="filterStories('all')" class="btn btn-secondary btn-sm active-filter" id="sfAll">All</button>
               <button onclick="filterStories('story')" class="btn btn-secondary btn-sm" id="sfStory">Stories Only</button>
             </div>
-            <button onclick="openStoryModal()" class="btn btn-primary">➕ Create Story</button>
+            <div style="display:flex; gap:8px;">
+              <button onclick="openAiStoryModal()" class="btn btn-primary" style="background-image: linear-gradient(90deg,#7c3aed,#db2777);">✨ Create with AI</button>
+              <button onclick="openStoryModal()" class="btn btn-primary">➕ Create Story</button>
+            </div>
           </div>
           <div class="story-grid" id="storyGrid">
             <div class="empty-state"><div class="empty-icon">📚</div><div>No stories yet</div></div>
@@ -1551,16 +1553,20 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
             <label>World & Setting Description (injected into every LLM prompt)</label>
             <textarea id="storyWorldDesc" class="form-control" rows="4" placeholder="Describe the world, time period, atmosphere, key locations…"></textarea>
           </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label>Player Role Name</label>
-              <input type="text" id="storyPlayerRoleName" class="form-control" placeholder="e.g. Rahul, Kabir" />
-              <div class="hint">What the player's character is called in-story. Falls back to username if empty.</div>
-            </div>
-            <div class="form-group">
-              <label>Player Role Description</label>
-              <input type="text" id="storyPlayerRoleDesc" class="form-control" placeholder="e.g. College student, detective" />
-            </div>
+          <div class="form-group">
+            <!-- "Player Role Name" removed — the player's role is always
+                 their own account display name now (see
+                 orchestrator.service.ts's player-naming fallback chain,
+                 which already prefers display_name first), so there's
+                 nothing to author here anymore. Only the description of
+                 what that role IS remains an authored field. The hidden
+                 input below keeps saveStory()'s payload shape unchanged
+                 (still sends player_role_name: null) without a schema
+                 migration. -->
+            <input type="hidden" id="storyPlayerRoleName" value="" />
+            <label>Your Role Description</label>
+            <input type="text" id="storyPlayerRoleDesc" class="form-control" placeholder="e.g. College student, detective" />
+            <div class="hint">The player's role name is always their account name — only describe WHAT that role is here.</div>
           </div>
           <div class="form-group">
             <label>Mission / Primary Goal</label>
@@ -1740,6 +1746,56 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       <div class="modal-footer">
         <button onclick="closeModal('storyModal')" class="btn btn-secondary">Cancel</button>
         <button onclick="saveStory()" class="btn btn-primary" id="storyModalSaveBtn">💾 Save Story</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── AI Story Generation Modal ──────────────────────────
+       Prompt in, complete story out. Generate calls
+       POST /admin/ai/generate-story, which returns a story shaped exactly
+       like openStoryModal() already knows how to load — so on success this
+       modal just closes and hands the response straight to the normal
+       Story modal for review/edit before the admin manually adds images
+       and saves. Any AI-generated characters ride along in
+       pendingAiCharacters and get auto-created right after the story save
+       succeeds (see saveStory()). -->
+  <div id="aiStoryModal" class="modal-overlay">
+    <div class="modal" style="max-width:640px;">
+      <div class="modal-header">
+        <h3>✨ Create Story with AI</h3>
+        <button onclick="closeModal('aiStoryModal')" class="btn btn-secondary btn-sm">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Gemini API Key</label>
+          <div class="hint" style="margin-bottom:6px;">Stored securely on the server, never shown to users or the mobile app. Only needs to be set once.</div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <input type="password" id="aiGeminiKeyInput" class="form-control" placeholder="Enter Gemini API key…" />
+            <button onclick="saveGeminiKey()" class="btn btn-secondary btn-sm" style="white-space:nowrap;">Save Key</button>
+          </div>
+          <div id="aiGeminiKeyStatus" class="hint" style="margin-top:6px;">Checking key status…</div>
+        </div>
+
+        <div class="form-group">
+          <label>Describe the story you want *</label>
+          <div class="hint" style="margin-bottom:6px;">e.g. "A crime thriller with three characters, suspense, and a dark atmosphere." The AI writes the full story, every field, following the complete Story Guide rules automatically.</div>
+          <textarea id="aiStoryPrompt" class="form-control" rows="4" placeholder="Describe the story type, genre, characters, mood…"></textarea>
+        </div>
+
+        <div class="form-group">
+          <label>Create Scenes</label>
+          <div class="hint" style="margin-bottom:6px;">ON generates a full scene graph with exit conditions and endings. OFF generates a freeform story with no scene structure.</div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" onclick="setAiIncludeScenes(true)" class="btn btn-secondary btn-sm active-filter" id="aiScenesOnBtn">Scenes: ON</button>
+            <button type="button" onclick="setAiIncludeScenes(false)" class="btn btn-secondary btn-sm" id="aiScenesOffBtn">Scenes: OFF</button>
+          </div>
+        </div>
+
+        <div id="aiGenerateStatus" class="hint" style="display:none; margin-top:4px;"></div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="closeModal('aiStoryModal')" class="btn btn-secondary">Cancel</button>
+        <button onclick="generateAiStory()" class="btn btn-primary" id="aiGenerateBtn" style="background-image: linear-gradient(90deg,#7c3aed,#db2777);">✨ Generate Story</button>
       </div>
     </div>
   </div>
@@ -2256,6 +2312,16 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
     let allChallengesCache = [];
     let selectedStoryGenres = [];
     let selectedCmGenres = [];
+
+    // ── AI Story Generation ──────────────────────────────────────────────
+    let aiIncludeScenes = true;
+    // Characters the AI generated alongside the story, waiting to be
+    // POSTed to /admin/stories/{id}/characters once the story itself is
+    // saved and has a real id — characters can't be created before that.
+    // Cleared as soon as they're used (or the admin closes without
+    // saving), so a later plain "Create Story" never accidentally attaches
+    // a stale AI cast to an unrelated story.
+    let pendingAiCharacters = [];
 
     // ── Cloudinary Image Uploads ─────────────────────────────────────────
     // Cloud name + unsigned upload preset are safe to embed client-side —
@@ -2828,7 +2894,103 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       else renderStoriesGrid(allStoriesCache.filter(s => !s.is_challenge && s.content_type === type));
     }
 
-    async function openStoryModal(storyData = null) {
+    // ── AI Story Generation modal ────────────────────────────────────────
+
+    function setAiIncludeScenes(on) {
+      aiIncludeScenes = on;
+      document.getElementById('aiScenesOnBtn').classList.toggle('active-filter', on);
+      document.getElementById('aiScenesOffBtn').classList.toggle('active-filter', !on);
+    }
+
+    async function refreshGeminiKeyStatus() {
+      const statusEl = document.getElementById('aiGeminiKeyStatus');
+      try {
+        const res = await apiFetch('/admin/settings/gemini-api-key');
+        statusEl.textContent = res.configured
+          ? '✅ Gemini API key is configured.'
+          : '⚠️ No Gemini API key saved yet — add one above before generating.';
+      } catch (e) {
+        statusEl.textContent = '⚠️ Could not check key status.';
+      }
+    }
+
+    async function saveGeminiKey() {
+      const key = document.getElementById('aiGeminiKeyInput').value.trim();
+      if (!key) { showToast('Enter a Gemini API key first', true); return; }
+      try {
+        await apiFetch('/admin/settings/gemini-api-key', { method: 'PUT', body: JSON.stringify({ key }) });
+        document.getElementById('aiGeminiKeyInput').value = '';
+        showToast('✅ Gemini API key saved');
+        refreshGeminiKeyStatus();
+      } catch (e) {}
+    }
+
+    function openAiStoryModal() {
+      document.getElementById('aiStoryPrompt').value = '';
+      setAiIncludeScenes(true);
+      document.getElementById('aiGeminiKeyInput').value = '';
+      const statusEl = document.getElementById('aiGenerateStatus');
+      statusEl.style.display = 'none';
+      statusEl.textContent = '';
+      document.getElementById('aiGeminiKeyStatus').textContent = 'Checking key status…';
+      refreshGeminiKeyStatus();
+      document.getElementById('aiStoryModal').classList.add('active');
+    }
+
+    async function generateAiStory() {
+      const prompt = document.getElementById('aiStoryPrompt').value.trim();
+      if (!prompt) { showToast('Describe the story you want first', true); return; }
+
+      const btn = document.getElementById('aiGenerateBtn');
+      const statusEl = document.getElementById('aiGenerateStatus');
+      btn.disabled = true;
+      btn.textContent = '✨ Generating…';
+      statusEl.style.display = 'block';
+      statusEl.textContent = 'The AI is writing the story — this can take up to a minute for a full scene graph.';
+
+      try {
+        const result = await apiFetch('/admin/ai/generate-story', {
+          method: 'POST',
+          body: JSON.stringify({ prompt, includeScenes: aiIncludeScenes }),
+        });
+        const { characters, ...storyFields } = result;
+        closeModal('aiStoryModal');
+        await openStoryModal(storyFields, Array.isArray(characters) ? characters : []);
+        showToast(`✅ AI generated "${storyFields.title || 'the story'}" — review it, add images, then Save.`);
+      } catch (e) {
+        statusEl.textContent = '❌ Generation failed: ' + (e.message || 'Unknown error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '✨ Generate Story';
+      }
+    }
+
+    // POSTs each AI-generated character to the newly-created story. Runs
+    // sequentially (not Promise.all) so a failure partway through leaves a
+    // clean, predictable "first N characters saved" state instead of a
+    // scramble of interleaved requests, and reports how many made it in.
+    async function saveAiCharacters(storyId) {
+      let saved = 0;
+      for (const c of pendingAiCharacters) {
+        try {
+          await apiFetch(`/admin/stories/${storyId}/characters`, { method: 'POST', body: JSON.stringify(c) });
+          saved++;
+        } catch (e) {
+          // Individual character failure shouldn't block the rest — the
+          // story itself already saved successfully at this point.
+        }
+      }
+      pendingAiCharacters = [];
+      if (saved > 0) showToast(`✅ ${saved} AI-generated character${saved === 1 ? '' : 's'} added`);
+    }
+
+    async function openStoryModal(storyData = null, aiCharacters = null) {
+      // Always in sync with *this* call — set here (not by the caller
+      // separately) so every non-AI open path (plain "Create Story",
+      // "Edit Story") implicitly clears out any AI cast left over from a
+      // generation the admin previously abandoned without saving.
+      pendingAiCharacters = aiCharacters || [];
+
       // Reset tabs to first
       document.querySelectorAll('#storyModal .modal-tab').forEach((t, i) => t.classList.toggle('active', i === 0));
       document.querySelectorAll('#storyModal .modal-tab-content').forEach((t, i) => t.classList.toggle('active', i === 0));
@@ -3006,9 +3168,13 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           await apiFetch(`/admin/stories/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
           showToast('✅ Story updated');
         } else {
-          await apiFetch('/admin/stories', { method: 'POST', body: JSON.stringify(payload) });
+          const created = await apiFetch('/admin/stories', { method: 'POST', body: JSON.stringify(payload) });
           showToast('✅ Story created');
+          if (pendingAiCharacters.length && created?.id) {
+            await saveAiCharacters(created.id);
+          }
         }
+        pendingAiCharacters = [];
         closeModal('storyModal');
         loadStories();
       } catch (e) {}

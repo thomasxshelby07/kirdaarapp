@@ -15,7 +15,9 @@ import { ChallengeEntity } from '../database/entities/challenge.entity';
 import { ChallengeConversationEntity } from '../database/entities/challenge_conversation.entity';
 import { PaymentOrderEntity } from '../database/entities/payment-order.entity';
 import { OfferBannerEntity } from '../database/entities/offer-banner.entity';
+import { AdminSettingEntity } from '../database/entities/admin-setting.entity';
 import { RedisModule } from '../redis/redis.module';
+import { GeminiService } from './gemini.service';
 
 @Module({
   imports: [
@@ -33,11 +35,12 @@ import { RedisModule } from '../redis/redis.module';
       ChallengeConversationEntity,
       PaymentOrderEntity,
       OfferBannerEntity,
+      AdminSettingEntity,
     ]),
     RedisModule,
   ],
   controllers: [AdminController],
-  providers: [AdminService],
+  providers: [AdminService, GeminiService],
 })
 export class AdminModule {}
 

@@ -243,7 +243,13 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                   _buildCharactersRoster(story),
 
                   // ── Player Role Section ─────────────────────────────────────
-                  if (story.playerRoleName != null || story.playerRoleDescription != null) ...[
+                  // The role's "name" is always the player's own account
+                  // name now (Story Guide's "Player Role Name" field is
+                  // gone) — only the Role Description is still authored
+                  // per-story, so this section shows the account name plus
+                  // whatever description the story defines.
+                  if ((Provider.of<AuthProvider>(context, listen: false).user?.displayName?.trim().isNotEmpty ?? false) ||
+                      story.playerRoleDescription != null) ...[
                     const _SectionHeader(title: 'Your Role'),
                     const SizedBox(height: 10),
                     Container(
@@ -257,17 +263,21 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (story.playerRoleName != null)
-                            Row(
+                          Builder(builder: (_) {
+                            final playerName =
+                                Provider.of<AuthProvider>(context, listen: false).user?.displayName;
+                            if (playerName == null || playerName.trim().isEmpty) return const SizedBox.shrink();
+                            return Row(
                               children: [
                                 const Icon(Icons.person_pin_rounded, color: AppTheme.primary, size: 18),
                                 const SizedBox(width: 8),
                                 Text(
-                                  story.playerRoleName!,
+                                  playerName,
                                   style: const TextStyle(color: AppTheme.primary, fontWeight: FontWeight.bold, fontSize: 15),
                                 ),
                               ],
-                            ),
+                            );
+                          }),
                           if (story.playerRoleDescription != null) ...[
                             const SizedBox(height: 8),
                             Text(
@@ -419,7 +429,11 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
   // ── Cast & Characters Roster ──────────────────────────────────────────────
 
   Widget _buildCharactersRoster(Story story) {
-    final hasPlayer = story.playerRoleName != null && story.playerRoleName!.trim().isNotEmpty;
+    // The player's own roster card now always uses their real account name
+    // — stories no longer author a fixed "Your Role Name," so there's
+    // nothing per-story to fall back to or be missing here.
+    final playerName = Provider.of<AuthProvider>(context, listen: false).user?.displayName;
+    final hasPlayer = playerName != null && playerName.trim().isNotEmpty;
     if (story.allCharacters.isEmpty && !hasPlayer) return const SizedBox.shrink();
 
     final totalCount = story.allCharacters.length + (hasPlayer ? 1 : 0);
@@ -473,7 +487,7 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(
-                              story.playerRoleName!,
+                              playerName!,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(

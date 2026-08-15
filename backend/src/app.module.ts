@@ -18,6 +18,7 @@ import { LimitedOfferEntity } from './database/entities/limited-offer.entity';
 import { PaymentOrderEntity } from './database/entities/payment-order.entity';
 import { CommentEntity } from './database/entities/comment.entity';
 import { OfferBannerEntity } from './database/entities/offer-banner.entity';
+import { AdminSettingEntity } from './database/entities/admin-setting.entity';
 import { AuthModule } from './auth/auth.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { OrchestratorModule } from './orchestrator/orchestrator.module';
@@ -122,6 +123,7 @@ const LOAD_CHAT_MODULES = WORKLOAD_ROLE === 'all' || WORKLOAD_ROLE === 'chat';
               PaymentOrderEntity,
               CommentEntity,
               OfferBannerEntity,
+              AdminSettingEntity,
             ],
             synchronize: true, // Auto-create tables for development
             ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
@@ -157,6 +159,7 @@ const LOAD_CHAT_MODULES = WORKLOAD_ROLE === 'all' || WORKLOAD_ROLE === 'chat';
               PaymentOrderEntity,
               CommentEntity,
               OfferBannerEntity,
+              AdminSettingEntity,
             ],
             synchronize: true,
             extra: pgPoolExtra,
@@ -185,6 +188,7 @@ const LOAD_CHAT_MODULES = WORKLOAD_ROLE === 'all' || WORKLOAD_ROLE === 'chat';
             PaymentOrderEntity,
             CommentEntity,
             OfferBannerEntity,
+            AdminSettingEntity,
           ],
           synchronize: true,
         };

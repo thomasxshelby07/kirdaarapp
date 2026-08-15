@@ -11,7 +11,22 @@ import {
   Query,
 } from '@nestjs/common';
 import { AdminService } from './admin.service';
-import { IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { GeminiService } from './gemini.service';
+import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+
+export class GenerateAiStoryDto {
+  @IsString()
+  prompt: string;
+
+  @IsBoolean()
+  @IsOptional()
+  includeScenes?: boolean;
+}
+
+export class SetGeminiKeyDto {
+  @IsString()
+  key: string;
+}
 
 export class UpdateUserStatusDto {
   @IsEnum(['active', 'suspended'])
@@ -56,7 +71,10 @@ export class AdjustCoinsDto {
 
 @Controller('admin')
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly geminiService: GeminiService,
+  ) {}
 
   private checkAuth(secret: string) {
     const adminSecret = process.env.ADMIN_SECRET || 'kirdar_admin_2024';
@@ -202,6 +220,32 @@ export class AdminController {
   async getStoryStats(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
     this.checkAuth(secret);
     return this.adminService.getContentStats(id);
+  }
+
+  // ─── AI Story Generation (Gemini) ──────────────────────────────────────
+
+  // Never returns the stored key itself — only whether one is configured —
+  // so a saved key can't be read back out over HTTP once set.
+  @Get('settings/gemini-api-key')
+  async getGeminiKeyStatus(@Headers('x-admin-secret') secret: string) {
+    this.checkAuth(secret);
+    return { configured: await this.geminiService.hasApiKey() };
+  }
+
+  @Put('settings/gemini-api-key')
+  async setGeminiKey(@Headers('x-admin-secret') secret: string, @Body() body: SetGeminiKeyDto) {
+    this.checkAuth(secret);
+    await this.geminiService.setApiKey(body.key);
+    return { configured: true };
+  }
+
+  @Post('ai/generate-story')
+  async generateAiStory(@Headers('x-admin-secret') secret: string, @Body() body: GenerateAiStoryDto) {
+    this.checkAuth(secret);
+    return this.geminiService.generateStory({
+      prompt: body.prompt,
+      includeScenes: body.includeScenes !== false,
+    });
   }
 
   // ─── Challenges CRUD ──────────────────────────────────────────────────────

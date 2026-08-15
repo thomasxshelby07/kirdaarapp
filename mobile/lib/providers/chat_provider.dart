@@ -333,6 +333,30 @@ class ChatProvider extends ChangeNotifier {
     });
 
     _socketService.onError((data) {
+      // The server sends this exact message from one place only —
+      // triggerAITurn's inFlightTurns lock check in chat.gateway.ts —
+      // meaning a real reply genuinely IS still being generated right now
+      // and this particular request was just the redundant one (a duplicate
+      // join_conversation retry, a double-tap that slipped through, etc.).
+      // This is NOT a failure of the actual in-progress turn. Treating it
+      // like one — wiping the live streaming text, flipping isGenerating to
+      // false, and popping a scary "Something went wrong" banner — is what
+      // caused three compounding bugs: (1) a message that was rendering
+      // correctly would suddenly blank out mid-stream ("compression/
+      // shrinking" bug) even though the real turn was fine and about to
+      // finish normally; (2) with isGenerating wrongly false, the error
+      // banner's Retry button called regenerate() — starting a genuinely
+      // SECOND turn on top of the still-running first one, which is exactly
+      // how the same story beat ended up appearing twice ("repeated
+      // content" bug); (3) tapping a hint chip right after silently no-oped
+      // because sendMessage()'s isGenerating guard was now lying about
+      // whether a turn was active. The correct handling for this specific
+      // message is to do nothing at all — the real turn's own
+      // ai_message_end (or, worst case, the generation watchdog below) will
+      // resolve things normally on its own.
+      if ((data['message']?.toString() ?? '').toLowerCase().contains('please wait for the current reply')) {
+        return;
+      }
       _cancelGenerationWatchdog();
       _isGenerating = false;
       // A turn that streamed some real partial content and THEN failed
@@ -430,11 +454,29 @@ class ChatProvider extends ChangeNotifier {
 
     if (!hardFailure && !_hasRetriedConnect) {
       _hasRetriedConnect = true;
-      // Don't disconnect/recreate — the existing socket may complete its
-      // handshake at any moment. Just make sure the join actually lands
-      // (in case the socket connected but our first emit raced the
-      // connect event) and give it a longer second window.
-      _socketService.joinStory(story.id);
+      // Real root cause of the intermittent "Please wait for the current
+      // reply to finish" error firing on a completely fresh story open (no
+      // prior message ever sent): if the socket had already finished
+      // connecting by the time this 15s timeout fired — genuinely likely,
+      // since the socket is pre-warmed from the splash/catalog screens —
+      // the ORIGINAL join_conversation emit already reached the server and
+      // is simply waiting on a slower-than-usual response (a cold DB
+      // connection, first-turn LLM generation taking longer than 15s,
+      // etc.). Re-sending join_conversation in that case doesn't "retry" a
+      // stuck connection — it dispatches a genuine SECOND
+      // join_conversation to a server that's already mid-way through
+      // handling the first one, which (for a brand-new conversation) can
+      // trigger a second, redundant first-turn generation attempt that the
+      // server correctly rejects via its inFlightTurns lock — but that
+      // rejection used to surface to the player as a scary, confusing error
+      // for what was actually a perfectly healthy in-progress turn. Only
+      // re-emit the join here if the socket genuinely never finished
+      // connecting; if it's already connected, just extend the wait — the
+      // real story_intro (or the server's own turn watchdog, worst case) is
+      // still coming.
+      if (!_socketService.isConnected) {
+        _socketService.joinStory(story.id);
+      }
       _connectTimeout = Timer(const Duration(seconds: 20), () => _onConnectTimeout(story, token));
       return;
     }
@@ -529,10 +571,26 @@ class ChatProvider extends ChangeNotifier {
 
   Future<void> _loadCachedSnapshot(Story story) async {
     try {
+      // Real root cause of "the initial message displays correctly, then
+      // gets replaced/disappears shortly after": this read is deliberately
+      // NOT awaited by initConversation() (it's meant to paint instantly
+      // while the real socket round trip is still in flight), but
+      // SharedPreferences.getInstance()/getString() still cross a platform
+      // channel and can occasionally lose the race to an ALREADY-WARM
+      // socket's real story_intro (the socket is pre-connected from the
+      // splash/catalog screens specifically so it's fast). When that
+      // happens, this stale cached snapshot would land AFTER the real one
+      // and call _applyStoryIntroPayload again, which unconditionally
+      // clears and rebuilds _messages/_storyItems — silently stomping fresh,
+      // correct, live data with old cached data. Bail out if the real intro
+      // already landed (it's the only thing that sets _conversationId).
+      if (_conversationId != null) return;
       final prefs = await SharedPreferences.getInstance();
+      if (_conversationId != null) return;
       final raw = prefs.getString('$_cachePrefix${story.id}');
-      if (raw == null) return;
+      if (raw == null || _conversationId != null) return;
       final data = jsonDecode(raw) as Map<String, dynamic>;
+      if (_conversationId != null) return;
       _applyStoryIntroPayload(story, data, isCache: true);
     } catch (_) {
       // Corrupt/incompatible cache entry — ignore. Real data is still coming.
