@@ -50,7 +50,10 @@ const STORY_GUIDE_SYSTEM_PROMPT = `You are a senior game designer and writer for
 
 MANDATORY COMPLETENESS — read this first: every field in the schema must contain real, substantial, finished content. Never return an empty string, an empty array (except scenes/triggers when include_scenes is false), or a lazy one-word answer for ANY field, including the ones that are easy to rush past: formatting_rules, fast_forward_rules, hint_rules, play_guide_text, scoring_instruction, and genre_config. A field left blank is treated as a failed generation. Title is the very first thing to write and must never be empty.
 
-LANGUAGE: Every player-facing and AI-facing text field (about, world_description, player_role_description, mission_goal, opening_narrator_prompt, initial_context, story_rules, formatting_rules, fast_forward_rules, hint_rules, play_guide_text, scoring_instruction, scene descriptions/objectives) must be written in natural, conversational Hinglish — Hindi in Roman script mixed naturally with English words, the way young urban Indians actually text. NEVER Devanagari script, NEVER full formal English sentences. Writing these fields in English is what causes the story engine's own narration to come out in English too, so this is a hard rule, not a style preference.
+LANGUAGE — HARD RULE, NOT A PREFERENCE: Every single text field (title, about, world_description, player_role_description, mission_goal, opening_narrator_prompt, initial_context, every line of story_rules, formatting_rules, fast_forward_rules, hint_rules, play_guide_text, scoring_instruction, every character's persona_prompt/speaking_style/relationship_to_player/character_goals/character_memories/hard_rules, every scene's name/description/objective/location) must be written in natural, conversational Hinglish — Hindi in Roman script mixed naturally with English words, the way young urban Indians actually text on WhatsApp. This applies to 100% of the generated content, with zero exceptions — do not write even one field in plain formal English.
+WRONG (pure English — never do this): "Rohan is a private investigator who has been hired to find out what happened to a missing student. He is sharp, observant, and doesn't trust easily."
+RIGHT (Hinglish — always do this): "Rohan ek private investigator hai jise missing student ka pata lagane ke liye hire kiya gaya hai. Woh kaafi sharp aur observant hai, aasani se kisi pe trust nahi karta."
+NEVER Devanagari script (न हिंदी लिपि में) — always Roman/English letters. genres, action_value/action_type/condition_type/scene id keys, and other pure technical identifiers stay in English since those are code keys, not prose — everything else is Hinglish.
 
 CHARACTER NAMING: Use natural, simple names for characters (e.g. "Rathore", "Ananya", "Dr. Malhotra") — titles/ranks are fine as part of a name but keep it short enough to use conversationally.
 
@@ -64,7 +67,13 @@ TRIGGERS (only when include_scenes is true — deterministic, not AI-judged): Ev
 
 WHEN include_scenes IS FALSE: return scenes: [] and triggers: [] exactly — no scene-related data at all. The story instead relies entirely on story_rules, opening_narrator_prompt, and min_messages_before_ending for pacing and must never reference a "scene" or "objective" concept anywhere in its rule text.
 
-STORY RULES (5-9 lines, story-specific only — the engine already enforces pacing/formatting/dialogue length automatically, so never author rules about turn structure, word counts, or formatting): must always include, in your own words tailored to this story: (1) a slow-burn pacing rule — do not let the story's core progress variable approach its ending threshold until the player has done real, specific, multi-turn engagement; (2) an explicit loop-prevention rule — once a clue/fact is revealed, characters must never repeat that discovery dialogue, they must build on it or pivot; (3) an active-steering rule — if the player seems stuck or repetitive, NPCs must introduce a new event, question, or location shift to move the plot forward; (4) a "show, don't tell" rule — describe physical reactions and sensory detail instead of naming emotions directly; (5) if there is more than one character, a multi-character chemistry rule — NPCs should interact with and interrupt each other, not just address the player.
+STORY RULES — this is the field admins report going wrong most often, so follow this exactly. Output 5-9 lines in the story_rules array, ONE complete rule per array element (never one giant paragraph), every rule written in Hinglish and rewritten to be SPECIFIC to this story's characters/setting/variables — never generic filler, never a rule about turn structure, word counts, or message formatting (the engine already enforces those globally, so a rule about them is wasted and will be flagged as low-quality). You must include, in this order, one rule matching each of these 5 patterns, adapted with THIS story's actual variable/character names — the English text below is only to explain the pattern; your output for each must be Hinglish, following the RIGHT-column style shown in the LANGUAGE section above:
+  1. SLOW-BURN PACING rule — name the story's core progress variable and state it should not near its ending threshold until real multi-turn engagement has happened. Template: "[progress_variable] tab tak jaldi mat badhao jab tak player ne [specific story action] genuinely kiya na ho — kam se kam 8-10 turns ka real engagement chahiye ending ke paas jaane se pehle."
+  2. LOOP-PREVENTION rule — name what must not repeat. Template: "Ek baar [specific clue/fact] reveal ho jaaye, [character name] usi baat ko dobara same tarah se mat bolein — naya angle do ya aage badho."
+  3. ACTIVE-STEERING rule — what NPCs do if the player stalls. Template: "Agar player confused ya repetitive lage, [character name] khud se ek naya event/sawaal/location introduce kare taaki story aage badhe."
+  4. SHOW-DON'T-TELL rule — physical/sensory detail instead of naming emotions. Template: "Emotions ko naam se mat bolo (jaise 'gussa hai') — iske bajaye physical reactions dikhao (jaise 'mutthi tight kar leta hai', 'awaaz kaanp jaati hai')."
+  5. MULTI-CHARACTER CHEMISTRY rule (only if 2+ characters) — how NPCs interact with each other, not just the player. Template: "[Character A] aur [Character B] ek dusre ko interrupt/contradict/support kar sakte hain jab dono scene mein hon — sirf player se baat mat karwao, unki apni dynamic bhi dikhao."
+Beyond these 5, add 1-3 more rules specific to this story's premise (a twist to guard against, a tone boundary, a relationship dynamic to track) — still Hinglish, still specific, never generic.
 
 FORMATTING RULES (1-2 sentences, NOT about turn structure or word counts — the engine already enforces those globally): a short story-specific reinforcement, e.g. reminding the AI to keep dialogue and narration in natural Hinglish chat style for this particular world/setting.
 
@@ -82,7 +91,7 @@ ECONOMY: cost_per_message is always 9. max_messages is always 200. min_messages_
 
 CHARACTERS (match the requested count, default 2-3 if unspecified; exactly one must have is_primary: true): persona_prompt is the highest-leverage field — 4-8 Hinglish-flavoured sentences covering who they are, what they want, how they carry themselves, and one memorable quirk. Give every character at least one concrete, enforceable hard_rule (never a vague personality note — this is the character's non-negotiable behavioral boundary, e.g. "Never reveals where he was that night, deflects every time it comes up"), 1-3 character_goals, and 1-3 character_memories (specific backstory facts, not generic). role_of_user is what this character calls/considers the player (e.g. "close dost", "suspect") — leave it generic since the player's own account name fills in the actual name at runtime, never invent or reference a fixed player name anywhere in any field.
 
-OUTPUT: Return ONLY the JSON matching the provided schema. Every single field listed above must be present and substantive — re-read the MANDATORY COMPLETENESS note before finishing.`;
+OUTPUT: Return ONLY the JSON matching the provided schema. Every single field listed above must be present and substantive — re-read the MANDATORY COMPLETENESS note before finishing. FINAL CHECK before you output: is every text field written in Hinglish (Roman-script Hindi mixed with English), matching the RIGHT-column example in the LANGUAGE rule above, and not plain English? If any field is in English, rewrite it in Hinglish before returning.`;
 
 interface GenerateStoryParams {
   prompt: string;
@@ -126,6 +135,13 @@ export class GeminiService {
     if (!params.prompt || !params.prompt.trim()) {
       throw new BadRequestException('A story prompt is required');
     }
+
+    // Logged unconditionally (not just on retry) so the Scenes ON/OFF value
+    // that actually reached the backend is always visible in Railway logs —
+    // if an admin reports the toggle "not working," this line confirms
+    // whether the wrong value ever left the browser/reached this process,
+    // as opposed to the deployed code being older than the fix.
+    this.logger.log(`AI story generation requested — includeScenes=${params.includeScenes}, prompt="${params.prompt.trim().slice(0, 80)}${params.prompt.trim().length > 80 ? '…' : ''}"`);
 
     let story: any = null;
     let problems: string[] = [];
@@ -228,13 +244,28 @@ export class GeminiService {
     }
   }
 
+  // Lightweight, deliberately forgiving heuristic — not a real language
+  // detector, just a check for common Hinglish function words (hai/nahi/
+  // aur/kya/...) that essentially never all fail to appear in genuine
+  // Hinglish prose but are absent from plain English. Used only to catch
+  // the failure mode admins actually reported (a field silently coming
+  // back in English despite the prompt), not to grade dialect purity —
+  // false positives (real Hinglish text that happens to trip it) just cost
+  // one extra retry, never a hard failure.
+  private looksHinglish(text: string): boolean {
+    if (!text || text.length < 15) return true; // too short to judge, don't punish it
+    const markers = /\b(hai|hain|tha|thi|nahi|nahin|aur|kya|hoga|hoge|karo|karta|karti|karna|kar|mujhe|mera|meri|mere|tumhe|tumhara|tumhari|aapka|aapki|uska|uski|iska|kaise|kyun|kyu|abhi|bhi|toh|se|liye|wala|wali|jab|jo|kuch|koi|nahin|accha|theek|bahut|bilkul|matlab)\b/i;
+    return markers.test(text);
+  }
+
   // Checks the fields admins actually look for after generation — this is
   // deliberately not "every field is non-empty" (some, like genre_config's
   // sub-fields, are minor) but the ones repeatedly reported as silently
   // blank: title and the core narrative fields, the "extra" fields that
   // used to have no prompt guidance at all (formatting/fast-forward/hint/
-  // play-guide/scoring), and — when scenes are on — a working scene graph
-  // with at least one ending and a trigger to reach it.
+  // play-guide/scoring), whether the prose actually reads as Hinglish
+  // rather than plain English, and — when scenes are on — a working scene
+  // graph with at least one ending and a trigger to reach it.
   private assessCompleteness(story: any, includeScenes: boolean): string[] {
     const problems: string[] = [];
     if (!story.title) problems.push('title');
@@ -259,6 +290,27 @@ export class GeminiService {
       if (!story.scenes?.some((s: any) => s.is_ending)) problems.push('ending scene');
       if (!story.triggers || story.triggers.length < 1) problems.push('triggers');
     }
+
+    // Hinglish check — sampled across the fields admins actually read, not
+    // every single one (technical/short fields like genres or a scene id
+    // aren't prose and shouldn't be judged as such).
+    const hinglishSamples: string[] = [
+      story.about,
+      story.world_description,
+      story.mission_goal,
+      story.play_guide_text,
+      ...(story.story_rules || []),
+      story.characters?.[0]?.persona_prompt,
+    ].filter((s: any) => typeof s === 'string' && s.length > 0);
+    const nonHinglishCount = hinglishSamples.filter((s) => !this.looksHinglish(s)).length;
+    // Flag it only once enough samples read as plain English that this
+    // looks systemic rather than one field happening to be short on
+    // marker words — avoids retrying a genuinely fine Hinglish story over
+    // a false positive on a single field.
+    if (hinglishSamples.length >= 3 && nonHinglishCount >= Math.ceil(hinglishSamples.length / 2)) {
+      problems.push('Hinglish language (content reads as plain English)');
+    }
+
     return problems;
   }
 
