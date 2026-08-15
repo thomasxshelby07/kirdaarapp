@@ -379,11 +379,11 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-  Future<bool> completeOnboarding({required int age, required String gender, required int avatarIndex}) async {
+  Future<bool> completeOnboarding({required String displayName, required int age, required String gender, required int avatarIndex}) async {
     _isLoading = true;
     notifyListeners();
     try {
-      final success = await updateProfile(age: age, gender: gender, avatarIndex: avatarIndex);
+      final success = await updateProfile(displayName: displayName, age: age, gender: gender, avatarIndex: avatarIndex);
       if (success) {
         startProfilePolling();
       }
