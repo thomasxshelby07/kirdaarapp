@@ -9,4 +9,6 @@
 - [x] Upgrade Chat and Challenge AppBars with premium glassmorphism
 - [x] Add Exit Conditions ON/OFF toggle option to AI Story Generator in Admin Panel and GeminiService API
 - [x] Style active/inactive states for Scenes/Exit Conditions and Stories List filter buttons in Admin Panel
+- [x] Increase server and client turn watchdogs to 45s / 55s to support slow LLMs on OpenRouter
+- [x] Redesign AI Hint Generator to strictly output first-person dialogue option choices
 - [ ] Compile and verify client APK (Waiting for user request to build)

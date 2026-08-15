@@ -37,8 +37,8 @@ class ChatProvider extends ChangeNotifier {
   String _revealBuffer = '';
   Timer? _revealTicker;
   Map<String, dynamic>? _pendingEndData;
-  static const int _revealCharsPerTick = 8;
-  static const Duration _revealTickInterval = Duration(milliseconds: 13);
+  static const int _revealCharsPerTick = 25;
+  static const Duration _revealTickInterval = Duration(milliseconds: 10);
 
   // Challenge mode
   int _progressValue = 0;
