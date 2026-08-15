@@ -31,6 +31,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
   final _phoneController = TextEditingController();
   final _otpController = TextEditingController();
   final _ageController = TextEditingController();
+  final _otpFocusNode = FocusNode();
   String? _gender;
   int? _avatarIndex = 0;
   String? _errorMessage;
@@ -62,17 +63,13 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
     _phoneController.dispose();
     _otpController.dispose();
     _ageController.dispose();
+    _otpFocusNode.dispose();
     super.dispose();
   }
 
   Future<void> _sendOtp() async {
-    final name = _nameController.text.trim();
     final phoneNum = _phoneController.text.trim();
 
-    if (name.isEmpty) {
-      setState(() => _errorMessage = 'Please enter your name');
-      return;
-    }
     if (phoneNum.isEmpty || phoneNum.length < 10) {
       setState(() => _errorMessage = 'Please enter a valid mobile number');
       return;
@@ -103,7 +100,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
         verificationFailed: (FirebaseAuthException e) {
           setState(() {
             _isSendingOtp = false;
-            _errorMessage = e.message ?? e.code;
+            _errorMessage = friendlyErrorMessage(e, action: 'sending OTP');
           });
         },
         codeSent: (String verificationId, int? resendToken) {
@@ -121,8 +118,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
     } catch (e) {
       setState(() {
         _isSendingOtp = false;
-        final msg = e is FirebaseAuthException ? (e.message ?? e.code) : friendlyErrorMessage(e, action: 'verifying phone number');
-        _errorMessage = msg;
+        _errorMessage = friendlyErrorMessage(e, action: 'verifying phone number');
       });
     }
   }
@@ -154,8 +150,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
         throw Exception('Failed to retrieve Firebase ID token');
       }
     } catch (e) {
-      final msg = e is FirebaseAuthException ? (e.message ?? e.code) : friendlyErrorMessage(e, action: 'verifying OTP');
-      setState(() => _errorMessage = msg);
+      setState(() => _errorMessage = friendlyErrorMessage(e, action: 'verifying OTP'));
     }
   }
 
@@ -164,7 +159,6 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
     try {
       final isNewUser = await authProvider.signInWithFirebase(
         idToken: idToken,
-        displayName: _nameController.text.trim(),
       );
 
       if (mounted) {
@@ -184,9 +178,10 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
   }
 
   Future<void> _submitOnboarding() async {
+    final name = _nameController.text.trim();
     final ageStr = _ageController.text.trim();
-    if (ageStr.isEmpty || _gender == null) {
-      setState(() => _errorMessage = 'Please enter your age and select a gender');
+    if (name.isEmpty || ageStr.isEmpty || _gender == null) {
+      setState(() => _errorMessage = 'Please fill in all details');
       return;
     }
 
@@ -199,7 +194,12 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
     setState(() => _errorMessage = null);
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     try {
-      final success = await authProvider.completeOnboarding(age: age, gender: _gender!, avatarIndex: _avatarIndex ?? 0);
+      final success = await authProvider.completeOnboarding(
+        displayName: name,
+        age: age,
+        gender: _gender!,
+        avatarIndex: _avatarIndex ?? 0,
+      );
       if (success && mounted) {
         Navigator.pushReplacement(context, fastRoute(const CatalogScreen()));
       }
@@ -364,8 +364,6 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
               const SizedBox(height: 16),
             ],
             if (_currentStep == 0) ...[
-              _field(label: 'Name', controller: _nameController, hint: 'Your name'),
-              const SizedBox(height: 14),
               const Text('Mobile Number', style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5, fontWeight: FontWeight.w600)),
               const SizedBox(height: 7),
               Row(
@@ -405,8 +403,12 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
                 ],
               ),
             ] else if (_currentStep == 1) ...[
-              _field(label: 'Verification Code', controller: _otpController, hint: 'Enter 6-digit OTP', keyboardType: TextInputType.number),
+              const Text('Verification Code', style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 8),
+              _otpInputWidget(),
             ] else ...[
+              _field(label: 'Name', controller: _nameController, hint: 'Your name'),
+              const SizedBox(height: 14),
               const Text('Choose Avatar', style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5, fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
               _avatarPicker(),
@@ -508,6 +510,139 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
           ),
         );
       }).toList(),
+    );
+  }
+
+  Widget _avatarPicker() {
+    return SizedBox(
+      height: 68,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: KirdaarAssets.avatars.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        itemBuilder: (context, index) {
+          final selected = _avatarIndex == index;
+          return PressableScale(
+            pressedScale: 0.93,
+            onTap: () => setState(() => _avatarIndex = index),
+            child: Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: selected ? AppTheme.primary : Colors.white.withOpacity(0.1), width: selected ? 2.5 : 1.5),
+                boxShadow: selected
+                    ? [BoxShadow(color: AppTheme.primary.withOpacity(0.25), blurRadius: 10, offset: const Offset(0, 3))]
+                    : null,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Transform.scale(
+                    scale: 1.18,
+                    child: AssetOrFallback(
+                      assetPath: KirdaarAssets.avatars[index],
+                      fit: BoxFit.cover,
+                      fallback: Container(
+                        color: AppTheme.surfaceElevated,
+                        child: const Icon(Icons.person_rounded, color: AppTheme.textFaint),
+                      ),
+                    ),
+                  ),
+                  if (selected)
+                    Container(
+                      color: Colors.black.withOpacity(0.15),
+                      child: const Icon(Icons.check_circle_rounded, color: AppTheme.primary, size: 22),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+  }
+
+  Widget _otpInputWidget() {
+    final code = _otpController.text;
+    return GestureDetector(
+      onTap: () {
+        _otpFocusNode.requestFocus();
+      },
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Opacity(
+            opacity: 0,
+            child: SizedBox(
+              width: 0,
+              height: 0,
+              child: TextField(
+                controller: _otpController,
+                focusNode: _otpFocusNode,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                onChanged: (val) {
+                  setState(() {});
+                  if (val.length == 6) {
+                    _verifyOtp();
+                  }
+                },
+                decoration: const InputDecoration(
+                  counterText: "",
+                ),
+              ),
+            ),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: List.generate(6, (index) {
+              String char = "";
+              if (code.length > index) {
+                char = code[index];
+              }
+              final isFocused = _otpFocusNode.hasFocus &&
+                  (code.length == index || (index == 5 && code.length == 6));
+
+              return Expanded(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  margin: EdgeInsets.only(right: index == 5 ? 0 : 8),
+                  height: 56,
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceElevated,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isFocused ? AppTheme.primary : Colors.white.withOpacity(0.07),
+                      width: isFocused ? 2 : 1,
+                    ),
+                    boxShadow: isFocused
+                        ? [
+                            BoxShadow(
+                              color: AppTheme.primary.withOpacity(0.15),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            )
+                          ]
+                        : null,
+                  ),
+                  child: Center(
+                    child: Text(
+                      char,
+                      style: const TextStyle(
+                        color: AppTheme.textHigh,
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ],
+      ),
     );
   }
 }

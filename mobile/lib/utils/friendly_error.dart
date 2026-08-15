@@ -22,6 +22,20 @@ String friendlyErrorMessage(Object error, {String action = 'that'}) {
 
   final lower = raw.toLowerCase();
 
+  // Firebase/SMS Phone Auth specific overrides to hide raw technical details
+  if (lower.contains('operation-not-allowed') || lower.contains('operation_not_allowed') || lower.contains('region enabled')) {
+    return 'SMS login is temporarily unavailable. Please try again later.';
+  }
+  if (lower.contains('blocked all requests') || lower.contains('too-many-requests') || lower.contains('unusual activity') || lower.contains('too many requests')) {
+    return 'Too many verification attempts. Please wait a few minutes and try again.';
+  }
+  if (lower.contains('invalid-phone-number') || lower.contains('invalid phone number') || lower.contains('invalid-phone')) {
+    return 'Please enter a valid 10-digit mobile number.';
+  }
+  if (lower.contains('invalid-verification-code') || lower.contains('session-expired') || lower.contains('session expired') || lower.contains('invalid-verification')) {
+    return 'Incorrect code or session expired. Please try again.';
+  }
+
   final looksTechnical = lower.contains('socketexception') ||
       lower.contains('clientexception') ||
       lower.contains('handshakeexception') ||
