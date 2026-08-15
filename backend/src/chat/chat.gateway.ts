@@ -50,7 +50,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   // triggerAITurn() below (TURN_WATCHDOG_MS) always releases the lock
   // within ~40s, well before this ever matters. This just covers the
   // pathological case where the watchdog itself somehow didn't fire.
-  private readonly STALE_LOCK_MS = 25_000;
+  private readonly STALE_LOCK_MS = 45_000;
 
   constructor(
     private readonly jwtService: JwtService,
@@ -446,7 +446,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     // WHERE inside the turn pipeline something hangs: if neither onEnd nor
     // onError has fired within TURN_WATCHDOG_MS, it force-releases the lock
     // and tells the client to retry, instead of leaving them stuck.
-    const TURN_WATCHDOG_MS = 25_000;
+    const TURN_WATCHDOG_MS = 45_000;
     let settled = false;
 
     // Real cancellation, not just "stop waiting" — plumbed all the way

@@ -2162,7 +2162,14 @@ ${historyStr}
 Hint Rules: ${story.hint_rules}
 ${hints.length > 0 ? `Already offering these options, do not repeat them: ${hints.join(' | ')}` : ''}
 
-Generate ${3 - hints.length} short, distinct hint option(s) the player could send as their next message — each one a single short line the player would actually type, NOT a description, NOT an NPC line, and NOT a narrator prompt. Write ${getChatLanguageProfile(story.language).narrationLangPhrase}. Guide without spoiling the story. Output ONLY the text option(s), one per line, no numbering, no quotes, no extra commentary.`;
+CRITICAL INSTRUCTION: Generate ${3 - hints.length} short, distinct dialog/message options (first-person messages) that the player could directly type and send as their next turn. 
+Each option must:
+1. Be a direct dialogue option written in first-person (e.g. "Mujhe lagta hai Rathore sir ko sach bata dena chahiye" or "Kya aapne student records check kiye?").
+2. NOT be general advice or abstract instructions (like "Rathore sir se poocho" or "Investigate scooter").
+3. NOT be a description, narrator beat, or NPC dialogue.
+4. Be written in natural conversational ${getChatLanguageProfile(story.language).narrationLangPhrase}.
+
+Output ONLY the raw dialogue option(s), one per line, no bullet points, no numbering, no quotes, no extra commentary.`;
 
       try {
         const raw = await this.streamLLMResponse(hintPrompt, () => {});

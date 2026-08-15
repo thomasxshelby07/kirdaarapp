@@ -180,7 +180,7 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
     this.inFlightTurns.add(key);
     const release = () => this.inFlightTurns.delete(key);
 
-    const TURN_WATCHDOG_MS = 25_000;
+    const TURN_WATCHDOG_MS = 45_000;
     let settled = false;
     const abortController = new AbortController();
 
