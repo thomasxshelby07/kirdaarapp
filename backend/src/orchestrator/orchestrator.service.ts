@@ -924,20 +924,35 @@ export class OrchestratorService {
   private applySceneEndingIfNeeded(story: StoryEntity, conversation: ConversationEntity): void {
     if (conversation.is_completed) return;
     const scene = this.getCurrentSceneData(story, conversation);
-    if (!scene?.is_ending) return;
+    if (scene?.is_ending) {
+      // Same universal pacing floor as checkTriggers() — this path covers the
+      // LLM-suggested scene_transition, which lands the player on the ending
+      // scene independently of the deterministic trigger system, so it needs
+      // its own copy of the guard rather than relying on checkTriggers having
+      // already gated it. The scene transition itself still stands (the
+      // narrative can sit in the ending scene); it just doesn't get to close
+      // out the conversation until the floor is reached.
+      const minMessagesFloor = story.min_messages_before_ending ?? this.DEFAULT_MIN_MESSAGES_BEFORE_ENDING;
+      if (conversation.message_count < minMessagesFloor) return;
 
-    // Same universal pacing floor as checkTriggers() — this path covers the
-    // LLM-suggested scene_transition, which lands the player on the ending
-    // scene independently of the deterministic trigger system, so it needs
-    // its own copy of the guard rather than relying on checkTriggers having
-    // already gated it. The scene transition itself still stands (the
-    // narrative can sit in the ending scene); it just doesn't get to close
-    // out the conversation until the floor is reached.
-    const minMessagesFloor = story.min_messages_before_ending ?? this.DEFAULT_MIN_MESSAGES_BEFORE_ENDING;
-    if (conversation.message_count < minMessagesFloor) return;
+      conversation.is_completed = true;
+      conversation.result = 'completed';
+      return;
+    }
 
-    conversation.is_completed = true;
-    conversation.result = 'completed';
+    // Fallback close-out — this is what makes a Scenes=OFF story (or a
+    // Scenes=ON story whose player never happens to land on an authored
+    // ending scene before running out of budget) actually conclude instead
+    // of silently dead-ending. Without this, a scene-less story had NO path
+    // to is_completed at all: handleUserMessage's guard rejects new
+    // messages once messages_remaining hits 0 ("This story has concluded"),
+    // but nothing had ever set is_completed/result to get there, so the
+    // player saw a generic error instead of a real ending screen. Runs
+    // every turn but only ever fires once budget is actually exhausted.
+    if (conversation.messages_remaining <= 0) {
+      conversation.is_completed = true;
+      conversation.result = 'completed';
+    }
   }
 
   private areExitConditionsMet(sceneData: Record<string, any> | null, conversation: ConversationEntity): boolean {
@@ -1132,10 +1147,11 @@ export class OrchestratorService {
     isChallenge: boolean,
     currentSceneId: string | undefined,
     activeCharNames: string,
+    playerGender: string,
   ): { worldBlock: string; fullCharsBlock: string; rulesBlock: string; outputSchema: string } {
     const storyVersion = story.updated_at ? new Date(story.updated_at).getTime() : 0;
     const charIdsKey = sceneCharacters.map((c) => c.id).join(',');
-    const cacheKey = `${story.id}::${storyVersion}::${currentSceneId || ''}::${charIdsKey}::${playerName}::${isChallenge}`;
+    const cacheKey = `${story.id}::${storyVersion}::${currentSceneId || ''}::${charIdsKey}::${playerName}::${playerGender}::${isChallenge}`;
 
     const cached = this.staticPromptCache.get(cacheKey);
     if (cached) return cached;
@@ -1163,7 +1179,8 @@ export class OrchestratorService {
       `LANGUAGE — THE SINGLE MOST IMPORTANT RULE, NO EXCEPTIONS: every line of narration AND every line of dialogue, for EVERY character, EVERY turn, must be natural conversational Hinglish (Hindi written in the Roman/English alphabet, mixed with the common English words people actually text with — "trust", "case", "please", "okay" etc. are fine, staying inside Hinglish). Never use Devanagari script. Never write a full sentence purely in English. Bad (do NOT do this): "Real father. Now." / "Bloody hell." / "Last warning." Good: "Asli baap ka naam bolo. Abhi." / "Yeh kya bakwaas hai." / "Aakhri chetavani." A character's described personality, speaking style, or "clipped/cold/minimal" tone controls sentence LENGTH and TONE only — it is never a reason to switch to English. If you catch yourself about to write an English sentence, rewrite it in Hinglish before outputting it. IMPORTANT: the WORLD & SETTING block, CHARACTER personas/goals, and STORY SO FAR summary below are internal reference notes and may themselves be written in English — that is normal and fine. But they are notes FOR YOU, never text to output. Never copy their English phrasing directly into your narration or dialogue; always re-express what they describe in your own Hinglish words.`,
       `NEVER speak, act, feel, or decide on behalf of ${playerName}. You ONLY control NPCs and the world. Concretely: never write a dialogue line attributed to "${playerName}" (e.g. never write "${playerName}: ..." or "${playerName} says: ..."). ${playerName}'s only words in this conversation are the ones they actually type — if you want to prompt a reaction from them, end the turn with an NPC's question or action directed at them instead, and let them respond on their own next turn.`,
       `NEVER repeat or paraphrase the player's exact message.`,
-      `IDENTITY: the player's name is ${playerName}. Characters who know the player should address them by that name in dialogue sometimes (e.g. "${playerName}, suno...") — not exclusively by their story role — the same way people actually say each other's names in conversation. Don't force it every line, but it should come up naturally and regularly.`,
+      `IDENTITY: the player's name is ${playerName}, gender: ${playerGender}. Characters who know the player should address them by that name in dialogue sometimes (e.g. "${playerName}, suno...") — not exclusively by their story role — the same way people actually say each other's names in conversation. Don't force it every line, but it should come up naturally and regularly.`,
+      `PLAYER GENDER GRAMMAR: this is given as ${playerGender} — never infer or guess it from the name "${playerName}" (names are not a reliable gender signal). Because you never write ${playerName}'s own first-person dialogue (see the rule above), this mostly matters for the rare cases where an NPC's line or your narration grammatically refers to ${playerName} in third person — that reference must use grammatically correct ${playerGender} Hindi/Hinglish forms (e.g. "${playerName} gaya tha" / "aaya" / "bola" for male, "${playerName} gayi thi" / "aayi" / "boli" for female). Get this right every single time it comes up, however rarely that is.`,
       `You may ONLY output: narration, dialogue, and storySuggestions. You may NOT output decisions, plot logic, or "what happens next" reasoning.`,
       `PACING: this is a fast-moving chat, not a novel. Short beats, never paragraphs. Total dialogue this turn is capped at 3 lines maximum, and 3 should be rare — most turns have exactly 1, occasionally 2. If a character has a lot to say, have them say the single most important part now and continue next turn.`,
       `HARD LENGTH CEILING — NON-NEGOTIABLE: your entire visible reply (the italic narration line(s) PLUS every dialogue line, all combined) should average around 65-80 words on a typical turn. A quieter, simpler beat landing at 35-45 words is completely fine — shorter is never a problem. What is NOT allowed is going long: NEVER exceed 90 words under any circumstances. A reply of 110+ words is a failure state — it never happens, no matter how eventful the turn feels. If what you're writing is running long, stop and cut it: end the beat, let a character's line trail off naturally, and continue the rest next turn instead of writing it all now. This applies every single turn of the conversation, not just early ones — do not let responses grow longer as the story or the context gets longer.`,
@@ -1179,6 +1196,8 @@ export class OrchestratorService {
       `INVOLVE ${playerName}: ${playerName} is the protagonist, not a spectator. Almost every turn should end in a way that pulls them in — a direct question, a reaction that clearly awaits their input, an object handed to them, a choice put in front of them. Do not end a turn with NPCs having simply finished talking to each other; the last beat should point back at ${playerName}.`,
       `NO VULGARITY OR OFFENSIVE LANGUAGE: Keep the Hinglish natural, funny, and casual (using words like "yaar", "bhai", "impress", etc.), but NEVER generate vulgar, crass, or highly offensive Hindi/Hinglish abuses or sexually colored terms (e.g. do NOT use words like "jhaat", "jhaat ke", "chutiya", "bhenchod", "gand", etc.). This is a PG-13 romance/comedy story, so keep character dialogues clean and respectful.`,
       `NEVER REPEAT DIALOGUE OR SCENES: Do NOT copy, repeat, or paraphrase dialogue lines, narration sentences, jokes, or physical actions that have ALREADY occurred in the chat history. Every response must move the story forward and introduce fresh banter. Do not repeat the opening scene or characters' initial introductions.`,
+      `PERSONALITY CONSISTENCY: every character's tone, values, and way of speaking must stay recognizably the same as their Persona/Style/Hard Rules above, turn after turn. A shy character does not suddenly become bold, a guarded character does not suddenly overshare, a hostile character does not suddenly warm up — unless something concrete just happened in THIS conversation (an event, a revelation, a promise) that would believably cause that shift. If a character's behavior visibly changes, it should be traceable to something the player or another character actually did, not a random turn-to-turn mood swing.`,
+      `CAUSE AND EFFECT: treat what just happened in the last 1-2 turns as the direct cause of this turn's reactions — a character's mood, what they bring up, what they're willing to say, should visibly follow from what was just said or done, not reset to a neutral default each turn. Reference or build on STORY SO FAR / KNOWN FACTS / character memories below where relevant instead of re-establishing things from scratch.`,
       ...(story.story_rules || []),
     ];
     const rulesBlock = storyRules.map((r, i) => `${i + 1}. ${r}`).join('\n');
@@ -1251,6 +1270,14 @@ Leave out memories, world_state_updates, and scene_transition entirely when ther
     // this scene, and this player — memoized below instead of rebuilt every
     // turn; see getStaticPromptBlocks) ═══════════
     const activeCharNames = sceneCharacters.map((c) => c.name).join(', ');
+    // Sourced from the account's own profile field — never guessed from the
+    // name — so the PLAYER GENDER GRAMMAR rule inside getStaticPromptBlocks
+    // has real ground truth. Falls back to a neutral label (rather than
+    // defaulting to male/female) for the small number of accounts that
+    // haven't set this, so the model isn't told a wrong gender with false
+    // confidence — see the PLAYER GENDER GRAMMAR rule's wording, which
+    // already handles "unspecified" by not forcing gendered forms.
+    const playerGender = user.gender === 'male' || user.gender === 'female' ? user.gender : 'unspecified — use gender-neutral phrasing where Hindi grammar allows, and lean on context rather than guessing';
     const { worldBlock, fullCharsBlock, rulesBlock, outputSchema } = this.getStaticPromptBlocks(
       story,
       sceneCharacters,
@@ -1258,6 +1285,7 @@ Leave out memories, world_state_updates, and scene_transition entirely when ther
       isChallenge,
       currentSceneData?.id,
       activeCharNames,
+      playerGender,
     );
 
     // ═══════════ DYNAMIC TAIL (rebuilt every turn) ═══════════
