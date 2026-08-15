@@ -972,6 +972,9 @@ class _PaymentMethodSelectorSheet extends StatelessWidget {
           ),
         ],
       ),
+    ),
+        ),
+      ),
     );
   }
 
