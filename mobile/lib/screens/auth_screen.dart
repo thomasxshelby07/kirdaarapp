@@ -101,7 +101,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
         verificationFailed: (FirebaseAuthException e) {
           setState(() {
             _isSendingOtp = false;
-            _errorMessage = friendlyErrorMessage(e.message ?? e.code, action: 'sending OTP');
+            _errorMessage = e.message ?? e.code;
           });
         },
         codeSent: (String verificationId, int? resendToken) {
@@ -119,7 +119,8 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
     } catch (e) {
       setState(() {
         _isSendingOtp = false;
-        _errorMessage = friendlyErrorMessage(e, action: 'verifying phone number');
+        final msg = e is FirebaseAuthException ? (e.message ?? e.code) : friendlyErrorMessage(e, action: 'verifying phone number');
+        _errorMessage = msg;
       });
     }
   }
@@ -151,7 +152,8 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
         throw Exception('Failed to retrieve Firebase ID token');
       }
     } catch (e) {
-      setState(() => _errorMessage = friendlyErrorMessage(e, action: 'verifying OTP'));
+      final msg = e is FirebaseAuthException ? (e.message ?? e.code) : friendlyErrorMessage(e, action: 'verifying OTP');
+      setState(() => _errorMessage = msg);
     }
   }
 
