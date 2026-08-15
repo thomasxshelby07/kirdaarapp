@@ -146,6 +146,8 @@ export class AuthService {
       });
 
       user = await this.userRepository.save(user);
+    } else if (!user.age || !user.gender || !user.display_name || user.display_name.startsWith('User_')) {
+      isNewUser = true;
     }
 
     user.last_active = new Date();

@@ -5,6 +5,7 @@ import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/gradient_button.dart';
 import '../widgets/asset_or_fallback.dart';
+import '../widgets/pressable_scale.dart';
 import 'catalog_screen.dart';
 import '../utils/page_transitions.dart';
 import '../utils/friendly_error.dart';
@@ -31,6 +32,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
   final _otpController = TextEditingController();
   final _ageController = TextEditingController();
   String? _gender;
+  int? _avatarIndex = 0;
   String? _errorMessage;
 
   String? _verificationId;
@@ -197,7 +199,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
     setState(() => _errorMessage = null);
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     try {
-      final success = await authProvider.completeOnboarding(age: age, gender: _gender!);
+      final success = await authProvider.completeOnboarding(age: age, gender: _gender!, avatarIndex: _avatarIndex ?? 0);
       if (success && mounted) {
         Navigator.pushReplacement(context, fastRoute(const CatalogScreen()));
       }
@@ -405,6 +407,10 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
             ] else if (_currentStep == 1) ...[
               _field(label: 'Verification Code', controller: _otpController, hint: 'Enter 6-digit OTP', keyboardType: TextInputType.number),
             ] else ...[
+              const Text('Choose Avatar', style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 8),
+              _avatarPicker(),
+              const SizedBox(height: 16),
               _field(label: 'Age', controller: _ageController, hint: 'Your age', keyboardType: TextInputType.number),
               const SizedBox(height: 14),
               const Text('Gender', style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5, fontWeight: FontWeight.w600)),
