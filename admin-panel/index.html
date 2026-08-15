@@ -1760,7 +1760,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
        pendingAiCharacters and get auto-created right after the story save
        succeeds (see saveStory()). -->
   <div id="aiStoryModal" class="modal-overlay">
-    <div class="modal" style="max-width:640px;">
+    <div class="modal" style="max-width:720px;">
       <div class="modal-header">
         <h3>✨ Create Story with AI</h3>
         <button onclick="closeModal('aiStoryModal')" class="btn btn-secondary btn-sm">✕</button>
@@ -1776,10 +1776,29 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           <div id="aiGeminiKeyStatus" class="hint" style="margin-top:6px;">Checking key status…</div>
         </div>
 
+        <!-- Prompt writing guide — expanded by default the first time this
+             modal is used (see openAiStoryModal()'s localStorage check),
+             collapsible afterward so it doesn't get in the way once an
+             admin already knows the pattern. -->
+        <div class="form-group" style="background:var(--card); border:1px solid var(--border); border-radius:10px; padding:12px 14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;" onclick="toggleAiPromptGuide()">
+            <label style="margin:0;">📖 How to write a good prompt</label>
+            <span id="aiPromptGuideToggleIcon">▾</span>
+          </div>
+          <div id="aiPromptGuideBody" style="margin-top:10px; font-size:13px; line-height:1.6; color:var(--muted);">
+            <p style="margin:0 0 8px;"><strong style="color:var(--text);">Include (helps a lot):</strong> genre/mood (e.g. crime thriller, romance, horror), the setting (college campus, corporate office, small town), how many characters and their basic relationship to the player (best friend, rival, suspect, love interest), and the central conflict or goal (find out who, win someone over, survive the night). One or two sentences per point is enough.</p>
+            <p style="margin:0 0 8px;"><strong style="color:var(--text);">How detailed:</strong> 3-5 sentences is the sweet spot. A one-line prompt like "a horror story" still works but the AI has to guess everything; the more specifics you give about tone, characters, and stakes, the closer the result matches what you had in mind.</p>
+            <p style="margin:0 0 8px;"><strong style="color:var(--text);">Optional (leave out if you don't care):</strong> exact character names, specific plot twists, scene-by-scene structure, variable names, win/loss conditions — the AI invents all of this itself following the Story Guide. You're describing the premise, not authoring the mechanics.</p>
+            <p style="margin:0 0 8px;"><strong style="color:var(--text);">Good prompt shape:</strong> [genre + mood] + [setting] + [characters and their relationship to the player] + [central conflict/goal]. Mention any hard boundaries (e.g. "keep it suspenseful, not graphic") if you have them.</p>
+            <p style="margin:0; padding:10px; background:var(--bg); border-radius:8px; border:1px dashed var(--border);"><strong style="color:var(--text);">Example:</strong> <em id="aiExamplePromptText"></em>
+              <button type="button" class="btn btn-secondary btn-sm" style="margin-top:8px;" onclick="useAiExamplePrompt()">Use this example</button>
+            </p>
+          </div>
+        </div>
+
         <div class="form-group">
           <label>Describe the story you want *</label>
-          <div class="hint" style="margin-bottom:6px;">e.g. "A crime thriller with three characters, suspense, and a dark atmosphere." The AI writes the full story, every field, following the complete Story Guide rules automatically.</div>
-          <textarea id="aiStoryPrompt" class="form-control" rows="4" placeholder="Describe the story type, genre, characters, mood…"></textarea>
+          <textarea id="aiStoryPrompt" class="form-control" rows="5" placeholder="Genre + setting + characters + central conflict… see the guide above for the full pattern and an example."></textarea>
         </div>
 
         <div class="form-group">
@@ -2896,6 +2915,21 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
 
     // ── AI Story Generation modal ────────────────────────────────────────
 
+    const AI_EXAMPLE_PROMPT = "A crime thriller set on a college campus. The player's popular senior classmate disappears under mysterious circumstances — his scooty is found abandoned but still warm. Three characters: a nervous roommate hiding something, a strict but fair professor who knew the missing student well, and a local cop who's skeptical of the player's involvement. Suspenseful, dark atmosphere, slow-burn mystery — no graphic violence.";
+
+    function useAiExamplePrompt() {
+      document.getElementById('aiStoryPrompt').value = AI_EXAMPLE_PROMPT;
+    }
+
+    function toggleAiPromptGuide() {
+      const body = document.getElementById('aiPromptGuideBody');
+      const icon = document.getElementById('aiPromptGuideToggleIcon');
+      const collapsed = body.style.display === 'none';
+      body.style.display = collapsed ? 'block' : 'none';
+      icon.textContent = collapsed ? '▾' : '▸';
+      localStorage.setItem('kchat_ai_prompt_guide_collapsed', collapsed ? '' : '1');
+    }
+
     function setAiIncludeScenes(on) {
       aiIncludeScenes = on;
       document.getElementById('aiScenesOnBtn').classList.toggle('active-filter', on);
@@ -2929,6 +2963,13 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       document.getElementById('aiStoryPrompt').value = '';
       setAiIncludeScenes(true);
       document.getElementById('aiGeminiKeyInput').value = '';
+      document.getElementById('aiExamplePromptText').textContent = AI_EXAMPLE_PROMPT;
+      // Collapsed only if the admin explicitly collapsed it on a previous
+      // visit — expanded by default so a first-time user sees the guidance
+      // without an extra click.
+      const guideCollapsed = localStorage.getItem('kchat_ai_prompt_guide_collapsed') === '1';
+      document.getElementById('aiPromptGuideBody').style.display = guideCollapsed ? 'none' : 'block';
+      document.getElementById('aiPromptGuideToggleIcon').textContent = guideCollapsed ? '▸' : '▾';
       const statusEl = document.getElementById('aiGenerateStatus');
       statusEl.style.display = 'none';
       statusEl.textContent = '';
@@ -2946,17 +2987,33 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       btn.disabled = true;
       btn.textContent = '✨ Generating…';
       statusEl.style.display = 'block';
-      statusEl.textContent = 'The AI is writing the story — this can take up to a minute for a full scene graph.';
+      statusEl.textContent = 'The AI is writing the story — this can take up to 2 minutes for a full scene graph (it double-checks and retries once if anything comes back incomplete).';
+
+      const requestedScenes = aiIncludeScenes;
 
       try {
         const result = await apiFetch('/admin/ai/generate-story', {
           method: 'POST',
-          body: JSON.stringify({ prompt, includeScenes: aiIncludeScenes }),
+          body: JSON.stringify({ prompt, includeScenes: requestedScenes }),
         });
-        const { characters, ...storyFields } = result;
+        // _includeScenes/_aiWarnings are metadata from the backend, not
+        // real story fields — stripped out before handing off to the Story
+        // modal so they never end up in the save payload.
+        const { characters, _includeScenes, _aiWarnings, ...storyFields } = result;
         closeModal('aiStoryModal');
-        await openStoryModal(storyFields, Array.isArray(characters) ? characters : []);
-        showToast(`✅ AI generated "${storyFields.title || 'the story'}" — review it, add images, then Save.`);
+        await openStoryModal(storyFields, Array.isArray(characters) ? characters : [], { fromAi: true });
+
+        // Confirm the Scenes toggle actually took effect — mismatches here
+        // would mean the value never reached the backend correctly.
+        const scenesConfirm = _includeScenes === requestedScenes
+          ? `Scenes: ${requestedScenes ? 'ON' : 'OFF'} as selected.`
+          : `⚠️ Scenes setting mismatch — requested ${requestedScenes ? 'ON' : 'OFF'} but got ${_includeScenes ? 'ON' : 'OFF'}.`;
+
+        if (Array.isArray(_aiWarnings) && _aiWarnings.length) {
+          showToast(`⚠️ AI generated "${storyFields.title || 'the story'}" but left some fields thin: ${_aiWarnings.join(', ')}. Please review and fill these in before saving.`, true);
+        } else {
+          showToast(`✅ AI generated "${storyFields.title || 'the story'}" — ${scenesConfirm} Review, add images, then Save.`);
+        }
       } catch (e) {
         statusEl.textContent = '❌ Generation failed: ' + (e.message || 'Unknown error');
       } finally {
@@ -2984,7 +3041,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       if (saved > 0) showToast(`✅ ${saved} AI-generated character${saved === 1 ? '' : 's'} added`);
     }
 
-    async function openStoryModal(storyData = null, aiCharacters = null) {
+    async function openStoryModal(storyData = null, aiCharacters = null, opts = {}) {
       // Always in sync with *this* call — set here (not by the caller
       // separately) so every non-AI open path (plain "Create Story",
       // "Edit Story") implicitly clears out any AI cast left over from a
@@ -2996,7 +3053,12 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       document.querySelectorAll('#storyModal .modal-tab-content').forEach((t, i) => t.classList.toggle('active', i === 0));
 
       document.getElementById('storyFormId').value = storyData?.id || '';
-      document.getElementById('storyModalTitle').innerText = storyData ? 'Edit Story' : 'Create Story';
+      // The AI flow always opens with a fresh (id-less) storyData — labeling
+      // that case distinctly makes it unmistakable that this is the
+      // review-then-💾-Save-Story step, not a dead end after generating.
+      document.getElementById('storyModalTitle').innerText = opts.fromAi
+        ? '✨ Review AI-Generated Story — Edit & Save'
+        : storyData ? 'Edit Story' : 'Create Story';
       loadStoryStatsBar(storyData?.id || null);
 
       await ensureGenresLoaded();

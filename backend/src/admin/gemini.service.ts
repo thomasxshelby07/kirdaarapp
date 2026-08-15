@@ -6,6 +6,13 @@ import { AdminSettingEntity } from '../database/entities/admin-setting.entity';
 const GEMINI_MODEL = 'gemini-3.1-flash-lite';
 const GEMINI_API_KEY_SETTING = 'gemini_api_key';
 
+// Generation is retried automatically (not user-facing — the admin just
+// waits a bit longer) when the model's own response comes back missing or
+// visibly thin on required fields. Bounded at 2 total attempts so a bad
+// run costs at most ~2x one call's latency instead of stalling the admin
+// indefinitely. See assessCompleteness() for exactly what's checked.
+const MAX_ATTEMPTS = 2;
+
 // ─────────────────────────────────────────────────────────────────────────
 // AI Story Generation — turns one admin-written prompt ("a crime thriller
 // with three characters, suspense, dark atmosphere") into a complete,
@@ -25,13 +32,29 @@ const GEMINI_API_KEY_SETTING = 'gemini_api_key';
 // don't tell", etc.) is repeated here so a generated story is held to the
 // exact same bar as one an admin authors by hand, not a simplified
 // approximation of it.
+//
+// First pass at this (earlier in this session) left several fields
+// consistently blank — title included. Root cause, on review: the schema
+// only marked a handful of fields `required`, and several real form fields
+// (formatting_rules, fast_forward_rules, hint_rules, play_guide_text,
+// scoring_instruction, genre_config) were never even described in the
+// prompt, so the model had no guidance on what good content for them looks
+// like and left them thin or empty. This version fixes both: every content
+// field is both explained in the prompt AND marked required in the schema,
+// plus a completeness check with one automatic retry (see
+// assessCompleteness/generateStory below) so a genuinely incomplete
+// response doesn't silently reach the admin.
 // ─────────────────────────────────────────────────────────────────────────
 
-const STORY_GUIDE_SYSTEM_PROMPT = `You are a senior game designer and writer for "Kirdaar", an interactive AI chat-roleplay app. You generate complete, structured, engine-ready stories as JSON, strictly following the rules below — these are not suggestions, they are hard requirements the story engine depends on to run correctly.
+const STORY_GUIDE_SYSTEM_PROMPT = `You are a senior game designer and writer for "Kirdaar", an interactive AI chat-roleplay app. You generate complete, structured, engine-ready stories as JSON, strictly following the rules below.
 
-LANGUAGE: Every player-facing and AI-facing text field (about, world_description, player_role_description, mission_goal, opening_narrator_prompt, initial_context, story_rules, scene descriptions/objectives, play_guide_text) must be written in natural, conversational Hinglish — Hindi in Roman script mixed naturally with English words, the way young urban Indians actually text. NEVER Devanagari script, NEVER full formal English sentences. Writing these fields in English is what causes the story engine's own narration to come out in English too, so this is a hard rule, not a style preference.
+MANDATORY COMPLETENESS — read this first: every field in the schema must contain real, substantial, finished content. Never return an empty string, an empty array (except scenes/triggers when include_scenes is false), or a lazy one-word answer for ANY field, including the ones that are easy to rush past: formatting_rules, fast_forward_rules, hint_rules, play_guide_text, scoring_instruction, and genre_config. A field left blank is treated as a failed generation. Title is the very first thing to write and must never be empty.
+
+LANGUAGE: Every player-facing and AI-facing text field (about, world_description, player_role_description, mission_goal, opening_narrator_prompt, initial_context, story_rules, formatting_rules, fast_forward_rules, hint_rules, play_guide_text, scoring_instruction, scene descriptions/objectives) must be written in natural, conversational Hinglish — Hindi in Roman script mixed naturally with English words, the way young urban Indians actually text. NEVER Devanagari script, NEVER full formal English sentences. Writing these fields in English is what causes the story engine's own narration to come out in English too, so this is a hard rule, not a style preference.
 
 CHARACTER NAMING: Use natural, simple names for characters (e.g. "Rathore", "Ananya", "Dr. Malhotra") — titles/ranks are fine as part of a name but keep it short enough to use conversationally.
+
+TITLE / ABOUT / WORLD / ROLE / GOAL: title is short and evocative (2-5 words). about is a 2-3 sentence hook written for the player. world_description sets time period, place, atmosphere, and world rules — this gets injected into every AI turn. player_role_description is one line describing what the player's role/profession/position IS in this story (never a name — the player's real account name fills that in automatically). mission_goal is the headline objective shown in the story's intro card.
 
 VARIABLES (2-4 per story): Always scale every variable 0-100, regardless of what it represents — never a narrow range like 0-10. Assign each variable a role: "progress" (moves the story toward success — trust, evidence, suraag), "risk" (moves toward failure — danger, khatra, suspicion), or optionally "resource" (depletes over time). Every variable's update_hint MUST describe what makes it rise AND what makes it fall — a hint covering only one direction produces a variable that in practice only ever moves one way, which is a real bug this engine has hit before. Write update_hint in Hinglish, in-character, e.g. "Rises when the player is honest and shares evidence. Falls if the player lies or withholds something he directly asked about."
 
@@ -43,11 +66,23 @@ WHEN include_scenes IS FALSE: return scenes: [] and triggers: [] exactly — no 
 
 STORY RULES (5-9 lines, story-specific only — the engine already enforces pacing/formatting/dialogue length automatically, so never author rules about turn structure, word counts, or formatting): must always include, in your own words tailored to this story: (1) a slow-burn pacing rule — do not let the story's core progress variable approach its ending threshold until the player has done real, specific, multi-turn engagement; (2) an explicit loop-prevention rule — once a clue/fact is revealed, characters must never repeat that discovery dialogue, they must build on it or pivot; (3) an active-steering rule — if the player seems stuck or repetitive, NPCs must introduce a new event, question, or location shift to move the plot forward; (4) a "show, don't tell" rule — describe physical reactions and sensory detail instead of naming emotions directly; (5) if there is more than one character, a multi-character chemistry rule — NPCs should interact with and interrupt each other, not just address the player.
 
+FORMATTING RULES (1-2 sentences, NOT about turn structure or word counts — the engine already enforces those globally): a short story-specific reinforcement, e.g. reminding the AI to keep dialogue and narration in natural Hinglish chat style for this particular world/setting.
+
+FAST FORWARD RULES (2-4 Hinglish sentences): tells the AI how to handle a player asking to skip/summarize ahead in time for THIS story — what must be preserved (current variable values, key relationship/plot state) and what tone the time-skip summary should keep.
+
+HINT RULES (2-3 Hinglish sentences): tells the AI what a good "Hint" button suggestion looks like for THIS story — a nudge toward the player's current objective or a good next move, without ever handing over the answer or solving the scene for them.
+
+PLAY GUIDE TEXT (3-5 Hinglish sentences, written TO the player, warm and inviting): a short in-app guide explaining how to play this specific story — what kind of things they can try, what tone works, and what they're trying to achieve.
+
+SCORING INSTRUCTION (2-4 Hinglish sentences): tells the AI exactly how to judge the player's message each turn in THIS story's context — what kind of player behavior should move progress up, what should raise risk, tailored to this story's premise (not generic).
+
+GENRE CONFIG (always include as an object, never omit): max_delta_per_turn (a NUMBER, typically 5-15 — the largest a single variable should move in one AI turn), pacing (a STRING: "slow-burn", "medium", or "fast"), tone_guardrails (an ARRAY of 2-4 short strings — concrete content boundaries appropriate to this genre, e.g. "suspense over graphic violence", "romantic tension without explicit content").
+
 ECONOMY: cost_per_message is always 9. max_messages is always 200. min_messages_before_ending must be 40-60 (never lower) when include_scenes is true, or 15-30 for a shorter no-scenes story. target_message_count should be roughly 1.5x min_messages_before_ending.
 
-CHARACTERS (match the requested count, default 2-3 if unspecified; exactly one must have is_primary: true): persona_prompt is the highest-leverage field — 4-8 Hinglish-flavoured sentences covering who they are, what they want, how they carry themselves, and one memorable quirk. Give every character at least one concrete, enforceable hard_rule (never a vague personality note), 1-3 character_goals, and 1-3 character_memories (specific backstory facts, not generic). role_of_user is what this character calls/considers the player (e.g. "close dost", "suspect") — leave it generic since the player's own account name fills in the actual name at runtime, never invent or reference a fixed player name anywhere in any field.
+CHARACTERS (match the requested count, default 2-3 if unspecified; exactly one must have is_primary: true): persona_prompt is the highest-leverage field — 4-8 Hinglish-flavoured sentences covering who they are, what they want, how they carry themselves, and one memorable quirk. Give every character at least one concrete, enforceable hard_rule (never a vague personality note — this is the character's non-negotiable behavioral boundary, e.g. "Never reveals where he was that night, deflects every time it comes up"), 1-3 character_goals, and 1-3 character_memories (specific backstory facts, not generic). role_of_user is what this character calls/considers the player (e.g. "close dost", "suspect") — leave it generic since the player's own account name fills in the actual name at runtime, never invent or reference a fixed player name anywhere in any field.
 
-OUTPUT: Return ONLY the JSON matching the provided schema. Every string field should read like real, finished, ready-to-ship content — never a placeholder, never "[insert X here]".`;
+OUTPUT: Return ONLY the JSON matching the provided schema. Every single field listed above must be present and substantive — re-read the MANDATORY COMPLETENESS note before finishing.`;
 
 interface GenerateStoryParams {
   prompt: string;
@@ -92,9 +127,38 @@ export class GeminiService {
       throw new BadRequestException('A story prompt is required');
     }
 
+    let story: any = null;
+    let problems: string[] = [];
+
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      const raw = await this.callGemini(apiKey, params, attempt);
+      story = this.normalizeGeneratedStory(raw, params.includeScenes);
+      problems = this.assessCompleteness(story, params.includeScenes);
+      if (problems.length === 0) {
+        return { ...story, _includeScenes: params.includeScenes };
+      }
+      this.logger.warn(
+        `AI story generation attempt ${attempt}/${MAX_ATTEMPTS} was incomplete — missing/weak fields: ${problems.join(', ')}`,
+      );
+    }
+
+    // Exhausted retries — hand back the best attempt rather than a hard
+    // failure (a mostly-complete story the admin can patch by hand beats
+    // nothing), but flag exactly what's missing so the Admin Panel can
+    // surface it instead of the admin discovering blank fields by
+    // scrolling through every tab.
+    return { ...story, _includeScenes: params.includeScenes, _aiWarnings: problems };
+  }
+
+  private async callGemini(apiKey: string, params: GenerateStoryParams, attempt: number): Promise<any> {
+    const retrySuffix =
+      attempt > 1
+        ? '\n\nIMPORTANT: A previous attempt at this exact request left some required fields empty or too thin. This time, make sure EVERY field in the schema — especially title, story_rules, formatting_rules, fast_forward_rules, hint_rules, play_guide_text, scoring_instruction, genre_config, and characters — is fully written out with real content.'
+        : '';
+
     const userPrompt = params.includeScenes
-      ? `Generate a complete story for this request: "${params.prompt.trim()}"\n\ninclude_scenes: true — build the full scene graph (4-6 scenes) with exit conditions and deterministic triggers gating every ending, exactly as required above.`
-      : `Generate a complete story for this request: "${params.prompt.trim()}"\n\ninclude_scenes: false — return scenes: [] and triggers: [] exactly. Rely entirely on story_rules, opening_narrator_prompt, and min_messages_before_ending for structure and pacing.`;
+      ? `Generate a complete story for this request: "${params.prompt.trim()}"\n\ninclude_scenes: true — build the full scene graph (4-6 scenes) with exit conditions and deterministic triggers gating every ending, exactly as required above.${retrySuffix}`
+      : `Generate a complete story for this request: "${params.prompt.trim()}"\n\ninclude_scenes: false — return scenes: [] and triggers: [] exactly. Rely entirely on story_rules, opening_narrator_prompt, and min_messages_before_ending for structure and pacing.${retrySuffix}`;
 
     const body = {
       contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
@@ -102,7 +166,8 @@ export class GeminiService {
       generationConfig: {
         responseMimeType: 'application/json',
         responseSchema: STORY_RESPONSE_SCHEMA,
-        temperature: 0.9,
+        temperature: 0.65,
+        maxOutputTokens: 32768,
       },
     };
 
@@ -136,21 +201,65 @@ export class GeminiService {
       throw new ServiceUnavailableException(reason);
     }
 
-    const text: string | undefined = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    const candidate = data?.candidates?.[0];
+    const text: string | undefined = candidate?.content?.parts?.[0]?.text;
+    const finishReason = candidate?.finishReason;
+    if (finishReason === 'MAX_TOKENS') {
+      // The response was cut off mid-generation — JSON.parse below will
+      // almost certainly fail. Logged distinctly from a generic parse
+      // failure since the fix (raise maxOutputTokens further, or shrink
+      // the schema) is different from a genuinely malformed response.
+      this.logger.error('Gemini response was truncated (MAX_TOKENS) before completing the JSON.');
+    }
     if (!text) {
-      this.logger.error(`Gemini response had no text content: ${JSON.stringify(data)}`);
+      this.logger.error(`Gemini response had no text content (finishReason=${finishReason}): ${JSON.stringify(data).slice(0, 1000)}`);
       throw new ServiceUnavailableException('The AI did not return a story. Please try again.');
     }
 
-    let parsed: any;
     try {
-      parsed = JSON.parse(text);
+      return JSON.parse(text);
     } catch (e) {
-      this.logger.error(`Gemini response was not valid JSON: ${e}`);
-      throw new ServiceUnavailableException('The AI returned an unexpected format. Please try again.');
+      this.logger.error(`Gemini response was not valid JSON (finishReason=${finishReason}): ${text.slice(0, 500)}`);
+      throw new ServiceUnavailableException(
+        finishReason === 'MAX_TOKENS'
+          ? 'The AI response was too long and got cut off. Try a simpler prompt or turn Scenes off.'
+          : 'The AI returned an unexpected format. Please try again.',
+      );
     }
+  }
 
-    return this.normalizeGeneratedStory(parsed, params.includeScenes);
+  // Checks the fields admins actually look for after generation — this is
+  // deliberately not "every field is non-empty" (some, like genre_config's
+  // sub-fields, are minor) but the ones repeatedly reported as silently
+  // blank: title and the core narrative fields, the "extra" fields that
+  // used to have no prompt guidance at all (formatting/fast-forward/hint/
+  // play-guide/scoring), and — when scenes are on — a working scene graph
+  // with at least one ending and a trigger to reach it.
+  private assessCompleteness(story: any, includeScenes: boolean): string[] {
+    const problems: string[] = [];
+    if (!story.title) problems.push('title');
+    if (!story.about) problems.push('about');
+    if (!story.world_description) problems.push('world_description');
+    if (!story.player_role_description) problems.push('player_role_description');
+    if (!story.mission_goal) problems.push('mission_goal');
+    if (!story.opening_narrator_prompt) problems.push('opening_narrator_prompt');
+    if (!story.initial_context) problems.push('initial_context');
+    if (!story.story_rules || story.story_rules.length < 3) problems.push('story_rules');
+    if (!story.formatting_rules) problems.push('formatting_rules');
+    if (!story.fast_forward_rules) problems.push('fast_forward_rules');
+    if (!story.hint_rules) problems.push('hint_rules');
+    if (!story.play_guide_text) problems.push('play_guide_text');
+    if (!story.scoring_instruction) problems.push('scoring_instruction');
+    if (!story.genre_config) problems.push('genre_config');
+    if (!story.variables || story.variables.length < 2) problems.push('variables');
+    if (!story.characters || story.characters.length < 1) problems.push('characters');
+    if (story.characters?.some((c: any) => !c.persona_prompt || !c.hard_rules?.length)) problems.push('character detail (persona/hard rules)');
+    if (includeScenes) {
+      if (!story.scenes || story.scenes.length < 3) problems.push('scenes');
+      if (!story.scenes?.some((s: any) => s.is_ending)) problems.push('ending scene');
+      if (!story.triggers || story.triggers.length < 1) problems.push('triggers');
+    }
+    return problems;
   }
 
   // Defensive shaping — makes the response safe to hand straight to the
@@ -171,10 +280,16 @@ export class GeminiService {
       opening_narrator_prompt: str(raw.opening_narrator_prompt),
       initial_context: str(raw.initial_context),
       story_rules: arr(raw.story_rules).filter((r: any) => typeof r === 'string'),
+      formatting_rules: str(raw.formatting_rules),
       fast_forward_rules: str(raw.fast_forward_rules),
       hint_rules: str(raw.hint_rules),
       play_guide_text: str(raw.play_guide_text),
-      genre_config: raw.genre_config && typeof raw.genre_config === 'object' ? raw.genre_config : null,
+      scoring_instruction: str(raw.scoring_instruction),
+      genre_config: raw.genre_config && typeof raw.genre_config === 'object' ? raw.genre_config : {
+        max_delta_per_turn: 10,
+        pacing: 'medium',
+        tone_guardrails: [],
+      },
       cost_per_message: Number(raw.cost_per_message) || 9,
       max_messages: Number(raw.max_messages) || 200,
       min_messages_before_ending: Number(raw.min_messages_before_ending) || (includeScenes ? 45 : 20),
@@ -246,11 +361,16 @@ export class GeminiService {
 // Gemini structured-output schema — mirrors the Story Creation form fields
 // (see admin-panel/index.html's saveStory()/addVariable()/addScene()/
 // addTrigger()) closely enough that the response can populate that form
-// directly. Deliberately omits a few rarely-used fields (system_prompt,
-// initial_world_state, scene relevant_world_keys/active_character_ids/
-// choices) to keep the schema — and therefore the model's job — focused on
-// what actually matters for a working story; those stay manually editable
-// after generation for the rare story that needs them.
+// directly. Every content field the admin actually fills in by hand is
+// both in this schema's `required` list AND explained in the system
+// prompt above — a field being merely "in the schema" without prompt
+// guidance is exactly what produced blank fields in the first version of
+// this feature. Still deliberately omits pure engine-tuning knobs
+// (system_prompt, initial_world_state, win/lose thresholds, context-window
+// sizing, scene relevant_world_keys/active_character_ids/choices) — those
+// have sensible engine defaults and aren't "story content" a prompt-driven
+// generator should be guessing at; they stay manually editable after
+// generation for the rare story that needs them tuned.
 const STORY_RESPONSE_SCHEMA = {
   type: 'OBJECT',
   properties: {
@@ -263,9 +383,11 @@ const STORY_RESPONSE_SCHEMA = {
     opening_narrator_prompt: { type: 'STRING' },
     initial_context: { type: 'STRING' },
     story_rules: { type: 'ARRAY', items: { type: 'STRING' } },
+    formatting_rules: { type: 'STRING' },
     fast_forward_rules: { type: 'STRING' },
     hint_rules: { type: 'STRING' },
     play_guide_text: { type: 'STRING' },
+    scoring_instruction: { type: 'STRING' },
     genre_config: {
       type: 'OBJECT',
       properties: {
@@ -273,6 +395,7 @@ const STORY_RESPONSE_SCHEMA = {
         pacing: { type: 'STRING' },
         tone_guardrails: { type: 'ARRAY', items: { type: 'STRING' } },
       },
+      required: ['max_delta_per_turn', 'pacing', 'tone_guardrails'],
     },
     cost_per_message: { type: 'NUMBER' },
     max_messages: { type: 'NUMBER' },
@@ -368,7 +491,18 @@ const STORY_RESPONSE_SCHEMA = {
           character_memories: { type: 'ARRAY', items: { type: 'STRING' } },
           hard_rules: { type: 'ARRAY', items: { type: 'STRING' } },
         },
-        required: ['name', 'is_primary', 'persona_prompt', 'hard_rules'],
+        required: [
+          'name',
+          'is_primary',
+          'role_of_character',
+          'role_of_user',
+          'persona_prompt',
+          'speaking_style',
+          'relationship_to_player',
+          'character_goals',
+          'character_memories',
+          'hard_rules',
+        ],
       },
     },
   },
@@ -382,10 +516,17 @@ const STORY_RESPONSE_SCHEMA = {
     'opening_narrator_prompt',
     'initial_context',
     'story_rules',
+    'formatting_rules',
+    'fast_forward_rules',
+    'hint_rules',
+    'play_guide_text',
+    'scoring_instruction',
+    'genre_config',
     'cost_per_message',
     'max_messages',
     'min_messages_before_ending',
     'target_message_count',
+    'progress_metric_label',
     'variables',
     'scenes',
     'triggers',
