@@ -119,11 +119,18 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
           'name': auth.user?.displayName ?? auth.user?.username ?? '',
           // No 'contact'/'email' here on purpose — we never collect a phone
           // number today (accounts are email-based), so there's nothing of
-          // ours to prefill. Razorpay's own Standard Checkout still asks
-          // for a contact number itself (its own requirement for OTP/UPI
-          // verification, not something this app added) — see the note in
-          // ApiService.createRazorpayOrder / the conversation about this.
+          // ours to prefill.
         },
+        // Razorpay's Standard Checkout asks for a contact number by
+        // default on every payment (its own requirement, not something
+        // this app added) — confirmed via Razorpay's own docs, which
+        // expose exactly this option for suppressing it. Since we never
+        // collect a phone number (email-based accounts) and have no value
+        // to prefill anyway, hide the field outright instead of leaving
+        // the user staring at an unexplained prompt during checkout. Cards,
+        // UPI-intent and netbanking all work fine without it — Razorpay
+        // only uses it for optional payment-status SMS updates.
+        'hidden': {'contact': true},
         // Branding Razorpay's own checkout screen actually supports —
         // 'theme.color' was already set; 'backdrop_color' tints the sheet
         // behind the checkout card to match the app instead of Razorpay's
