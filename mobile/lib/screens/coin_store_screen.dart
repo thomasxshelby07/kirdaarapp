@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'; // added for Clipboard
+import 'dart:io'; // added for Platform check
+import 'dart:ui'; // added for ImageFilter
 import 'package:provider/provider.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 import '../models/wallet_models.dart';
@@ -119,10 +121,20 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
 
       if (upiAppPackage != null) {
         options['method'] = 'upi';
-        options['upi'] = {
-          'flow': 'intent',
-          'app': upiAppPackage,
-        };
+        if (Platform.isAndroid) {
+          options['upi_app_package'] = upiAppPackage;
+        } else if (Platform.isIOS) {
+          // Map package name to iOS schema
+          if (upiAppPackage.contains('phonepe')) {
+            options['preferred_upi_app'] = 'phonepe';
+          } else if (upiAppPackage.contains('paisa')) {
+            options['preferred_upi_app'] = 'gpay';
+          } else if (upiAppPackage.contains('paytm')) {
+            options['preferred_upi_app'] = 'paytm';
+          } else if (upiAppPackage.contains('upiapp')) {
+            options['preferred_upi_app'] = 'bhim';
+          }
+        }
       } else if (isQr) {
         options['method'] = 'upi';
         options['upi'] = {
@@ -332,18 +344,18 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
                         clipBehavior: Clip.none,
                         children: [
                           Transform.translate(
-                            offset: const Offset(8, 6),
+                            offset: const Offset(12, 8),
                             child: Transform.rotate(
                               angle: -0.22,
                               child: Opacity(
                                 opacity: 0.55,
-                                child: const CoinIcon(size: 38),
+                                child: const CoinIcon(size: 52),
                               ),
                             ),
                           ),
                           Transform.rotate(
                             angle: 0.16,
-                            child: const CoinIcon(size: 42),
+                            child: const CoinIcon(size: 60),
                           ),
                         ],
                       ),
@@ -472,7 +484,7 @@ class _CoinPackCard extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(12, hasBadge ? 16 : 12, 12, 12),
           child: Row(
             children: [
-              const CoinIcon(size: 34),
+              const CoinIcon(size: 44),
               const SizedBox(width: 12),
               Expanded(
                 child: Row(
@@ -574,7 +586,7 @@ class _LimitedOfferCard extends StatelessWidget {
           ),
           child: Row(
             children: [
-              const GlowCoin(size: 46),
+              const GlowCoin(size: 56),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -665,19 +677,26 @@ class _PaymentMethodSelectorSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppTheme.background,
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(24),
-          topRight: Radius.circular(24),
-        ),
-        border: Border(
-          top: BorderSide(color: Colors.white10, width: 1),
-        ),
+    return ClipRRect(
+      borderRadius: const BorderRadius.only(
+        topLeft: Radius.circular(24),
+        topRight: Radius.circular(24),
       ),
-      padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.of(context).padding.bottom + 20),
-      child: Column(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: Container(
+          decoration: BoxDecoration(
+            color: AppTheme.background.withOpacity(0.85),
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(24),
+              topRight: Radius.circular(24),
+            ),
+            border: Border(
+              top: BorderSide(color: Colors.white.withOpacity(0.12), width: 1),
+            ),
+          ),
+          padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.of(context).padding.bottom + 20),
+          child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -844,6 +863,22 @@ class _PaymentMethodSelectorSheet extends StatelessWidget {
             onTap: () => onMethodSelected('intent', 'com.google.android.apps.nbu.paisa.user'),
           ),
 
+          // Paytm
+          _buildMethodRow(
+            icon: Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: const Color(0xFF00b9f5),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              alignment: Alignment.center,
+              child: const Text('Paytm', style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w900)),
+            ),
+            label: 'Paytm',
+            onTap: () => onMethodSelected('intent', 'net.one97.paytm'),
+          ),
+
           // Pay with other UPI apps (default standard chooser)
           _buildMethodRow(
             icon: Container(
@@ -949,9 +984,12 @@ class _PaymentMethodSelectorSheet extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.02),
+        color: isRecommended ? AppTheme.primary.withOpacity(0.04) : Colors.white.withOpacity(0.02),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withOpacity(0.05)),
+        border: Border.all(
+          color: isRecommended ? AppTheme.primary.withOpacity(0.4) : Colors.white.withOpacity(0.05),
+          width: isRecommended ? 1.2 : 1.0,
+        ),
       ),
       child: ListTile(
         onTap: onTap,

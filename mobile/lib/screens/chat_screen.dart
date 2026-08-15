@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'dart:ui'; // added for ImageFilter
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:share_plus/share_plus.dart';
 import '../providers/chat_provider.dart';
@@ -528,25 +529,28 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
 
   Widget _buildAppBar(BuildContext context, ChatProvider chat, story, primaryChar,
       String? headerImageUrl, bool isChallenge) {
-    return Container(
-      padding: EdgeInsets.only(
-        top: MediaQuery.of(context).padding.top + 6,
-        bottom: 10,
-        left: 4,
-        right: 12,
-      ),
-      decoration: BoxDecoration(
-        color: AppTheme.surface.withOpacity(0.97),
-        border: Border(bottom: BorderSide(color: Colors.white.withOpacity(0.06))),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.25),
-            blurRadius: 12,
-            offset: const Offset(0, 2),
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Container(
+          padding: EdgeInsets.only(
+            top: MediaQuery.of(context).padding.top + 6,
+            bottom: 10,
+            left: 4,
+            right: 12,
           ),
-        ],
-      ),
-      child: Row(
+          decoration: BoxDecoration(
+            color: AppTheme.surface.withOpacity(0.82),
+            border: Border(bottom: BorderSide(color: Colors.white.withOpacity(0.06))),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.25),
+                blurRadius: 12,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Row(
         children: [
           // Back button
           IconButton(
@@ -697,7 +701,7 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }

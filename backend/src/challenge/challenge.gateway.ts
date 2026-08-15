@@ -180,10 +180,33 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
     this.inFlightTurns.add(key);
     const release = () => this.inFlightTurns.delete(key);
 
+    const TURN_WATCHDOG_MS = 25_000;
+    let settled = false;
+    const abortController = new AbortController();
+
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(watchdog);
+      release();
+    };
+
+    const watchdog = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      this.logger.warn(
+        `Challenge turn watchdog fired for conversation ${key} — forcing release and cancelling the underlying generation`,
+      );
+      abortController.abort();
+      release();
+      client.emit('error', { message: 'That reply is taking longer than expected. Please try again.' });
+    }, TURN_WATCHDOG_MS);
+
     this.challengeEngine.processTurn({
       challengeConversationId: data.challenge_conversation_id,
       userId,
       userText: data.text,
+      signal: abortController.signal,
       onChunk: (chunk) => {
         client.emit('challenge_message_chunk', {
           challenge_conversation_id: key,
@@ -191,6 +214,7 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
         });
       },
       onEnd: (result) => {
+        finish();
         client.emit('challenge_message_end', {
           challenge_conversation_id: key,
           full_text: result.fullText,
@@ -203,11 +227,10 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
           is_completed: result.isCompleted,
           result: result.result,
         });
-        release();
       },
       onError: (errMessage) => {
+        finish();
         client.emit('error', { message: errMessage });
-        release();
       },
     });
   }

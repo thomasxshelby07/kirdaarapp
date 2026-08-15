@@ -52,8 +52,9 @@ export class ChallengeEngineService {
     onChunk: (chunk: string) => void;
     onEnd: (data: ChallengeTurnResult) => void;
     onError: (errMessage: string) => void;
+    signal?: AbortSignal;
   }) {
-    const { challengeConversationId, userId, userText, onChunk, onEnd, onError } = params;
+    const { challengeConversationId, userId, userText, onChunk, onEnd, onError, signal } = params;
 
     try {
       const conversation = await this.conversationRepo.findOne({
@@ -125,7 +126,7 @@ export class ChallengeEngineService {
 
       let fullText = '';
       try {
-        fullText = await this.llmClient.streamCompletion(prompt, filteredOnChunk);
+        fullText = await this.llmClient.streamCompletion(prompt, filteredOnChunk, signal);
       } catch (e) {
         this.logger.warn('Challenge LLM call failed, using offline fallback: ' + e);
         fullText = this.simulateResponse(userText, onChunk);

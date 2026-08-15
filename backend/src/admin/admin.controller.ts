@@ -22,6 +22,10 @@ export class GenerateAiStoryDto {
   @IsOptional()
   includeScenes?: boolean;
 
+  @IsBoolean()
+  @IsOptional()
+  includeExitConditions?: boolean;
+
   // Which language the ENTIRE generated story (narration + every
   // character's dialogue) should be written in. Optional — defaults to
   // 'hinglish' in GeminiService.generateStory so existing admin-panel
@@ -254,6 +258,7 @@ export class AdminController {
       prompt: body.prompt,
       includeScenes: body.includeScenes !== false,
       language: body.language || 'hinglish',
+      includeExitConditions: body.includeExitConditions !== false,
     });
   }
 

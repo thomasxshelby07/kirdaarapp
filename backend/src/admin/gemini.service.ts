@@ -69,8 +69,8 @@ const FIELD_LIST =
 const LANGUAGE_PROFILES: Record<string, LanguageProfile> = {
   hinglish: {
     label: 'Hinglish',
-    descriptor: 'Hinglish (Roman-script Hindi mixed with English)',
-    instruction: `LANGUAGE — HARD RULE, NOT A PREFERENCE: Every single text field (${FIELD_LIST}) must be written in natural, conversational Hinglish — Hindi in Roman script mixed naturally with English words, the way young urban Indians actually text on WhatsApp. This applies to 100% of the generated content, with zero exceptions — do not write even one field in plain formal English.
+    descriptor: 'Hinglish (Hindi in Roman script)',
+    instruction: `LANGUAGE — HARD RULE, NOT A PREFERENCE: Every single text field (${FIELD_LIST}) must be written in natural, conversational Hinglish — Hindi in Roman script, the way young urban Indians actually text on WhatsApp. This applies to 100% of the generated content, with zero exceptions — do not write even one field in plain formal English.
 WRONG (pure English — never do this): "Rohan is a private investigator who has been hired to find out what happened to a missing student. He is sharp, observant, and doesn't trust easily."
 RIGHT (Hinglish — always do this): "Rohan ek private investigator hai jise missing student ka pata lagane ke liye hire kiya gaya hai. Woh kaafi sharp aur observant hai, aasani se kisi pe trust nahi karta."
 NEVER Devanagari script (न हिंदी लिपि में) — always Roman/English letters. genres, action_value/action_type/condition_type/scene id keys, and other pure technical identifiers stay in English since those are code keys, not prose — everything else is Hinglish.`,
@@ -214,6 +214,7 @@ interface GenerateStoryParams {
   prompt: string;
   includeScenes: boolean;
   language?: string;
+  includeExitConditions?: boolean;
 }
 
 @Injectable()
@@ -296,7 +297,7 @@ export class GeminiService {
         : '';
 
     const userPrompt = params.includeScenes
-      ? `Generate a complete story for this request: "${params.prompt.trim()}"\n\ninclude_scenes: true — build the full scene graph (4-6 scenes) with exit conditions and deterministic triggers gating every ending, exactly as required above.${retrySuffix}`
+      ? `Generate a complete story for this request: "${params.prompt.trim()}"\n\ninclude_scenes: true — build the full scene graph (4-6 scenes). ${params.includeExitConditions === false ? "CRITICAL EXIT CONDITIONS RULE: Leave exit_conditions as an empty array [] for every scene generated, and only use triggers for endings." : "With exit conditions and deterministic triggers gating every ending, exactly as required above."}${retrySuffix}`
       : `Generate a complete story for this request: "${params.prompt.trim()}"\n\ninclude_scenes: false — return scenes: [] and triggers: [] exactly. Rely entirely on story_rules, opening_narrator_prompt, and min_messages_before_ending for structure and pacing.${retrySuffix}`;
 
     const body = {

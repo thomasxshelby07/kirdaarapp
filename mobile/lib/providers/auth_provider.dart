@@ -202,9 +202,9 @@ class AuthProvider with ChangeNotifier {
   /// In that specific case this signs the user out cleanly instead of
   /// looping on a token that can never work, which is what the repeated
   /// "Connection rejected: Invalid/expired token" log spam was.
-  Future<String?> getValidAccessToken() async {
+  Future<String?> getValidAccessToken({bool force = false}) async {
     if (_accessToken == null) return null;
-    if (_isExpiringSoon(_accessToken!)) {
+    if (force || _isExpiringSoon(_accessToken!)) {
       try {
         final refreshed = await refreshAccessToken();
         if (!refreshed && _isActuallyExpired(_accessToken!)) {

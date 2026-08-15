@@ -134,9 +134,15 @@ class StoryTurn {
   /// exact plain text token-by-token, and (b) as a fallback when loading
   /// history rows saved before the `structured_content` column existed.
   factory StoryTurn.parseFromText(String text, {List<StoryChoice> choices = const []}) {
-    final narrationMatches = RegExp(r'\*([^*]+)\*').allMatches(text).map((m) => m.group(1)!.trim());
+    var processedText = text;
+    final starCount = '*'.allMatches(text).length;
+    if (starCount % 2 != 0) {
+      processedText = '$text*';
+    }
+
+    final narrationMatches = RegExp(r'\*([^*]+)\*').allMatches(processedText).map((m) => m.group(1)!.trim());
     final narration = narrationMatches.join(' ');
-    final withoutNarration = text.replaceAll(RegExp(r'\*([^*]+)\*'), '').trim();
+    final withoutNarration = processedText.replaceAll(RegExp(r'\*([^*]+)\*'), '').trim();
 
     final dialogue = <DialogueLine>[];
     // character (lowercased) -> index into `dialogue` of that speaker's
@@ -151,7 +157,8 @@ class StoryTurn {
     final blockIndexByCharacter = <String, int>{};
     // Tolerates an in-progress (not-yet-closed) quote so live streaming text
     // still renders its last, still-arriving line instead of hiding it.
-    final lineRegex = RegExp(r'^\s*([\p{L}][\p{L}0-9\x27 .-]{0,40}):\s*["“]([^"”]*)["”]?\s*$', multiLine: true, unicode: true);
+    // Also tolerates a missing opening quote during token streaming by making it optional.
+    final lineRegex = RegExp(r'^\s*([\p{L}][\p{L}0-9\x27 .-]{0,40}):\s*["“]?([^"”]*)["”]?\s*$', multiLine: true, unicode: true);
     for (final m in lineRegex.allMatches(withoutNarration)) {
       final name = _normalizeSpeakerName(m.group(1)?.trim() ?? '');
       final line = m.group(2)?.trim() ?? '';

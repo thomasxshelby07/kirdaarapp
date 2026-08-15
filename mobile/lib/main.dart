@@ -55,8 +55,8 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
   final authProvider = AuthProvider();
-  SocketService().setTokenProvider(() => authProvider.getValidAccessToken());
-  ChallengeSocketService().setTokenProvider(() => authProvider.getValidAccessToken());
+  SocketService().setTokenProvider(({bool force = false}) => authProvider.getValidAccessToken(force: force));
+  ChallengeSocketService().setTokenProvider(({bool force = false}) => authProvider.getValidAccessToken(force: force));
 
   runZonedGuarded(
     () {

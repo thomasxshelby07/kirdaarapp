@@ -70,11 +70,11 @@
     .content { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 28px; min-height: 0; -webkit-overflow-scrolling: touch; }
 
     /* ─── Buttons ──────────────────────────────── */
-    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 18px; border-radius: var(--radius-sm); font-size: 14px; font-weight: 600; font-family: inherit; cursor: pointer; border: none; transition: all 0.15s; text-decoration: none; }
-    .btn-primary { background: var(--primary); color: #000; }
-    .btn-primary:hover { background: var(--primary-hover); transform: translateY(-1px); }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 18px; border-radius: var(--radius-sm); font-size: 14px; font-weight: 600; font-family: inherit; cursor: pointer; border: none; transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); text-decoration: none; }
+    .btn-primary { background: var(--primary); color: #000; box-shadow: 0 4px 12px rgba(245, 158, 11, 0.2); }
+    .btn-primary:hover { background: var(--primary-hover); transform: translateY(-1.5px); box-shadow: 0 6px 16px rgba(245, 158, 11, 0.35); }
     .btn-secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
-    .btn-secondary:hover { background: rgba(255,255,255,0.06); }
+    .btn-secondary:hover { background: rgba(255,255,255,0.06); border-color: rgba(255, 255, 255, 0.15); transform: translateY(-1px); }
     .btn-danger { background: rgba(239, 68, 68, 0.12); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.25); }
     .btn-danger:hover { background: rgba(239, 68, 68, 0.22); }
     .btn-sm { padding: 6px 12px; font-size: 12px; }
@@ -939,7 +939,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         <div id="tab-stories" style="display: none;">
           <div class="section-header">
             <div style="display: flex; gap: 8px;">
-              <button onclick="filterStories('all')" class="btn btn-secondary btn-sm active-filter" id="sfAll">All</button>
+              <button onclick="filterStories('all')" class="btn btn-primary btn-sm" id="sfAll">All</button>
               <button onclick="filterStories('story')" class="btn btn-secondary btn-sm" id="sfStory">Stories Only</button>
             </div>
             <div style="display:flex; gap:8px;">
@@ -1496,7 +1496,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
             <label>Story Language</label>
             <div class="hint" style="margin-bottom:6px;">Controls BOTH the AI-generated story content AND the live chat engine while players are actually talking — narration, every character's dialogue, hints, and summaries all stay in this language throughout. Hinglish (Roman-script Hindi mixed with English) is the default and matches every story created before this setting existed.</div>
             <select class="form-control" id="storyLanguage">
-              <option value="hinglish">Hinglish (Hindi + English mix, Roman script)</option>
+              <option value="hinglish">Hinglish (Hindi in Roman script)</option>
               <option value="hindi">Hindi (Devanagari script)</option>
               <option value="english">English</option>
               <option value="tamil">Tamil</option>
@@ -1820,8 +1820,17 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           <label>Create Scenes</label>
           <div class="hint" style="margin-bottom:6px;">ON generates a full scene graph with exit conditions and endings. OFF generates a freeform story with no scene structure.</div>
           <div style="display:flex; gap:8px;">
-            <button type="button" onclick="setAiIncludeScenes(true)" class="btn btn-secondary btn-sm active-filter" id="aiScenesOnBtn">Scenes: ON</button>
+            <button type="button" onclick="setAiIncludeScenes(true)" class="btn btn-primary btn-sm" id="aiScenesOnBtn">Scenes: ON</button>
             <button type="button" onclick="setAiIncludeScenes(false)" class="btn btn-secondary btn-sm" id="aiScenesOffBtn">Scenes: OFF</button>
+          </div>
+        </div>
+
+        <div class="form-group" id="aiExitConditionsGroup" style="margin-top: 12px;">
+          <label>Exit Conditions / Endings</label>
+          <div class="hint" style="margin-bottom:6px;">ON forces the AI to write structured gating exit conditions for scenes. OFF generates scenes without exit conditions (unrestricted progress).</div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" onclick="setAiIncludeExitConditions(true)" class="btn btn-primary btn-sm" id="aiExitConditionsOnBtn">Exit Conditions: ON</button>
+            <button type="button" onclick="setAiIncludeExitConditions(false)" class="btn btn-secondary btn-sm" id="aiExitConditionsOffBtn">Exit Conditions: OFF</button>
           </div>
         </div>
 
@@ -1829,7 +1838,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           <label>Story Language</label>
           <div class="hint" style="margin-bottom:6px;">The AI writes the ENTIRE story — narration, every character's dialogue, rules, everything — in this language. It's also saved on the story, so the live chat engine keeps replying in the same language once players are actually chatting, not just at generation time.</div>
           <select class="form-control" id="aiStoryLanguage">
-            <option value="hinglish">Hinglish (Hindi + English mix, Roman script)</option>
+            <option value="hinglish">Hinglish (Hindi in Roman script)</option>
             <option value="hindi">Hindi (Devanagari script)</option>
             <option value="english">English</option>
             <option value="tamil">Tamil</option>
@@ -2365,6 +2374,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
 
     // ── AI Story Generation ──────────────────────────────────────────────
     let aiIncludeScenes = true;
+    let aiIncludeExitConditions = true;
     // Characters the AI generated alongside the story, waiting to be
     // POSTed to /admin/stories/{id}/characters once the story itself is
     // saved and has a real id — characters can't be created before that.
@@ -2942,6 +2952,9 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
     function filterStories(type) {
       if (type === 'all') renderStoriesGrid(allStoriesCache.filter(s => !s.is_challenge));
       else renderStoriesGrid(allStoriesCache.filter(s => !s.is_challenge && s.content_type === type));
+
+      document.getElementById('sfAll').className = type === 'all' ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm';
+      document.getElementById('sfStory').className = type === 'story' ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm';
     }
 
     // ── AI Story Generation modal ────────────────────────────────────────
@@ -2963,8 +2976,15 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
 
     function setAiIncludeScenes(on) {
       aiIncludeScenes = on;
-      document.getElementById('aiScenesOnBtn').classList.toggle('active-filter', on);
-      document.getElementById('aiScenesOffBtn').classList.toggle('active-filter', !on);
+      document.getElementById('aiScenesOnBtn').className = on ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm';
+      document.getElementById('aiScenesOffBtn').className = !on ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm';
+      document.getElementById('aiExitConditionsGroup').style.display = on ? 'block' : 'none';
+    }
+
+    function setAiIncludeExitConditions(on) {
+      aiIncludeExitConditions = on;
+      document.getElementById('aiExitConditionsOnBtn').className = on ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm';
+      document.getElementById('aiExitConditionsOffBtn').className = !on ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm';
     }
 
     async function refreshGeminiKeyStatus() {
@@ -2993,6 +3013,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
     function openAiStoryModal() {
       document.getElementById('aiStoryPrompt').value = '';
       setAiIncludeScenes(true);
+      setAiIncludeExitConditions(true);
       setSelectVal('aiStoryLanguage', 'hinglish');
       document.getElementById('aiGeminiKeyInput').value = '';
       document.getElementById('aiExamplePromptText').textContent = AI_EXAMPLE_PROMPT;
@@ -3022,12 +3043,18 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       statusEl.textContent = 'The AI is writing the story — this can take up to 2 minutes for a full scene graph (it double-checks and retries once if anything comes back incomplete).';
 
       const requestedScenes = aiIncludeScenes;
+      const requestedExitConditions = aiIncludeExitConditions;
       const requestedLanguage = getSelectVal('aiStoryLanguage') || 'hinglish';
 
       try {
         const result = await apiFetch('/admin/ai/generate-story', {
           method: 'POST',
-          body: JSON.stringify({ prompt, includeScenes: requestedScenes, language: requestedLanguage }),
+          body: JSON.stringify({
+            prompt,
+            includeScenes: requestedScenes,
+            includeExitConditions: requestedExitConditions,
+            language: requestedLanguage
+          }),
         });
         // _includeScenes/_aiWarnings are metadata from the backend, not
         // real story fields — stripped out before handing off to the Story
