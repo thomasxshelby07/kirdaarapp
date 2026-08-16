@@ -124,7 +124,9 @@ export class ChallengeEngineService {
 
       let fullText = '';
       try {
+        this.logger.log(`Challenge prompt for user ${userId}: ${prompt}`);
         fullText = await this.llmClient.streamCompletion(prompt, filteredOnChunk, signal);
+        this.logger.log(`Challenge raw response for user ${userId}: ${fullText}`);
       } catch (e) {
         this.logger.warn('Challenge LLM call failed, using offline fallback: ' + e);
         fullText = this.simulateResponse(userText, onChunk);
@@ -242,6 +244,7 @@ SCORING RUBRIC (how to judge the player's LAST message): ${challenge.scoring_ins
 LANGUAGE: reply in natural conversational Hinglish (Hindi in Roman script), never Devanagari, never a full English sentence.
 FORMAT: reply with ONLY ${challenge.character_name}'s spoken words as plain text (no name prefix, no narration, no stage directions) — this is a direct chat/call conversation, not a scripted scene. 1-2 short sentences is the norm, 3 only when a genuinely sharp moment calls for it — never a paragraph, never a monologue. Say the single most important thing, not everything you could say. Never use asterisks for *actions* or **emphasis**, and never wrap your reply in quotation marks — just the plain spoken words, nothing around them.
 NEVER repeat a point, phrase, or question you (${challenge.character_name}) already made earlier in this conversation — always react to what's actually new in the player's last message. A conversation that loops the same ground twice feels broken.
+NEVER start your reply with the same word or phrase (e.g. "Matlab") that you used to start any of your previous replies. Keep the opening of each message fresh and varied.
 Always respond to the SPECIFIC content of the player's last message — never a generic in-character line that could have followed any player message. If they gave a detail, engage with that exact detail.
 
 CURRENT SCORE: ${conversation.score} (win at ${challenge.win_score}, lose at ${challenge.lose_score})
@@ -288,7 +291,8 @@ ${this.STATE_MARKER}{"score_delta": <integer, -1 ONLY for a response that active
       const parsed = JSON.parse(cleanedJson);
       const delta = typeof parsed.score_delta === 'number' ? parsed.score_delta : 0;
       return { displayText: displayText || fullText.trim(), scoreDelta: delta };
-    } catch {
+    } catch (e) {
+      this.logger.error(`Failed to parse challenge score JSON: "${jsonStr}" - Error: ${e}`);
       return { displayText: displayText || fullText.trim(), scoreDelta: 0 };
     }
   }
