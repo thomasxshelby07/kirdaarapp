@@ -93,6 +93,21 @@ export class LlmClientService {
     throw new Error('NO_LLM_PROVIDER_AVAILABLE');
   }
 
+  async hasConfiguredProvider(): Promise<boolean> {
+    try {
+      const keysRow = await this.settingsRepo.findOne({ where: { key: 'openrouter_api_keys' } });
+      if (keysRow?.value) {
+        const dbKeys = JSON.parse(keysRow.value) || [];
+        if (dbKeys.filter(Boolean).length > 0) return true;
+      }
+    } catch {}
+    return !!(
+      process.env.OPENROUTER_API_KEY ||
+      process.env.OPENROUTER_API_KEY_FALLBACK ||
+      process.env.OPENAI_API_KEY
+    );
+  }
+
   private async callOpenRouter(
     prompt: string,
     onChunk: (chunk: string) => void,

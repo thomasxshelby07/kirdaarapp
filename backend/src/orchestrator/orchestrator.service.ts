@@ -2418,7 +2418,7 @@ Output ONLY the raw dialogue option(s), one per line, no bullet points, no numbe
     // corrupting every later prompt's history. A configured-but-failing
     // provider must now propagate its error to the caller (processTurn),
     // which surfaces an honest, retryable error to the player instead.
-    const hasConfiguredProvider = !!(process.env.OPENROUTER_API_KEY || process.env.OPENROUTER_API_KEY_FALLBACK || process.env.OPENAI_API_KEY);
+    const hasConfiguredProvider = await this.llmClient.hasConfiguredProvider();
     if (!hasConfiguredProvider) {
       this.logger.warn('No LLM provider configured (OPENROUTER_API_KEY/OPENAI_API_KEY unset) — using offline simulation.');
       return await this.simulateRoleplayStream(prompt, onChunk);
