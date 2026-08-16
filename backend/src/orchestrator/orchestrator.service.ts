@@ -2070,21 +2070,23 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
       }
     };
 
+    const cleanRaw = raw.replace(/:\s*\+([0-9]+)/g, ': $1');
+
     // 1. As-is.
-    let result = attempt(raw);
+    let result = attempt(cleanRaw);
     if (result) return result;
 
     // 2. Strip trailing commas before } or ].
-    const noTrailingCommas = raw.replace(/,(\s*[}\]])/g, '$1');
+    const noTrailingCommas = cleanRaw.replace(/,(\s*[}\]])/g, '$1');
     result = attempt(noTrailingCommas);
     if (result) return result;
 
     // 3. Extract the outermost balanced {...} in case of stray leading/
     // trailing text, then retry both raw and trailing-comma-stripped.
-    const firstBrace = raw.indexOf('{');
-    const lastBrace = raw.lastIndexOf('}');
+    const firstBrace = cleanRaw.indexOf('{');
+    const lastBrace = cleanRaw.lastIndexOf('}');
     if (firstBrace !== -1 && lastBrace > firstBrace) {
-      const sliced = raw.slice(firstBrace, lastBrace + 1);
+      const sliced = cleanRaw.slice(firstBrace, lastBrace + 1);
       result = attempt(sliced) ?? attempt(sliced.replace(/,(\s*[}\]])/g, '$1'));
       if (result) return result;
     }
@@ -2093,7 +2095,7 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     // of budget mid-JSON). Auto-close as many braces/brackets as are open,
     // dropping a dangling trailing comma/partial key first.
     if (firstBrace !== -1) {
-      let partial = raw.slice(firstBrace).replace(/,\s*"[^"]*$/g, ''); // drop trailing incomplete key
+      let partial = cleanRaw.slice(firstBrace).replace(/,\s*"[^"]*$/g, ''); // drop trailing incomplete key
       partial = partial.replace(/,\s*$/g, '');
       const opens = (partial.match(/[{[]/g) || []).length;
       const closes = (partial.match(/[}\]]/g) || []).length;

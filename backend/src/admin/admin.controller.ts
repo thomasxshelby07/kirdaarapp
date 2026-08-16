@@ -42,6 +42,10 @@ export class GenerateAiChallengeDto {
   @IsEnum(['hinglish', 'hindi', 'english', 'tamil', 'telugu', 'kannada', 'bengali', 'marathi', 'malayalam'])
   @IsOptional()
   language?: string;
+
+  @IsString()
+  @IsOptional()
+  rosterMode?: string;
 }
 
 export class SetGeminiKeyDto {
@@ -277,6 +281,7 @@ export class AdminController {
     return this.geminiService.generateChallenge({
       prompt: body.prompt,
       language: body.language || 'hinglish',
+      rosterMode: body.rosterMode || 'single',
     });
   }
 

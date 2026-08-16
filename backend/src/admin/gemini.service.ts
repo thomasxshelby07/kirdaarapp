@@ -225,6 +225,7 @@ interface GenerateStoryParams {
 interface GenerateChallengeParams {
   prompt: string;
   language?: string;
+  rosterMode?: string;
 }
 
 @Injectable()
@@ -342,7 +343,7 @@ export class GeminiService {
 
     const body = {
       contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-      systemInstruction: { parts: [{ text: buildChallengeSystemPrompt(params.language) }] },
+      systemInstruction: { parts: [{ text: buildChallengeSystemPrompt(params.language, params.rosterMode) }] },
       generationConfig: {
         responseMimeType: 'application/json',
         responseSchema: CHALLENGE_RESPONSE_SCHEMA,
@@ -908,10 +909,29 @@ const STORY_RESPONSE_SCHEMA = {
   ],
 };
 
-function buildChallengeSystemPrompt(language: string | undefined): string {
+function buildChallengeSystemPrompt(language: string | undefined, rosterMode: string | undefined): string {
   const profile = getLanguageProfile(language);
   const englishCaveat = profile.label === 'English' ? '' : ', and not plain English';
-  return CHALLENGE_GUIDE_TEMPLATE.replace('{{LANGUAGE_INSTRUCTION}}', profile.instruction)
+  
+  let characterModeInstruction = '';
+  if (rosterMode === 'multiple') {
+    characterModeInstruction = `
+CHARACTERS MODE: MULTIPLE CHARACTERS INVOLVED
+- The challenge should feature MULTIPLE characters (a roster/group) instead of just one single NPC.
+- Set character_name to the main group name or the primary contact name representing the group (e.g. "Rohan & Kabir" or "The Gang" or "Security Guards").
+- Inside character_persona, describe the multiple characters involved in the scene (their names, backgrounds, specific relationships to the player, and how they play off each other).
+- The chat engine will speak for this group collectively, or alternate characters in dialogue. Make sure the opening prompt and persona outline how the different characters speak and participate in the challenge scene.`;
+  } else {
+    characterModeInstruction = `
+CHARACTERS MODE: SINGLE CHARACTER (ONE-ON-ONE)
+- The challenge features exactly ONE single character.
+- Set character_name to the NPC's actual name.
+- Inside character_persona, define their individual persona, triggers, and speaking style.`;
+  }
+
+  const promptTemplate = CHALLENGE_GUIDE_TEMPLATE.replace('{{CHARACTER_MODE_INSTRUCTION}}', characterModeInstruction);
+
+  return promptTemplate.replace('{{LANGUAGE_INSTRUCTION}}', profile.instruction)
     .replace('{{LANG_DESCRIPTOR}}', profile.descriptor)
     .replace(/\{\{LANG_LABEL\}\}/g, profile.label)
     .replace('{{ENGLISH_CAVEAT}}', englishCaveat)
@@ -942,7 +962,8 @@ TITLE / ABOUT / WORLD / OBJECTIVE / SCORING:
 - max_messages: defaults to 10.
 
 CHARACTER DETAILS:
-- character_name: name of the NPC the player is talking to.
+{{CHARACTER_MODE_INSTRUCTION}}
+- character_name: name of the NPC (or group of NPCs) the player is talking to.
 - character_persona: it MUST begin with the prefix "Gender: [male/female]. " followed by 4-6 sentences defining who they are, their role, motivations, and emotional triggers.
 - character_speaking_style: how they talk, written as a dynamic progression that responds directly to the player's score. Explain how their speaking style changes when score is positive (e.g. cooperative, calm) versus when it is negative (e.g. defensive, stuttering, evasive).
 - character_hard_rules: 3-5 specific, enforceable rules the NPC must follow (e.g. "Never confirms or denies bad intent", "Reacts defensively to accusations"). Specify exactly what happens when the score hits win/loss boundaries. Include a GENDER rule: "[Character Name] is [gender]. Verb suffixes when speaking to player MUST match the listener's (player's) gender (e.g. use 'chaloge/karoge' if player is male, 'chalogi/karogi' if player is female). NEVER address a male player with 'gi' endings."

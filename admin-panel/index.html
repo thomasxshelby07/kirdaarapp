@@ -1870,6 +1870,20 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         <button onclick="closeModal('aiChallengeModal')" class="btn btn-secondary btn-sm">✕</button>
       </div>
       <div class="modal-body">
+        <div class="form-group" style="background:var(--card); border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom: 16px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;" onclick="toggleAiChallengePromptGuide()">
+            <label style="margin:0; cursor:pointer;">📖 How to write a good challenge prompt</label>
+            <span id="aiChallengePromptGuideToggleIcon">▾</span>
+          </div>
+          <div id="aiChallengePromptGuideBody" style="margin-top:10px; font-size:13px; line-height:1.6; color:var(--muted); display: none;">
+            <p style="margin:0 0 8px;"><strong style="color:var(--text);">Include:</strong> the setting (e.g. library, interrogation room, deserted road), who the NPC is (e.g. suspect, driver, witness, shopkeeper), what they are hiding, and the player's core objective (e.g. get them to confess, convince them to help, find the clue).</p>
+            <p style="margin:0 0 8px;"><strong style="color:var(--text);">How detailed:</strong> 2-4 sentences is best. Explain the stakes and the character's general attitude (e.g. defensive, scared, arrogant).</p>
+            <p style="margin:0; padding:10px; background:var(--bg); border-radius:8px; border:1px dashed var(--border);"><strong style="color:var(--text);">Example:</strong> <em id="aiChallengeExamplePromptText">Create a short, intense crime-thriller challenge set inside a deserted college building late at night. The player is interrogating a nervous student who was the last person seen with a missing student. The NPC claims they know nothing, but their story contains contradictions. Player must question them, catch their lies, and find the clue.</em>
+              <button type="button" class="btn btn-secondary btn-sm" style="margin-top:8px;" onclick="useAiChallengeExamplePrompt()">Use this example</button>
+            </p>
+          </div>
+        </div>
+
         <div class="form-group">
           <label>Describe the challenge you want *</label>
           <textarea id="aiChallengePrompt" class="form-control" rows="5" placeholder="e.g. A courtroom cross-examination where the player is a witness and must stay consistent under pressure, or a negotiation with a driver to let you out of a suspicious cab..."></textarea>
@@ -1887,6 +1901,12 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
             <option value="bengali">Bengali</option>
             <option value="marathi">Marathi</option>
             <option value="malayalam">Malayalam</option>
+          </select>
+        <div class="form-group">
+          <label>Character Roster Mode</label>
+          <select class="form-control" id="aiChallengeRosterMode">
+            <option value="single">Single Character (One-on-One)</option>
+            <option value="multiple">Multiple Characters (Group/Roster)</option>
           </select>
         </div>
 
@@ -3122,9 +3142,24 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       }
     }
 
+    let aiChallengePromptGuideOpen = false;
+    function toggleAiChallengePromptGuide() {
+      aiChallengePromptGuideOpen = !aiChallengePromptGuideOpen;
+      const body = document.getElementById('aiChallengePromptGuideBody');
+      const icon = document.getElementById('aiChallengePromptGuideToggleIcon');
+      body.style.display = aiChallengePromptGuideOpen ? 'block' : 'none';
+      icon.textContent = aiChallengePromptGuideOpen ? '▴' : '▾';
+    }
+
+    function useAiChallengeExamplePrompt() {
+      const text = document.getElementById('aiChallengeExamplePromptText').textContent.trim();
+      document.getElementById('aiChallengePrompt').value = text;
+    }
+
     function openAiChallengeModal() {
       document.getElementById('aiChallengePrompt').value = '';
       setSelectVal('aiChallengeLanguage', 'hinglish');
+      setSelectVal('aiChallengeRosterMode', 'single');
       const statusEl = document.getElementById('aiChallengeGenerateStatus');
       statusEl.style.display = 'none';
       statusEl.textContent = '';
@@ -3143,13 +3178,15 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       statusEl.textContent = 'The AI is creating the challenge (this can take up to 30-45 seconds for a complete setup).';
 
       const requestedLanguage = getSelectVal('aiChallengeLanguage') || 'hinglish';
+      const requestedRosterMode = getSelectVal('aiChallengeRosterMode') || 'single';
 
       try {
         const result = await apiFetch('/admin/ai/generate-challenge', {
           method: 'POST',
           body: JSON.stringify({
             prompt,
-            language: requestedLanguage
+            language: requestedLanguage,
+            rosterMode: requestedRosterMode
           }),
         });
 

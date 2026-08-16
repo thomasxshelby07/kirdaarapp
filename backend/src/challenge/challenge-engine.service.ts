@@ -101,26 +101,24 @@ export class ChallengeEngineService {
       // for a moment before the parsed, clean displayText replaced it at
       // turn end. Withholding it here means it never renders at all.
       let streamBuffer = '';
-      let forwardedLen = 0;
+      let lastForwardedLength = 0;
       let stateMarkerSeen = false;
       const filteredOnChunk = (chunk: string) => {
         streamBuffer += chunk;
         if (stateMarkerSeen) return;
         const markerIdx = streamBuffer.indexOf(this.STATE_MARKER);
-        let safeLen: number;
+        let safeText: string;
         if (markerIdx === -1) {
-          safeLen = Math.max(forwardedLen, streamBuffer.length - this.STATE_MARKER.length);
+          safeText = streamBuffer.slice(0, Math.max(0, streamBuffer.length - this.STATE_MARKER.length));
         } else {
           stateMarkerSeen = true;
-          safeLen = Math.max(forwardedLen, markerIdx);
+          safeText = streamBuffer.slice(0, markerIdx);
         }
-        if (safeLen > forwardedLen) {
-          // Stripped chunk-by-chunk too, not just on the final saved text —
-          // otherwise an asterisk/quote would still flash into the live
-          // typing animation for a moment before the cleaned-up final
-          // message replaced it at turn end.
-          onChunk(this.sanitizeChallengeText(streamBuffer.substring(forwardedLen, safeLen)));
-          forwardedLen = safeLen;
+
+        const cleanText = this.sanitizeChallengeText(safeText, challenge.character_name);
+        if (cleanText.length > lastForwardedLength) {
+          onChunk(cleanText.slice(lastForwardedLength));
+          lastForwardedLength = cleanText.length;
         }
       };
 
@@ -138,7 +136,7 @@ export class ChallengeEngineService {
       // reliable, so this strips them regardless of what the model actually
       // produced. Same "prompt rule + deterministic backstop" pattern the
       // Story Engine uses for its word-budget truncation.
-      const displayText = this.sanitizeChallengeText(rawDisplayText);
+      const displayText = this.sanitizeChallengeText(rawDisplayText, challenge.character_name);
 
       // Clamp to the +1 / -1 / 0 scoring model — regardless of what the
       // model proposed, the same defensive pattern the Story Engine uses
@@ -265,8 +263,11 @@ ${this.STATE_MARKER}{"score_delta": <integer, -1 ONLY for a response that active
   // per the "no star and no quotes in Challenge chat formatting" requirement.
   // Only touches straight/curly double quotes, not apostrophes — stripping
   // single quotes globally would mangle normal contractions like "don't".
-  private sanitizeChallengeText(text: string): string {
-    return text.replace(/[*]/g, '').replace(/["“”„‟]/g, '');
+  private sanitizeChallengeText(text: string, characterName: string): string {
+    let cleaned = text.replace(/[*]/g, '').replace(/["“”„‟]/g, '').trim();
+    const regex = new RegExp(`^${characterName}\\s*:\\s*`, 'i');
+    cleaned = cleaned.replace(regex, '');
+    return cleaned.trim();
   }
 
   private parseResponse(fullText: string): { displayText: string; scoreDelta: number } {
@@ -283,6 +284,7 @@ ${this.STATE_MARKER}{"score_delta": <integer, -1 ONLY for a response that active
     try {
       let cleanedJson = jsonStr.trim();
       cleanedJson = cleanedJson.replace(/```(?:json)?/g, '').replace(/```/g, '').trim();
+      cleanedJson = cleanedJson.replace(/:\s*\+([0-9]+)/g, ': $1');
       const parsed = JSON.parse(cleanedJson);
       const delta = typeof parsed.score_delta === 'number' ? parsed.score_delta : 0;
       return { displayText: displayText || fullText.trim(), scoreDelta: delta };
