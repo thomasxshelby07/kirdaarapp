@@ -3270,7 +3270,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       loadStoryStatsBar(storyData?.id || null);
 
       await ensureGenresLoaded();
-      selectedStoryGenres = [...(storyData?.genres || [])];
+      selectedStoryGenres = Array.isArray(storyData?.genres) ? [...storyData.genres] : [];
       renderGenreChipPicker('storyGenreChips', selectedStoryGenres);
       setSelectVal('storyTargetGender', storyData?.target_gender || 'everyone');
       setSelectVal('storyLanguage', storyData?.language || 'hinglish');
@@ -3295,7 +3295,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setImagePreview(document.getElementById('storyCoverUrl_previewWrap'), storyData.cover_url);
         setImagePreview(document.getElementById('storyVerticalCoverUrl_previewWrap'), storyData.vertical_cover_url);
         setImagePreview(document.getElementById('storySquareCoverUrl_previewWrap'), storyData.square_cover_url);
-        currentGalleryImages = [...(storyData.gallery_image_urls || [])];
+        currentGalleryImages = Array.isArray(storyData.gallery_image_urls) ? [...storyData.gallery_image_urls] : [];
         renderGalleryGrid();
         setVal('storyAbout', storyData.about);
         setVal('storyWorldDesc', storyData.world_description);
@@ -3305,7 +3305,8 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setVal('storySystemPrompt', storyData.system_prompt);
         setVal('storyOpeningPrompt', storyData.opening_narrator_prompt);
         setVal('storyInitialContext', storyData.initial_context);
-        setVal('storyRules', (storyData.story_rules || []).join('\n'));
+        const storyRules = Array.isArray(storyData.story_rules) ? storyData.story_rules : (typeof storyData.story_rules === 'string' ? [storyData.story_rules] : []);
+        setVal('storyRules', storyRules.join('\n'));
         setVal('storyFormattingRules', storyData.formatting_rules);
         setVal('storyFastForwardRules', storyData.fast_forward_rules);
         setVal('storyHintRules', storyData.hint_rules);
@@ -3680,7 +3681,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       loadChallengeModeStatsBar(opts.fromAi ? null : (data?.id || null));
 
       await ensureGenresLoaded();
-      selectedCmGenres = [...(data?.genres || [])];
+      selectedCmGenres = Array.isArray(data?.genres) ? [...data.genres] : [];
       renderGenreChipPicker('cmGenreChips', selectedCmGenres);
       setSelectVal('cmTargetGender', data?.target_gender || 'everyone');
 
@@ -3699,7 +3700,8 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setVal('cmCharAvatar', data.character_avatar_url);
         setVal('cmCharPersona', data.character_persona);
         setVal('cmCharSpeakingStyle', data.character_speaking_style);
-        setVal('cmCharHardRules', (data.character_hard_rules || []).join('\n'));
+        const hardRules = Array.isArray(data.character_hard_rules) ? data.character_hard_rules : (typeof data.character_hard_rules === 'string' ? [data.character_hard_rules] : []);
+        setVal('cmCharHardRules', hardRules.join('\n'));
         setVal('cmScoringInstruction', data.scoring_instruction);
         setVal('cmWinScore', data.win_score ?? 3);
         setVal('cmLoseScore', data.lose_score ?? -5);
@@ -4121,9 +4123,12 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setVal('charPersona', charData.persona_prompt);
         setVal('charSpeakingStyle', charData.speaking_style);
         setVal('charRelationship', charData.relationship_to_player);
-        setVal('charGoals', (charData.character_goals || []).join('\n'));
-        setVal('charMemories', (charData.character_memories || []).join('\n'));
-        setVal('charHardRules', (charData.hard_rules || []).join('\n'));
+        const goals = Array.isArray(charData.character_goals) ? charData.character_goals : (typeof charData.character_goals === 'string' ? [charData.character_goals] : []);
+        setVal('charGoals', goals.join('\n'));
+        const memories = Array.isArray(charData.character_memories) ? charData.character_memories : (typeof charData.character_memories === 'string' ? [charData.character_memories] : []);
+        setVal('charMemories', memories.join('\n'));
+        const hardRules = Array.isArray(charData.hard_rules) ? charData.hard_rules : (typeof charData.hard_rules === 'string' ? [charData.hard_rules] : []);
+        setVal('charHardRules', hardRules.join('\n'));
         setVal('charAvatarUrl', charData.avatar_url);
       } else {
         ['charName','charRoleChar','charRoleUser','charPersona','charSpeakingStyle','charRelationship','charGoals','charMemories','charHardRules','charAvatarUrl'].forEach(id => setVal(id, ''));

@@ -42,7 +42,8 @@ const MIME_TYPES = {
 };
 
 const server = http.createServer((req, res) => {
-  if (req.url === '/config.js') {
+  const pathname = req.url.split('?')[0];
+  if (pathname === '/config.js') {
     const cloudName = process.env.CLOUDINARY_CLOUD_NAME || 'df1epf6ic';
     const uploadPreset = process.env.CLOUDINARY_UPLOAD_PRESET || 'ml_default';
     res.writeHead(200, { 'Content-Type': 'text/javascript' });
