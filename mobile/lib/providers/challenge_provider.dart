@@ -73,6 +73,7 @@ class ChallengeProvider with ChangeNotifier {
       _loseScore = data['lose_score'] ?? -5;
       _messagesRemaining = data['messages_remaining'] ?? 10;
       _metricLabel = data['metric_label'] ?? 'Points';
+      _completionResult = (data['is_completed'] == true) ? (data['result'] ?? 'active') : 'active';
 
       final history = (data['history'] as List<dynamic>? ?? []);
       _messages.clear();
