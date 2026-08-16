@@ -4239,7 +4239,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           <td><strong>${escapeHtml(g.name)}</strong></td>
           <td>${g.is_active ? '<span class="badge badge-success">Active</span>' : '<span class="badge">Hidden</span>'}</td>
           <td>
-            <button onclick='openGenreModal(${JSON.stringify(g)})' class="btn btn-secondary btn-sm">✏️</button>
+            <button onclick="openGenreModal('${g.id}')" class="btn btn-secondary btn-sm">✏️</button>
             <button onclick="deleteGenre('${g.id}')" class="btn btn-danger btn-sm">🗑</button>
           </td>
         `;
@@ -4247,7 +4247,10 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       });
     }
 
-    function openGenreModal(data = null) {
+    function openGenreModal(idOrData = null) {
+      const data = (typeof idOrData === 'string' || typeof idOrData === 'number')
+        ? allGenresCache.find(g => String(g.id) === String(idOrData))
+        : idOrData;
       document.getElementById('genreFormId').value = data?.id || '';
       document.getElementById('genreModalTitle').innerText = data ? 'Edit Genre' : 'Add Genre';
       setVal('genreName', data?.name || '');
@@ -4317,7 +4320,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           <td>${p.is_popular ? '<span class="badge badge-warning">⭐ Popular</span>' : '—'}</td>
           <td>${p.is_active ? '<span class="badge badge-success">Active</span>' : '<span class="badge">Hidden</span>'}</td>
           <td>
-            <button onclick='openCoinPackModal(${JSON.stringify(p)})' class="btn btn-secondary btn-sm">✏️</button>
+            <button onclick="openCoinPackModal('${p.id}')" class="btn btn-secondary btn-sm">✏️</button>
             <button onclick="deleteCoinPack('${p.id}')" class="btn btn-danger btn-sm">🗑</button>
           </td>
         `;
@@ -4325,7 +4328,10 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       });
     }
 
-    function openCoinPackModal(data = null) {
+    function openCoinPackModal(idOrData = null) {
+      const data = (typeof idOrData === 'string' || typeof idOrData === 'number')
+        ? allCoinPacksCache.find(p => String(p.id) === String(idOrData))
+        : idOrData;
       document.getElementById('coinPackFormId').value = data?.id || '';
       document.getElementById('coinPackModalTitle').innerText = data ? 'Edit Coin Pack' : 'Add Coin Pack';
       setVal('coinPackCoins', data?.coins ?? '');
@@ -4400,7 +4406,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           <td>${o.expires_at ? new Date(o.expires_at).toLocaleString() : '—'}</td>
           <td>${o.is_active ? '<span class="badge badge-success">Active</span>' : '<span class="badge">Hidden</span>'}</td>
           <td>
-            <button onclick='openLimitedOfferModal(${JSON.stringify(o)})' class="btn btn-secondary btn-sm">✏️</button>
+            <button onclick="openLimitedOfferModal('${o.id}')" class="btn btn-secondary btn-sm">✏️</button>
             <button onclick="deleteLimitedOffer('${o.id}')" class="btn btn-danger btn-sm">🗑</button>
           </td>
         `;
@@ -4408,7 +4414,10 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       });
     }
 
-    function openLimitedOfferModal(data = null) {
+    function openLimitedOfferModal(idOrData = null) {
+      const data = (typeof idOrData === 'string' || typeof idOrData === 'number')
+        ? allLimitedOffersCache.find(o => String(o.id) === String(idOrData))
+        : idOrData;
       document.getElementById('offerFormId').value = data?.id || '';
       document.getElementById('limitedOfferModalTitle').innerText = data ? 'Edit Limited Offer' : 'Add Limited Offer';
       setVal('offerTitle', data?.title || '');
