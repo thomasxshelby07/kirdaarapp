@@ -34,9 +34,9 @@ String friendlyErrorMessage(Object error, {String action = 'that'}) {
   }
   if (lower.contains('invalid-verification-code') || lower.contains('session-expired') || lower.contains('session expired') || lower.contains('invalid-verification')) {
     if (action.toLowerCase().contains('otp') || action.toLowerCase().contains('phone') || action.toLowerCase().contains('verification')) {
-      return 'Incorrect code or session expired. Please try again.';
+      return 'Enter correct OTP';
     }
-    return 'Connection lost. Please try again or reopen the app.';
+    return 'Try again later';
   }
 
   if (lower.contains('taking long time') || lower.contains('longer than expected') || lower.contains('watchdog') || lower.contains('timeout')) {
@@ -67,12 +67,12 @@ String friendlyErrorMessage(Object error, {String action = 'that'}) {
         lower.contains('failed host lookup') ||
         lower.contains('network is unreachable') ||
         lower.contains('clientexception')) {
-      return 'Can\'t reach the server right now. Check your connection and try again.';
+      return 'Try again later';
     }
     if (lower.contains('timeoutexception') || lower.contains('timed out')) {
-      return 'That took longer than expected. Please try again.';
+      return 'Try again later';
     }
-    return 'Something went wrong. Please try again.';
+    return 'Try again later';
   }
 
   // Not technical-looking — likely one of our own clean, short,
@@ -85,5 +85,5 @@ String friendlyErrorMessage(Object error, {String action = 'that'}) {
     return cleaned;
   }
 
-  return 'Something went wrong. Please try again.';
+  return 'Try again later';
 }

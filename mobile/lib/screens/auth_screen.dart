@@ -72,9 +72,11 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
     final phoneNum = _phoneController.text.trim();
 
     if (phoneNum.isEmpty || phoneNum.length < 10) {
-      setState(() => _errorMessage = 'Please enter a valid mobile number');
+      setState(() => _errorMessage = 'Please enter a valid 10-digit mobile number');
       return;
     }
+
+    FocusScope.of(context).unfocus(); // Dismiss keyboard immediately to feel faster
 
     setState(() {
       _errorMessage = null;
@@ -129,14 +131,16 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
 
     final otp = _otpController.text.trim();
     if (otp.length < 6) {
-      setState(() => _errorMessage = 'Please enter a 6-digit OTP');
+      setState(() => _errorMessage = 'Enter correct OTP');
       return;
     }
 
     if (_verificationId == null) {
-      setState(() => _errorMessage = 'Verification session expired. Please resend OTP.');
+      setState(() => _errorMessage = 'Try again later');
       return;
     }
+
+    FocusScope.of(context).unfocus(); // Dismiss keyboard immediately to feel faster
 
     try {
       setState(() {
@@ -376,62 +380,27 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
               ),
               const SizedBox(height: 16),
             ],
-            if (_currentStep == 0) ...[
-              const Text('Mobile Number', style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 7),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                    decoration: BoxDecoration(
-                      color: AppTheme.surfaceElevated,
-                      borderRadius: BorderRadius.circular(13),
-                      border: Border.all(color: Colors.white.withOpacity(0.07)),
-                    ),
-                    child: const Text('+91', style: TextStyle(color: AppTheme.textHigh, fontSize: 14, fontWeight: FontWeight.w700)),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              switchInCurve: Curves.easeOutQuad,
+              switchOutCurve: Curves.easeInQuad,
+              transitionBuilder: (Widget child, Animation<double> animation) {
+                return FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0.08, 0.0),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      decoration: BoxDecoration(
-                        color: AppTheme.surfaceElevated,
-                        borderRadius: BorderRadius.circular(13),
-                        border: Border.all(color: Colors.white.withOpacity(0.07)),
-                      ),
-                      child: TextField(
-                        controller: _phoneController,
-                        keyboardType: TextInputType.phone,
-                        style: const TextStyle(color: AppTheme.textHigh, fontSize: 14),
-                        decoration: const InputDecoration(
-                          hintText: 'Enter 10-digit number',
-                          hintStyle: TextStyle(color: AppTheme.textFaint, fontSize: 13),
-                          border: InputBorder.none,
-                          isDense: true,
-                          contentPadding: EdgeInsets.symmetric(vertical: 14),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                );
+              },
+              child: KeyedSubtree(
+                key: ValueKey<int>(_currentStep),
+                child: _buildStepContent(),
               ),
-            ] else if (_currentStep == 1) ...[
-              const Text('Verification Code', style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 8),
-              _otpInputWidget(),
-            ] else ...[
-              _field(label: 'Name', controller: _nameController, hint: 'Your name'),
-              const SizedBox(height: 14),
-              const Text('Choose Avatar', style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 8),
-              _avatarPicker(),
-              const SizedBox(height: 16),
-              _field(label: 'Age', controller: _ageController, hint: 'Your age', keyboardType: TextInputType.number),
-              const SizedBox(height: 14),
-              const Text('Gender', style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 8),
-              _genderSelector(),
-            ],
+            ),
             const SizedBox(height: 26),
             GradientButton(
               text: _currentStep == 0 ? 'Continue' : (_currentStep == 1 ? 'Verify OTP' : 'Complete Setup'),
@@ -443,6 +412,83 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
         ),
       ),
     );
+  }
+
+  Widget _buildStepContent() {
+    if (_currentStep == 0) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('Mobile Number', style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                decoration: BoxDecoration(
+                  color: AppTheme.surfaceElevated,
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(color: Colors.white.withOpacity(0.07)),
+                ),
+                child: const Text('+91', style: TextStyle(color: AppTheme.textHigh, fontSize: 14, fontWeight: FontWeight.w700)),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceElevated,
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(color: Colors.white.withOpacity(0.07)),
+                  ),
+                  child: TextField(
+                    controller: _phoneController,
+                    keyboardType: TextInputType.phone,
+                    style: const TextStyle(color: AppTheme.textHigh, fontSize: 14),
+                    decoration: const InputDecoration(
+                      hintText: 'Enter 10-digit number',
+                      hintStyle: TextStyle(color: AppTheme.textFaint, fontSize: 13),
+                      border: InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(vertical: 14),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    } else if (_currentStep == 1) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('Verification Code', style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          _otpInputWidget(),
+        ],
+      );
+    } else {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _field(label: 'Name', controller: _nameController, hint: 'Your name'),
+          const SizedBox(height: 14),
+          const Text('Choose Avatar', style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          _avatarPicker(),
+          const SizedBox(height: 16),
+          _field(label: 'Age', controller: _ageController, hint: 'Your age', keyboardType: TextInputType.number),
+          const SizedBox(height: 14),
+          const Text('Gender', style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          _genderSelector(),
+        ],
+      );
+    }
   }
 
   Widget _field({
