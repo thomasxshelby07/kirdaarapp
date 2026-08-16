@@ -2068,7 +2068,13 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
   private stripPlayerVoicedLines(dialogue: DialogueLine[], playerName?: string): DialogueLine[] {
     const normalizedPlayer = playerName?.trim().toLowerCase();
     if (!normalizedPlayer) return dialogue;
-    return dialogue.filter((line) => line.character.trim().toLowerCase() !== normalizedPlayer);
+    const filtered = dialogue.filter((line) => line.character.trim().toLowerCase() !== normalizedPlayer);
+    const escapedPlayer = normalizedPlayer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const playerPattern = new RegExp(`\\b${escapedPlayer}\\s*:\\s*.*$`, 'i');
+    for (const line of filtered) {
+      line.text = line.text.replace(playerPattern, '').trim();
+    }
+    return filtered.filter((line) => line.text.length > 0);
   }
 
   /**
