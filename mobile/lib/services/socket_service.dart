@@ -223,6 +223,20 @@ class SocketService {
     _socket?.on('earlier_messages', (data) => callback(Map<String, dynamic>.from(data)));
   }
 
+  /// Pushes a freshly-refreshed token into the live socket's credentials
+  /// WITHOUT forcing a reconnect. Socket.IO only reads io.options['auth']
+  /// at the start of a handshake, so this just makes sure that whenever the
+  /// NEXT handshake happens — for any reason: a network blip, the server
+  /// restarting on a redeploy, anything — it presents a token that was
+  /// refreshed proactively (see AuthProvider's freshness timer) rather than
+  /// whatever was baked in when this socket was first created, possibly
+  /// hours or days ago.
+  void updateAuthToken(String token) {
+    if (_socket == null || token == _tokenInUse) return;
+    _socket!.io.options!['auth'] = {'token': token};
+    _tokenInUse = token;
+  }
+
   void disconnect() {
     _socket?.disconnect();
     _socket = null;

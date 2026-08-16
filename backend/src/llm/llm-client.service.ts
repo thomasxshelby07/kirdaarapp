@@ -167,6 +167,17 @@ export class LlmClientService {
             messages: [{ role: 'user', content: prompt }],
             stream: true,
             temperature: 0.65,
+            // Nudges the model away from re-emitting text it already just
+            // generated — a real, observed failure mode in production was
+            // the SAME sentence/phrase looping verbatim 3-7 times within
+            // one turn (e.g. "Pandit ji? Pandit ji? Kya aap yahan ho?"
+            // repeated back to back), which gets worse under the long
+            // prompts this engine sends. 0.4 is a conservative value —
+            // enough to break a degenerate loop without noticeably
+            // flattening normal dialogue variety. This is a root-cause
+            // mitigation; consolidateAndBudget's collapseRepeatedPhrases
+            // is the safety net for whatever slips through anyway.
+            frequency_penalty: 0.4,
             // Hard ceiling on generation length — both engines' own replies
             // are short (Story Mode's visible text is capped at 120 words
             // by orchestrator's own word-budget truncation, Challenge Mode
@@ -272,6 +283,9 @@ export class LlmClientService {
             model: 'gpt-4o-mini',
             messages: [{ role: 'user', content: prompt }],
             stream: true,
+            // Same reasoning as the OpenRouter call above — nudge away from
+            // verbatim repetition loops.
+            frequency_penalty: 0.4,
             // Same reasoning as the OpenRouter call above — bound worst-case
             // generation length/time at the API level.
             max_tokens: 1024,

@@ -328,7 +328,7 @@ export class OrchestratorService {
       // ─── Step 3: Recent Messages (L1 Memory) ─────────────────────────────
       // Already fetched above, in parallel with story — k is only knowable
       // now that story has loaded, everything downstream is unchanged.
-      const k = story.recent_messages_k || 12;
+      const k = story.recent_messages_k || 8;
 
       let triggeringUserMsg: MessageEntity | null = null;
 
@@ -1533,13 +1533,16 @@ SCENE OBJECTIVE: ${conversation.scene_objective || story.about}`;
       allScenesForRoadmap.length > 1
         ? `SCENE ROADMAP (the full sequence of scenes in this story, in order — scene_transition must use one of these exact ids, never an invented one):\n${allScenesForRoadmap
             .map((s, i) => {
+              if (completedSceneIds.has(s.id)) {
+                return `  ${i + 1}. [${s.id}] (ALREADY COMPLETED)`;
+              }
               const isSide = s.scene_type === 'side';
               const typeTag = isSide ? ' (SIDE SCENE — optional detour)' : '';
               const returnTag =
                 isSide && s.return_to_scene_id
                   ? ` — once finished, scene_transition back to [${s.return_to_scene_id}], NOT forward to the next scene in this list`
                   : '';
-              return `  ${i + 1}. [${s.id}] ${s.name}${i === roadmapCurrentIdx ? ' ← YOU ARE HERE NOW' : ''}${completedSceneIds.has(s.id) ? ' ✅ ALREADY COMPLETED — do not scene_transition here again, the story has moved past it' : ''}${s.is_ending ? ' (ENDING SCENE)' : ''}${typeTag} — objective: ${s.objective || 'n/a'}${returnTag}`;
+              return `  ${i + 1}. [${s.id}] ${s.name}${i === roadmapCurrentIdx ? ' ← YOU ARE HERE NOW' : ''}${s.is_ending ? ' (ENDING SCENE)' : ''}${typeTag} — objective: ${s.objective || 'n/a'}${returnTag}`;
             })
             .join('\n')}\nNEVER suggest scene_transition to a scene marked ALREADY COMPLETED above — the engine will reject it, and the player experiences it as the story repeating itself. For MAIN scenes, always move forward to the next uncompleted main scene in the roadmap.${hasSideScenes ? ' For SIDE scenes: they are optional and do not block main-story progress — a side scene is not required before the story can continue, and finishing one returns the story to the main scene it branched from (see the "once finished" note above), never straight on to whatever is next in this numbered list.' : ''}\n`
         : '';
@@ -1883,7 +1886,22 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
       if (statePart) {
         storySuggestions = this.parseStateJsonLenient(statePart);
         if (!storySuggestions) {
-          this.logger.warn(`STATE JSON failed to parse even after repair attempts: ${statePart.slice(0, 200)}`);
+          // Full JSON parse failed even after repair — usually a single
+          // unescaped quote inside a free-text field (e.g. a memory string
+          // quoting dialogue) breaking the object's structure. That one
+          // broken field used to take the ENTIRE turn's suggestions down
+          // with it — variable_updates, scene_transition, everything —
+          // even when those other fields were individually well-formed.
+          // This salvages whichever fields can be recovered independently
+          // via targeted regexes rather than discarding the whole turn,
+          // which is what was silently dropping variable/memory updates
+          // and contributing to the story appearing to "forget" things.
+          storySuggestions = this.recoverPartialState(statePart);
+          if (storySuggestions) {
+            this.logger.warn(`STATE JSON failed to parse but partially recovered via regex fallback: ${statePart.slice(0, 200)}`);
+          } else {
+            this.logger.warn(`STATE JSON failed to parse even after repair attempts: ${statePart.slice(0, 200)}`);
+          }
         }
       }
     }
@@ -2077,8 +2095,21 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
   private consolidateAndBudget(
     rawNarration: string,
     rawDialogue: DialogueLine[],
+    enforceTotalBudget: boolean = true,
   ): { narration: string; dialogue: DialogueLine[] } {
-    const narration = this.truncateToWordBudget(rawNarration, this.NARRATION_WORD_BUDGET);
+    // Collapse degenerate repetition loops FIRST, before word-budget
+    // truncation or speaker-merging — a raw narration/dialogue string like
+    // "Pandit ji? Pandit ji? Kya aap yahan ho? Pandit ji? Pandit ji? Kya
+    // aap yahan ho?..." repeated many times within ONE line is the model
+    // itself looping mid-generation (a known open-model failure mode,
+    // worse under long prompts), not multiple genuine lines to merge. See
+    // collapseRepeatedPhrases below — this is what actually fixed the
+    // "same sentence repeated 5-7 times in one message" bug seen in
+    // production screenshots/logs.
+    const cleanedRawNarration = this.collapseRepeatedPhrases(rawNarration);
+    const cleanedRawDialogue = rawDialogue.map((line) => ({ ...line, text: this.collapseRepeatedPhrases(line.text) }));
+
+    const narration = this.truncateToWordBudget(cleanedRawNarration, this.NARRATION_WORD_BUDGET);
 
     // Group by speaker (case-insensitive), keyed on each character's FIRST
     // appearance so speaking order in the final output matches when they
@@ -2086,12 +2117,23 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     // that same block instead of starting a new one.
     const consolidated: DialogueLine[] = [];
     const blockIndexByCharacter = new Map<string, number>();
-    for (const line of rawDialogue) {
+    for (const line of cleanedRawDialogue) {
       const key = line.character.trim().toLowerCase();
       const existingIndex = blockIndexByCharacter.get(key);
       if (existingIndex !== undefined) {
         const existing = consolidated[existingIndex];
-        existing.text = `${existing.text} ${line.text}`.trim();
+        const newText = line.text.trim();
+        // Guards the same failure mode across separately-tagged blocks
+        // from the same speaker: if this block's text is already present
+        // verbatim at the end of what's been merged so far, don't append
+        // a duplicate copy of it.
+        const alreadyPresent =
+          newText.length > 0 &&
+          (existing.text.trim().toLowerCase() === newText.toLowerCase() ||
+            existing.text.toLowerCase().endsWith(newText.toLowerCase()));
+        if (!alreadyPresent) {
+          existing.text = `${existing.text} ${newText}`.trim();
+        }
         existing.isUnclosed = line.isUnclosed;
       } else {
         blockIndexByCharacter.set(key, consolidated.length);
@@ -2104,14 +2146,93 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
       ...line,
       text: this.truncateToWordBudget(line.text, this.DIALOGUE_LINE_WORD_BUDGET),
     }));
+    // Dropping trailing blocks to fit the total budget is a real content
+    // decision that belongs in the FINAL saved/displayed text (enforced
+    // by default, unchanged from before). But when this same function is
+    // used for the LIVE STREAMING PREVIEW (formatPartialForDisplay passes
+    // enforceTotalBudget: false), applying it tick-by-tick to a still-
+    // growing buffer is what caused the reported "streaming freezes, then
+    // a huge message suddenly appears" bug: as more raw text streams in
+    // and the running total crosses 120 words, a block that had already
+    // been shown in full on an earlier tick would suddenly get dropped —
+    // a real shrink. The onChunk handler in processTurn already refuses
+    // to forward any tick whose formatted text doesn't cleanly extend
+    // what's already on screen (to avoid showing a visible correction),
+    // so that shrink didn't corrupt anything — it just silently froze the
+    // preview until enough NEW content had streamed in to produce a clean
+    // extension again, which could take a while and then land as one big
+    // jump. Skipping the trim for the live preview removes the shrink
+    // at its source, so the preview can keep growing smoothly the whole
+    // time; the actual saved/final message still gets the real budget
+    // enforced via this same function's default (enforceTotalBudget: true)
+    // once the turn is complete, so final message length/quality is
+    // completely unaffected.
     const countWords = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
     let totalWords = countWords(narration) + budgetedDialogue.reduce((sum, l) => sum + countWords(l.text), 0);
-    while (totalWords > this.TOTAL_TURN_WORD_BUDGET && budgetedDialogue.length > 1) {
-      const dropped = budgetedDialogue.pop()!;
-      totalWords -= countWords(dropped.text);
+    if (enforceTotalBudget) {
+      while (totalWords > this.TOTAL_TURN_WORD_BUDGET && budgetedDialogue.length > 1) {
+        const dropped = budgetedDialogue.pop()!;
+        totalWords -= countWords(dropped.text);
+      }
     }
 
     return { narration, dialogue: budgetedDialogue };
+  }
+
+  /**
+   * Collapses a degenerate LLM repetition loop within a single piece of
+   * text — e.g. "Pandit ji? Pandit ji? Kya aap yahan ho? Pandit ji? Pandit
+   * ji? Kya aap yahan ho?..." repeated many times in one raw string. Splits
+   * on sentence boundaries and detects a repeating cycle of 1-4 sentences,
+   * keeping the first occurrence and dropping every subsequent full repeat
+   * of that same cycle. A single back-to-back repeat (e.g. calling a name
+   * twice for emphasis — "Pandit ji? Pandit ji?") is left alone; this only
+   * kicks in once a cycle has clearly repeated more than once, so it never
+   * touches normal, intentional dialogue.
+   */
+  private collapseRepeatedPhrases(text: string): string {
+    if (!text) return text;
+    const parts = (text.match(/[^.!?]+[.!?]*/g) || [text]).map((s) => s.trim()).filter(Boolean);
+    if (parts.length <= 2) return text.trim();
+    const normalized = parts.map((p) => p.toLowerCase().replace(/\s+/g, ' '));
+    const keep: boolean[] = new Array(parts.length).fill(true);
+
+    for (let period = 1; period <= 4; period++) {
+      let i = 0;
+      while (i + period * 2 <= normalized.length) {
+        let cycleMatches = true;
+        for (let k = 0; k < period; k++) {
+          if (normalized[i + k] !== normalized[i + period + k]) {
+            cycleMatches = false;
+            break;
+          }
+        }
+        if (!cycleMatches) {
+          i++;
+          continue;
+        }
+        // Found at least 2 back-to-back repetitions of this `period`-
+        // sentence cycle starting at i. Keep the first occurrence, drop
+        // every subsequent full repetition of the same cycle.
+        let repeatStart = i + period;
+        while (repeatStart + period <= normalized.length) {
+          let stillMatches = true;
+          for (let k = 0; k < period; k++) {
+            if (normalized[i + k] !== normalized[repeatStart + k]) {
+              stillMatches = false;
+              break;
+            }
+          }
+          if (!stillMatches) break;
+          for (let k = 0; k < period; k++) keep[repeatStart + k] = false;
+          repeatStart += period;
+        }
+        i = repeatStart;
+      }
+    }
+
+    const collapsed = parts.filter((_, idx) => keep[idx]).join(' ').trim();
+    return collapsed || text.trim();
   }
 
   /**
@@ -2164,7 +2285,13 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
 
     if (!rawNarration && filteredDialogue.length === 0) return '';
 
-    const { narration, dialogue: budgetedDialogue } = this.consolidateAndBudget(rawNarration, filteredDialogue);
+    // enforceTotalBudget: false — see consolidateAndBudget's comment on
+    // that parameter. The live preview must never shrink a block it's
+    // already shown in full as more of the turn streams in; only the
+    // FINAL saved text (parseStructuredResponse's call, a few hundred
+    // lines up, left at the default true) needs the total-length cap
+    // actually enforced.
+    const { narration, dialogue: budgetedDialogue } = this.consolidateAndBudget(rawNarration, filteredDialogue, false);
     return this.formatStructuredResponseForDisplay({
       narration,
       dialogue: budgetedDialogue,
@@ -2229,6 +2356,75 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     }
 
     return undefined;
+  }
+
+  /**
+   * When parseStateJsonLenient's repair strategies still can't produce
+   * valid JSON — most often because the model embedded an unescaped quote
+   * inside a free-text field, e.g. a memory string like
+   * `"...ne mujhe pukaara tha?" kehkar pahchana"`, which breaks the JSON
+   * string boundary in a way no generic bracket-balancing fix can safely
+   * repair — this recovers whichever individual fields can be extracted
+   * independently via targeted regexes, instead of discarding the whole
+   * turn's suggestions (variable_updates, scene_transition, memories, all
+   * of it) just because ONE field happened to be malformed. Best-effort:
+   * any field this can't confidently extract is simply left out, same as
+   * if the model hadn't mentioned it at all.
+   */
+  private recoverPartialState(raw: string): StorySuggestions | undefined {
+    const result: StorySuggestions = {};
+    let recoveredAnything = false;
+
+    const varMatch = raw.match(/"variable_updates"\s*:\s*\{([^}]*)\}/);
+    if (varMatch) {
+      const updates: Record<string, number> = {};
+      for (const m of varMatch[1].matchAll(/"([^"]+)"\s*:\s*(-?\d+(?:\.\d+)?)/g)) {
+        updates[m[1]] = Number(m[2]);
+      }
+      if (Object.keys(updates).length > 0) {
+        result.variable_updates = updates;
+        recoveredAnything = true;
+      }
+    }
+
+    const worldMatch = raw.match(/"world_state_updates"\s*:\s*\{([^}]*)\}/);
+    if (worldMatch) {
+      const updates: Record<string, string> = {};
+      for (const m of worldMatch[1].matchAll(/"([^"]+)"\s*:\s*"([^"]*)"/g)) {
+        updates[m[1]] = m[2];
+      }
+      if (Object.keys(updates).length > 0) {
+        result.world_state_updates = updates;
+        recoveredAnything = true;
+      }
+    }
+
+    const sceneMatch = raw.match(/"scene_transition"\s*:\s*"([^"]+)"/);
+    if (sceneMatch) {
+      result.scene_transition = sceneMatch[1];
+      recoveredAnything = true;
+    }
+
+    const scoreMatch = raw.match(/"score_delta"\s*:\s*(-?\d+)/);
+    if (scoreMatch) {
+      result.score_delta = Number(scoreMatch[1]);
+      recoveredAnything = true;
+    }
+
+    // memories/outcomes are the fields most likely to CONTAIN the actual
+    // broken string, since they're free-form text (that's where an
+    // unescaped quote comes from) — only pull out cleanly-quoted segments,
+    // never attempt to guess-repair a broken one.
+    const memoriesMatch = raw.match(/"memories"\s*:\s*\[([\s\S]*?)\]/);
+    if (memoriesMatch) {
+      const items = [...memoriesMatch[1].matchAll(/"([^"]*)"/g)].map((m) => m[1]).filter(Boolean);
+      if (items.length > 0) {
+        result.memories = items.slice(0, 2);
+        recoveredAnything = true;
+      }
+    }
+
+    return recoveredAnything ? result : undefined;
   }
 
   private formatStructuredResponseForDisplay(structured: StructuredStoryResponse): string {

@@ -139,6 +139,15 @@ class ChallengeSocketService {
 
   bool get isConnected => _socket?.connected ?? false;
 
+  /// Same purpose as SocketService.updateAuthToken — see that file for the
+  /// full reasoning. Kept as its own copy since this service intentionally
+  /// doesn't share any code/state with SocketService.
+  void updateAuthToken(String token) {
+    if (_socket == null || token == _tokenInUse) return;
+    _socket!.io.options!['auth'] = {'token': token};
+    _tokenInUse = token;
+  }
+
   void disconnect() {
     _socket?.disconnect();
     _socket = null;

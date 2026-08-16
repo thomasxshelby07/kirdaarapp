@@ -5,6 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user.dart';
 import '../services/api_service.dart';
 import '../services/deep_link_service.dart';
+import '../services/socket_service.dart';
+import '../services/challenge_socket_service.dart';
 import '../screens/auth_screen.dart';
 
 class AuthProvider with ChangeNotifier {
@@ -95,6 +97,7 @@ class AuthProvider with ChangeNotifier {
       // have gone stale, without blocking startup on the network.
       unawaited(_refreshProfileFromServer());
       startProfilePolling();
+      startTokenFreshnessTimer();
     }
   }
 
@@ -140,8 +143,78 @@ class AuthProvider with ChangeNotifier {
   @override
   void dispose() {
     stopProfilePolling();
+    stopTokenFreshnessTimer();
     _coinsAddedController.close();
     super.dispose();
+  }
+
+  // ── Proactive token freshness ───────────────────────────────────────────
+  // Everything below this used to be 100% reactive — the access token only
+  // ever got refreshed at the moment something needed it (an HTTP call, or
+  // a socket disconnect/reconnect_attempt/connect_error). That's fine for a
+  // session with normal back-and-forth activity, but it has a real gap: a
+  // player who opens a story and just sits on the Chat screen with a
+  // healthy, never-disconnected socket can have their access token quietly
+  // cross its expiry while nothing on the client ever notices — Socket.IO
+  // only re-checks auth at the START of a NEW handshake (see
+  // chat.gateway.ts's handleConnection), not on an already-open connection.
+  // The token only gets used again the next time *something* forces a
+  // reconnect — a network blip, or the whole backend restarting on a
+  // Railway redeploy, which drops every connected client at once. If the
+  // token had already gone stale by then, that reconnect races an expired
+  // token, and if the refresh attempt itself hits any trouble (very
+  // plausible in the few seconds right after a redeploy, while the backend
+  // is still settling), the old code fell back to the same stale token and
+  // could keep failing until something else jarred it loose — this is what
+  // the repeated "Connection rejected: Invalid/expired token" bursts in the
+  // logs actually were.
+  //
+  // This timer closes that gap by checking well before any of that can
+  // happen, independent of whether the socket ever disconnects.
+  Timer? _tokenFreshnessTimer;
+
+  void startTokenFreshnessTimer() {
+    _tokenFreshnessTimer?.cancel();
+    _tokenFreshnessTimer = Timer.periodic(
+      const Duration(minutes: 10),
+      (_) => unawaited(_proactivelyRefreshIfNeeded()),
+    );
+  }
+
+  void stopTokenFreshnessTimer() {
+    _tokenFreshnessTimer?.cancel();
+    _tokenFreshnessTimer = null;
+  }
+
+  Future<void> _proactivelyRefreshIfNeeded() async {
+    final token = _accessToken;
+    if (token == null) return;
+    // A much wider margin than the reactive 60s check used elsewhere — the
+    // point of this timer is to refresh WAY ahead of actual expiry (checked
+    // every 10 minutes, so a 1-hour margin means several chances to catch
+    // it even if an individual attempt fails) rather than cut it close.
+    if (!_isExpiringSoon(token, marginSeconds: 60 * 60)) return;
+    try {
+      final refreshed = await refreshAccessToken();
+      if (refreshed) {
+        _pushTokenToLiveSockets();
+      }
+      // A refresh failure here is not escalated to logout — this is a
+      // best-effort background check; the reactive path (still fully
+      // intact) remains the fallback exactly as before this timer existed.
+    } catch (_) {}
+  }
+
+  /// Pushes the current access token into any already-connected Story/
+  /// Challenge sockets so their NEXT handshake (whenever it happens, for
+  /// whatever reason) uses a token that was refreshed proactively rather
+  /// than whichever one happened to be baked in when the socket was first
+  /// created. Safe to call even if no socket is currently connected.
+  void _pushTokenToLiveSockets() {
+    final token = _accessToken;
+    if (token == null) return;
+    SocketService().updateAuthToken(token);
+    ChallengeSocketService().updateAuthToken(token);
   }
 
   // ── Token expiry / refresh ──────────────────────────────────────────────
@@ -265,22 +338,38 @@ class AuthProvider with ChangeNotifier {
 
   Future<bool> _doRefreshAccessToken() async {
     if (_refreshToken == null) return false;
-    try {
-      final res = await ApiService.refreshToken(_refreshToken!);
-      _accessToken = res['access_token'];
-      _refreshToken = res['refresh_token'];
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('access_token', _accessToken!);
-      await prefs.setString('refresh_token', _refreshToken!);
-      notifyListeners();
-      return true;
-    } on UnauthorizedException {
-      // Refresh token is definitely dead/invalid.
-      return false;
-    } catch (e) {
-      // Rethrow network/other errors so getValidAccessToken knows not to sign out.
-      rethrow;
+    Object? lastError;
+    // Up to 2 attempts, one short retry in between. This specifically
+    // covers the narrow window right after a backend redeploy where a
+    // burst of clients all reconnect at once and the very first refresh
+    // call can land while the server is still finishing startup, even
+    // though a retry a couple seconds later would succeed fine. A refresh
+    // token that's actually dead (UnauthorizedException) short-circuits
+    // immediately below — retrying that would never help.
+    for (int attempt = 0; attempt < 2; attempt++) {
+      try {
+        final res = await ApiService.refreshToken(_refreshToken!);
+        _accessToken = res['access_token'];
+        _refreshToken = res['refresh_token'];
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('access_token', _accessToken!);
+        await prefs.setString('refresh_token', _refreshToken!);
+        notifyListeners();
+        _pushTokenToLiveSockets();
+        return true;
+      } on UnauthorizedException {
+        // Refresh token is definitely dead/invalid — retrying won't help.
+        return false;
+      } catch (e) {
+        lastError = e;
+        if (attempt == 0) {
+          await Future.delayed(const Duration(seconds: 2));
+        }
+      }
     }
+    // Both attempts failed with a network/transient error — rethrow so
+    // getValidAccessToken() knows not to sign the user out over this.
+    throw lastError!;
   }
 
   Future<bool> signup(
@@ -310,6 +399,7 @@ class AuthProvider with ChangeNotifier {
       _isLoading = false;
       notifyListeners();
       startProfilePolling();
+      startTokenFreshnessTimer();
       return true;
     } catch (e) {
       _isLoading = false;
@@ -335,6 +425,7 @@ class AuthProvider with ChangeNotifier {
       _isLoading = false;
       notifyListeners();
       startProfilePolling();
+      startTokenFreshnessTimer();
       return true;
     } catch (e) {
       _isLoading = false;
@@ -379,6 +470,7 @@ class AuthProvider with ChangeNotifier {
 
       if (!isNewUser) {
         startProfilePolling();
+        startTokenFreshnessTimer();
       }
       return isNewUser; // Return true if onboarding is required
     } catch (e) {
@@ -395,6 +487,7 @@ class AuthProvider with ChangeNotifier {
       final success = await updateProfile(displayName: displayName, age: age, gender: gender, avatarIndex: avatarIndex);
       if (success) {
         startProfilePolling();
+        startTokenFreshnessTimer();
       }
       _isLoading = false;
       notifyListeners();
@@ -417,6 +510,7 @@ class AuthProvider with ChangeNotifier {
 
   Future<void> logout() async {
     stopProfilePolling();
+    stopTokenFreshnessTimer();
     _accessToken = null;
     _refreshToken = null;
     _user = null;

@@ -162,6 +162,13 @@ SCENES MUST CONNECT, NOT RESET: design the sequence so each scene is a direct co
 
 TRIGGERS (only when include_scenes is true — deterministic, not AI-judged): Every trigger whose action_value points at an ending scene (is_ending: true) MUST have at least 2 AND'd conditions (the primary condition plus at least one more in its "conditions" array), ideally mixing a "progress" variable and a "risk" variable — never gate an ending behind a single condition, since one AI-judged variable can spike in a single turn. Author at least 3 endings when possible: a clean win, a costlier/messier win, and a forced loss — give the loss trigger a HIGHER priority number than the win trigger so loss outranks a same-turn tie. Always include at least one message_count_gte trigger somewhere in the middle of the story as a pacing safety valve, independent of variable state, so the story can never stall forever.
 
+TRIGGERS AND EXIT CONDITIONS INTEGRITY — CRITICAL MANDATE:
+1. When generating 'exit_conditions' (for scenes) or 'triggers' (or nested 'conditions' within triggers):
+   - If 'type' or 'condition_type' is 'variable_gte' or 'variable_lte', you MUST specify BOTH the 'variable' field (a string matching one of the exact variable keys defined in the 'variables' array, e.g. "trust_kavya" or "suspension") AND the 'threshold' field (a number between 0 and 100). Do NOT leave them null or omit them.
+   - If 'type' or 'condition_type' is 'message_count_gte', you MUST specify the 'threshold' field (a number representing message counts, e.g. 15 or 40). Omit the 'variable' field.
+2. In 'triggers', the 'action_type' can be 'scene_transition' or 'variable_update'. If 'action_type' is 'scene_transition', the 'action_value' MUST match one of the exact scene IDs defined in the 'scenes' array.
+3. Scene transitions must always move the story forward: a completed scene must never trigger a transition back to a scene that is already completed.
+
 WHEN include_scenes IS FALSE: return scenes: [] and triggers: [] exactly. The story rules (story_rules) must act as a chronological blueprint for the entire story progression. They must explicitly outline:
   1. The chronological phases of the conversation (e.g. 'Phase 1: Setup/Casual talk (Turns 1-10)', 'Phase 2: Complication introduction (Turns 11-25)', 'Phase 3: Escalation and Confrontation (Turns 26-45)', 'Phase 4: Resolution/Ending (Turns 45-60)').
   2. Exact rules on when new characters enter the conversation and under what conditions (e.g. 'Character B enters only after Turn 15 if the player has asked about the clue').
