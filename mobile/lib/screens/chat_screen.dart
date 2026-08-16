@@ -31,6 +31,8 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
   late AnimationController _sceneChangeController;
   late AnimationController _hintSlideController;
   late Animation<double> _sceneChangeFade;
+  late Animation<double> _sceneChangeScale;
+  late Animation<Offset> _sceneChangeSlide;
   // Guards the scene-change banner's forward→hold→reverse sequence against
   // restarting mid-animation. build() re-runs on every notifyListeners()
   // (e.g. each streamed chunk while a reply is still typing out), and
@@ -101,6 +103,16 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
     );
     _sceneChangeFade =
         CurvedAnimation(parent: _sceneChangeController, curve: Curves.easeInOut);
+    // Scale + slide give the banner an actual entrance — a flat opacity
+    // fade alone reads as "content just appeared," not as a deliberate
+    // scene-change beat. easeOutBack gives it a tiny confident overshoot
+    // (a soft "pop") on the way in instead of a linear grow.
+    _sceneChangeScale = Tween<double>(begin: 0.86, end: 1.0).animate(
+        CurvedAnimation(parent: _sceneChangeController, curve: Curves.easeOutBack));
+    _sceneChangeSlide = Tween<Offset>(
+      begin: const Offset(0, -0.18),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _sceneChangeController, curve: Curves.easeOutCubic));
 
     _hintSlideController = AnimationController(
       vsync: this,
@@ -357,9 +369,20 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
                 _buildObjectiveStrip(chatProvider),
 
               // ── Scene Change Banner ──────────────────────────────────────
-              FadeTransition(
-                opacity: _sceneChangeFade,
-                child: _buildSceneChangeBanner(chatProvider),
+              // Slide (from slightly above) + scale (small overshoot "pop")
+              // + fade, all driven off the one controller — a genuinely
+              // different, more cinematic entrance than a flat opacity fade,
+              // while still being three cheap Transform-level animations
+              // (no shaders/particles) so it stays light on Flutter Web.
+              SlideTransition(
+                position: _sceneChangeSlide,
+                child: ScaleTransition(
+                  scale: _sceneChangeScale,
+                  child: FadeTransition(
+                    opacity: _sceneChangeFade,
+                    child: _buildSceneChangeBanner(chatProvider),
+                  ),
+                ),
               ),
 
               // ── Messages List ─────────────────────────────────────────────
@@ -1017,56 +1040,94 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
 
   Widget _buildSceneChangeBanner(ChatProvider chat) {
     if (!chat.sceneJustChanged) return const SizedBox.shrink();
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            AppTheme.primary.withOpacity(0.15),
-            AppTheme.primary.withOpacity(0.05),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        width: double.infinity,
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              AppTheme.primary.withOpacity(0.15),
+              AppTheme.primary.withOpacity(0.05),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppTheme.primary.withOpacity(0.3)),
+        ),
+        child: Stack(
+          children: [
+            // A single light streak sweeping left-to-right once as the
+            // banner enters — the "cinematic" cue the flat fade was
+            // missing, driven off the SAME controller (no extra ticker) so
+            // it costs nothing beyond a Transform.translate.
+            Positioned.fill(
+              child: AnimatedBuilder(
+                animation: _sceneChangeController,
+                builder: (context, _) {
+                  final t = _sceneChangeController.value;
+                  return FractionalTranslation(
+                    translation: Offset(-1.6 + (t * 3.2), 0),
+                    child: Container(
+                      width: 60,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.centerLeft,
+                          end: Alignment.centerRight,
+                          colors: [
+                            AppTheme.primary.withOpacity(0.0),
+                            AppTheme.primary.withOpacity(0.18),
+                            AppTheme.primary.withOpacity(0.0),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.movie_filter_rounded, color: AppTheme.primary, size: 18),
+                  const SizedBox(width: 10),
+                  // Two-line layout so the notification reads as an actual event
+                  // ("Scene Updated" — something just happened) rather than a quiet
+                  // label. The scene name underneath still answers "which scene,"
+                  // the same info the single-line version carried, just no longer
+                  // the only thing on screen.
+                  Flexible(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        const Text(
+                          'Scene Updated',
+                          style: TextStyle(
+                              color: AppTheme.primary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.3),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          chat.newSceneName ?? chat.currentScene,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              color: AppTheme.primary.withOpacity(0.85),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.primary.withOpacity(0.3)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.movie_filter_rounded, color: AppTheme.primary, size: 18),
-          const SizedBox(width: 10),
-          // Two-line layout so the notification reads as an actual event
-          // ("Scene Updated" — something just happened) rather than a quiet
-          // label. The scene name underneath still answers "which scene,"
-          // the same info the single-line version carried, just no longer
-          // the only thing on screen.
-          Flexible(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                const Text(
-                  'Scene Updated',
-                  style: TextStyle(
-                      color: AppTheme.primary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.3),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  chat.newSceneName ?? chat.currentScene,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                      color: AppTheme.primary.withOpacity(0.85),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -1368,6 +1429,12 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
   }
 
   Widget _buildActionBar(ChatProvider chat) {
+    // Locked while a turn is already in flight OR the spam-prevention guard
+    // is active — either way, tapping Fast Forward or Retry right now would
+    // just be rejected server-side, so disabling here (visually dimmed, no
+    // tap) is the "feels like an intentional product feature, not a system
+    // failure" version of that instead of a silent no-op or a raw error.
+    final locked = chat.isGenerating || chat.isSpamLocked;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       child: Row(
@@ -1376,14 +1443,14 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
             icon: Icons.fast_forward_rounded,
             label: 'Fast Forward',
             color: AppTheme.primary,
-            onTap: () => chat.fastForward(),
+            onTap: locked ? null : () => chat.fastForward(),
           ),
           const SizedBox(width: 8),
           _ActionButton(
             icon: Icons.refresh_rounded,
             label: 'Retry',
             color: AppTheme.textMuted,
-            onTap: () => chat.regenerate(),
+            onTap: locked ? null : () => chat.regenerate(),
           ),
         ],
       ),
@@ -1577,6 +1644,7 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
 
   Widget _buildBottomBar(BuildContext context, ChatProvider chat, bool isChallenge) {
     final hasEnded = chat.completionResult != 'active';
+    final spamLocked = chat.isSpamLocked;
     return Container(
       padding: EdgeInsets.only(
         left: 8,
@@ -1595,9 +1663,27 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
           ),
         ],
       ),
-      child: hasEnded
-          ? _buildRestartBar(chat)
-          : Row(
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 250),
+        switchInCurve: Curves.easeOut,
+        switchOutCurve: Curves.easeIn,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: SizeTransition(sizeFactor: animation, axisAlignment: -1, child: child),
+        ),
+        child: hasEnded
+            ? _buildRestartBar(chat)
+            : spamLocked
+                ? _buildSpamLockBar(chat)
+                : _buildInputRow(context, chat, isChallenge),
+      ),
+    );
+  }
+
+  Widget _buildInputRow(BuildContext context, ChatProvider chat, bool isChallenge) {
+    final hasEnded = chat.completionResult != 'active';
+    return Row(
+        key: const ValueKey('inputRow'),
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           // Hint button (strictly for dynamic hints)
@@ -1691,6 +1777,67 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
             ),
           ),
         ],
+      );
+  }
+
+  // Replaces the normal input row while the spam-prevention guard is
+  // active (see chat.gateway.ts's checkSpamGuard) — the player fired off
+  // several messages/Forward taps too quickly, and the server has put a
+  // short cooldown on new requests. Framed as a deliberate product feature
+  // ("Slow down!" + a visible countdown) rather than an error, per the
+  // requirement that this never look like a system failure.
+  Widget _buildSpamLockBar(ChatProvider chat) {
+    final seconds = chat.spamLockRemainingSeconds;
+    return Container(
+      key: const ValueKey('spamLockBar'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFB020).withOpacity(0.10),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFFFB020).withOpacity(0.35)),
+      ),
+      child: Row(
+        children: [
+          TweenAnimationBuilder<double>(
+            key: ValueKey('spamPulse_$seconds'),
+            tween: Tween(begin: 0.7, end: 1.0),
+            duration: const Duration(milliseconds: 500),
+            curve: Curves.easeOut,
+            builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+            child: const Icon(Icons.timer_rounded, color: Color(0xFFFFB020), size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Slow down!',
+                  style: TextStyle(color: Color(0xFFFFB020), fontSize: 13.5, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  "You're sending requests too quickly. Please wait before continuing.",
+                  style: TextStyle(color: Color(0xFFFFD584), fontSize: 11.5, fontWeight: FontWeight.w500),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFB020).withOpacity(0.18),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              '${seconds}s',
+              style: const TextStyle(color: Color(0xFFFFB020), fontSize: 13, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1727,7 +1874,7 @@ class _ActionButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final Color color;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   const _ActionButton({
     required this.icon,
@@ -1736,26 +1883,37 @@ class _ActionButton extends StatelessWidget {
     required this.onTap,
   });
 
+  // A null onTap means "disabled" (currently generating, or locked by the
+  // spam-prevention guard) — dimmed here so that's visually obvious rather
+  // than the tap just silently doing nothing, matching the "Disable Forward
+  // while a request is processing" / spam-lock requirement.
+  bool get _disabled => onTap == null;
+
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.08),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: color.withOpacity(0.25)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: color, size: 15),
-            const SizedBox(width: 5),
-            Text(label,
-                style: TextStyle(
-                    color: color, fontSize: 12, fontWeight: FontWeight.w600)),
-          ],
+    final effectiveColor = _disabled ? AppTheme.textFaint : color;
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 200),
+      opacity: _disabled ? 0.5 : 1.0,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: effectiveColor.withOpacity(0.08),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: effectiveColor.withOpacity(0.25)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: effectiveColor, size: 15),
+              const SizedBox(width: 5),
+              Text(label,
+                  style: TextStyle(
+                      color: effectiveColor, fontSize: 12, fontWeight: FontWeight.w600)),
+            ],
+          ),
         ),
       ),
     );

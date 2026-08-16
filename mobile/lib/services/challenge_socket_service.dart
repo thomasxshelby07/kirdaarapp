@@ -124,6 +124,14 @@ class ChallengeSocketService {
     _socket?.on('error', (data) => callback(Map<String, dynamic>.from(data)));
   }
 
+  /// Dedicated event for the spam-prevention lock (see challenge.gateway.ts's
+  /// checkSpamGuard) — kept separate from the generic 'error' event so the
+  /// UI can show its own calm, purpose-built countdown state.
+  void onSpamLock(Function(Map<String, dynamic>) callback) {
+    _socket?.off('spam_lock');
+    _socket?.on('spam_lock', (data) => callback(Map<String, dynamic>.from(data)));
+  }
+
   void onConnectError(Function(dynamic) callback) {
     _socket?.off('connect_error');
     _socket?.on('connect_error', callback);

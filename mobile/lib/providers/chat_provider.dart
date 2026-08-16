@@ -22,6 +22,17 @@ class ChatProvider extends ChangeNotifier {
   String _currentStreamingText = '';
   String? _errorMessage;
 
+  // ── Spam Prevention lock ──────────────────────────────────────────────────
+  // Mirrors chat.gateway.ts's checkSpamGuard: the server tells us (via the
+  // dedicated 'spam_lock' event, never the generic 'error' one) that this
+  // user fired off too many messages/Forward taps too quickly and is now on
+  // a cooldown. Counted down locally on a 1s ticker purely for the UI —
+  // the server is still the actual authority and will keep rejecting
+  // requests until its own lock clears, this timer just avoids the app
+  // silently swallowing taps with no explanation for up to a minute.
+  int _spamLockRemainingSeconds = 0;
+  Timer? _spamLockCountdown;
+
   // Paced reveal: the server streams a whole ~55-word turn in well under a
   // couple of seconds, which made replies feel like they "dumped" onto the
   // screen rather than being typed out. Chunks land in _revealBuffer
@@ -113,6 +124,8 @@ class ChatProvider extends ChangeNotifier {
   List<String> get activeHints => _activeHints;
   bool get hasMoreHistory => _hasMoreHistory;
   bool get loadingEarlierMessages => _loadingEarlierMessages;
+  bool get isSpamLocked => _spamLockRemainingSeconds > 0;
+  int get spamLockRemainingSeconds => _spamLockRemainingSeconds;
 
   int get progressValue => _progressValue;
   int get messagesRemaining => _messagesRemaining;
@@ -331,6 +344,11 @@ class ChatProvider extends ChangeNotifier {
         _currentVariables = vars.map((k, v) => MapEntry(k, (v as num).toInt()));
         notifyListeners();
       }
+    });
+
+    _socketService.onSpamLock((data) {
+      final remainingMs = (data['remaining_ms'] as num?)?.toInt() ?? 60000;
+      _startSpamLock(remainingMs);
     });
 
     _socketService.onError((data) {
@@ -759,6 +777,23 @@ class ChatProvider extends ChangeNotifier {
     _generationWatchdog = null;
   }
 
+  // ── Spam Prevention lock ──────────────────────────────────────────────────
+
+  void _startSpamLock(int remainingMs) {
+    _spamLockCountdown?.cancel();
+    _spamLockRemainingSeconds = (remainingMs / 1000).ceil().clamp(1, 300);
+    notifyListeners();
+    _spamLockCountdown = Timer.periodic(const Duration(seconds: 1), (_) {
+      _spamLockRemainingSeconds -= 1;
+      if (_spamLockRemainingSeconds <= 0) {
+        _spamLockRemainingSeconds = 0;
+        _spamLockCountdown?.cancel();
+        _spamLockCountdown = null;
+      }
+      notifyListeners();
+    });
+  }
+
   // ── Paced reveal ticker ───────────────────────────────────────────────────
 
   void _revealTick() {
@@ -936,6 +971,7 @@ class ChatProvider extends ChangeNotifier {
     // set (unlike _justCompleted, which Dismiss/clearCompletion resets), so
     // it's the right persistent signal to check here.
     if (_conversationId == null || text.trim().isEmpty || _isGenerating) return;
+    if (isSpamLocked) return;
     if (_completionResult != 'active') {
       _errorMessage = 'This story has already concluded. Start a new one from the catalog!';
       notifyListeners();
@@ -978,7 +1014,7 @@ class ChatProvider extends ChangeNotifier {
   }
 
   void regenerate() {
-    if (_conversationId == null || _isGenerating) return;
+    if (_conversationId == null || _isGenerating || isSpamLocked) return;
     _socketService.regenerate(_conversationId!);
   }
 
@@ -987,7 +1023,7 @@ class ChatProvider extends ChangeNotifier {
   // overlapping Fast Forwards on one conversation from racing each other;
   // this just no longer adds extra pacing on top of that.
   void fastForward() {
-    if (_conversationId == null || _isGenerating) return;
+    if (_conversationId == null || _isGenerating || isSpamLocked) return;
     _socketService.fastForward(_conversationId!);
   }
 
@@ -996,6 +1032,7 @@ class ChatProvider extends ChangeNotifier {
     _connectTimeout?.cancel();
     _revealTicker?.cancel();
     _generationWatchdog?.cancel();
+    _spamLockCountdown?.cancel();
     _socketService.disconnect();
     super.dispose();
   }

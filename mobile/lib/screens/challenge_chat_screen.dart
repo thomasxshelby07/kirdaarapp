@@ -87,7 +87,7 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> {
 
   void _send() {
     final provider = context.read<ChallengeProvider>();
-    if (provider.isGenerating) return;
+    if (provider.isGenerating || provider.isSpamLocked) return;
     final text = _inputController.text.trim();
     if (text.isEmpty) return;
     provider.sendMessage(text);
@@ -241,7 +241,9 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> {
               ),
               provider.completionResult != 'active'
                   ? _buildReChallengeBar(context, provider)
-                  : _InputBar(controller: _inputController, onSend: _send, isGenerating: provider.isGenerating),
+                  : provider.isSpamLocked
+                      ? _buildSpamLockBar(provider)
+                      : _InputBar(controller: _inputController, onSend: _send, isGenerating: provider.isGenerating),
             ],
           ),
           if (_showScrollToBottom)
@@ -279,6 +281,62 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> {
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  // Same purpose-built lock bar as chat_screen.dart's _buildSpamLockBar —
+  // replaces the input row (rather than disabling it in place) so it reads
+  // as an intentional product state, not a greyed-out broken control.
+  Widget _buildSpamLockBar(ChallengeProvider provider) {
+    final seconds = provider.spamLockRemainingSeconds;
+    return SafeArea(
+      top: false,
+      child: Container(
+        key: const ValueKey('challengeSpamLockBar'),
+        margin: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFB020).withOpacity(0.12),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFFFB020).withOpacity(0.35)),
+        ),
+        child: Row(
+          children: [
+            TweenAnimationBuilder<double>(
+              key: ValueKey(seconds),
+              tween: Tween(begin: 0.85, end: 1.15),
+              duration: const Duration(milliseconds: 500),
+              curve: Curves.easeInOut,
+              builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+              child: const Icon(Icons.timer_rounded, color: Color(0xFFFFB020), size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Slow down!',
+                      style: TextStyle(color: Color(0xFFFFB020), fontSize: 13, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 2),
+                  Text("You're sending requests too quickly. Please wait before continuing.",
+                      style: TextStyle(color: Colors.white.withOpacity(0.75), fontSize: 11.5, height: 1.3)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFB020).withOpacity(0.18),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text('${seconds}s',
+                  style: const TextStyle(color: Color(0xFFFFB020), fontSize: 13, fontWeight: FontWeight.w800)),
+            ),
+          ],
+        ),
       ),
     );
   }

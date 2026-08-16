@@ -175,6 +175,15 @@ class SocketService {
     _socket?.on('error', (data) => callback(Map<String, dynamic>.from(data)));
   }
 
+  /// Dedicated event for the spam-prevention lock (see chat.gateway.ts's
+  /// checkSpamGuard) — kept entirely separate from the generic 'error'
+  /// event so the UI can show its own calm, purpose-built countdown state
+  /// instead of routing this through the same path as a real failure.
+  void onSpamLock(Function(Map<String, dynamic>) callback) {
+    _socket?.off('spam_lock');
+    _socket?.on('spam_lock', (data) => callback(Map<String, dynamic>.from(data)));
+  }
+
   void onSceneChanged(Function(Map<String, dynamic>) callback) {
     _socket?.off('scene_changed');
     _socket?.on('scene_changed', (data) => callback(Map<String, dynamic>.from(data)));

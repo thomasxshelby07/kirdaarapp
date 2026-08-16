@@ -365,6 +365,7 @@ export class OrchestratorService {
       let newSceneName: string | undefined;
 
       if (triggerResult.sceneTransition) {
+        this.markSceneCompleted(conversation, conversation.current_scene_id);
         conversation.current_scene = triggerResult.sceneTransition.name;
         conversation.current_scene_id = triggerResult.sceneTransition.id;
         conversation.scene_objective = triggerResult.sceneTransition.objective;
@@ -458,7 +459,7 @@ export class OrchestratorService {
       for (let attempt = 1; attempt <= MAX_LLM_ATTEMPTS; attempt++) {
         let streamBuffer = '';
         let stateMarkerSeen = false;
-        let lastForwardedRawLength = 0;
+        let lastForwardedFormatted = '';
         let chunkStreamedThisAttempt = false;
 
         try {
@@ -479,11 +480,31 @@ export class OrchestratorService {
               displayPartSoFar = streamBuffer.slice(0, markerIdx);
             }
 
-            const cleanText = displayPartSoFar;
-            if (cleanText.length > lastForwardedRawLength) {
-              onChunk(cleanText.slice(lastForwardedRawLength));
-              lastForwardedRawLength = cleanText.length;
+            // Run the raw partial text through the SAME consolidate-and-budget
+            // pipeline the final saved/displayed text uses (formatPartialForDisplay
+            // — this was already built for exactly this purpose but was never
+            // actually wired in here; the live preview was forwarding completely
+            // raw, unformatted, unbudgeted text instead). That mismatch is the
+            // real cause of the "message suddenly shrinks right as it finishes"
+            // report: the raw streamed text has no word/block cap, so it can be
+            // longer or differently shaped than the final text, and the
+            // visible swap from the streaming bubble to the final message
+            // bubble then looks like a sudden shrink. Formatting live means
+            // both are the same shape by construction — the live preview is a
+            // strict prefix of the final text, never a superset of it.
+            const cleanText = this.formatPartialForDisplay(displayPartSoFar, playerName, allCharacters.map((c) => c.name));
+            if (cleanText.length > lastForwardedFormatted.length && cleanText.startsWith(lastForwardedFormatted)) {
+              onChunk(cleanText.slice(lastForwardedFormatted.length));
+              lastForwardedFormatted = cleanText;
             }
+            // If the freshly-formatted text ISN'T a clean append of what's
+            // already been shown (a rare re-grouping as more context arrives,
+            // e.g. a dialogue block getting merged into an earlier one once a
+            // repeat speaker is recognized), simply hold off forwarding this
+            // tick rather than sending a correction the client can't apply
+            // cleanly — nothing wrong gets shown, and the next tick that IS a
+            // clean extension catches the preview back up. The authoritative
+            // ai_message_end/full_text event still finalizes correctly either way.
           }, signal);
           succeeded = true;
           break;
@@ -661,8 +682,21 @@ export class OrchestratorService {
           const targetScene = (story.scenes || []).find(
             (s) => s.id === sugg.scene_transition || s.name === sugg.scene_transition,
           );
+          // Never honor the model suggesting a scene the player has already
+          // completed and left — this is what actually stops a hallucinated
+          // or context-lost turn from silently repeating an earlier scene.
+          // Only applies to this LLM-suggested path; a deterministic,
+          // admin-authored trigger sending the player back on purpose is
+          // left alone below (that's a deliberate design choice, not a bug).
+          const alreadyCompleted = !!targetScene && (conversation.completed_scene_ids || []).includes(targetScene.id);
+          if (alreadyCompleted) {
+            this.logger.warn(
+              `Ignored scene_transition to already-completed scene "${sugg.scene_transition}" for conversation ${conversation.id} — staying on current scene.`,
+            );
+          }
           // Only honor if exit conditions for current scene are met
-          if (targetScene && this.areExitConditionsMet(currentSceneData, conversation)) {
+          if (targetScene && !alreadyCompleted && this.areExitConditionsMet(currentSceneData, conversation)) {
+            this.markSceneCompleted(conversation, conversation.current_scene_id);
             conversation.current_scene = targetScene.name;
             conversation.current_scene_id = targetScene.id;
             conversation.scene_objective = targetScene.objective;
@@ -765,6 +799,7 @@ export class OrchestratorService {
       // Check if scene should advance based on updated state
       const postTurnTrigger = this.checkTriggers(story, conversation);
       if (postTurnTrigger.sceneTransition && !sceneChanged) {
+        this.markSceneCompleted(conversation, conversation.current_scene_id);
         conversation.current_scene = postTurnTrigger.sceneTransition.name;
         conversation.current_scene_id = postTurnTrigger.sceneTransition.id;
         conversation.scene_objective = postTurnTrigger.sceneTransition.objective;
@@ -927,15 +962,38 @@ export class OrchestratorService {
     vars: Record<string, number>,
     conversation: ConversationEntity,
   ): boolean {
+    // Every branch below fails CLOSED (returns false / "not met") on
+    // malformed authoring rather than silently defaulting missing fields
+    // to 0/empty — a trigger with no `variable` used to fall back to
+    // `vars[undefined] || 0`, meaning `0 >= threshold` could evaluate true
+    // and fire an unintended scene_transition or variable_update on totally
+    // invalid data. Skipping (never firing) is the only safe fallback here:
+    // it can never itself produce a broken transition, it can only miss one
+    // that a correctly-authored trigger would have caught elsewhere anyway.
     switch (cond.condition_type) {
       case 'variable_gte':
-        return (vars[cond.variable as string] || 0) >= (cond.threshold ?? 0);
-      case 'variable_lte':
-        return (vars[cond.variable as string] || 0) <= (cond.threshold ?? 0);
+      case 'variable_lte': {
+        if (!cond.variable || typeof cond.threshold !== 'number' || Number.isNaN(cond.threshold)) {
+          this.logger.warn(
+            `Trigger condition '${cond.condition_type}' has an invalid/missing variable or threshold — skipping (treated as not met).`,
+          );
+          return false;
+        }
+        const value = vars[cond.variable] ?? 0;
+        return cond.condition_type === 'variable_gte' ? value >= cond.threshold : value <= cond.threshold;
+      }
       case 'message_count_gte':
-        return conversation.message_count >= (cond.threshold ?? 0);
+        if (typeof cond.threshold !== 'number' || Number.isNaN(cond.threshold)) {
+          this.logger.warn(`Trigger condition 'message_count_gte' has an invalid/missing threshold — skipping.`);
+          return false;
+        }
+        return conversation.message_count >= cond.threshold;
       case 'event_unlocked':
-        return (conversation.unlocked_events || []).includes(cond.event_id as string);
+        if (!cond.event_id) {
+          this.logger.warn(`Trigger condition 'event_unlocked' is missing event_id — skipping.`);
+          return false;
+        }
+        return (conversation.unlocked_events || []).includes(cond.event_id);
       default:
         return false;
     }
@@ -986,8 +1044,15 @@ export class OrchestratorService {
       if (!conditionMet) continue;
 
       if (trigger.action_type === 'scene_transition') {
+        if (!trigger.action_value) {
+          this.logger.warn(`Trigger ${trigger.id} has action_type 'scene_transition' but no action_value (target scene id) — skipping rather than producing a broken transition.`);
+          continue;
+        }
         const targetScene = (story.scenes || []).find((s) => s.id === trigger.action_value);
-        if (!targetScene) continue;
+        if (!targetScene) {
+          this.logger.warn(`Trigger ${trigger.id} points scene_transition at '${trigger.action_value}', which doesn't match any scene id in this story — skipping.`);
+          continue;
+        }
 
         // Universal pacing floor: a scene flagged is_ending can't be reached
         // via a trigger until the conversation has run at least this many
@@ -1003,6 +1068,19 @@ export class OrchestratorService {
           bestSceneTransition = { scene: targetScene, priority };
         }
       } else if (trigger.action_type === 'variable_update') {
+        // A missing action_variable used to write to variableUpdates[undefined]
+        // (the literal string key "undefined"), and a non-numeric action_delta
+        // would inject NaN into a story variable permanently (every later
+        // >=/<= comparison against that variable then silently breaks, since
+        // NaN compares false to everything). Skip the trigger's effect
+        // instead — safer to have one trigger quietly do nothing than to
+        // corrupt conversation state for the rest of the story.
+        if (!trigger.action_variable || typeof trigger.action_delta !== 'number' || Number.isNaN(trigger.action_delta)) {
+          this.logger.warn(
+            `Trigger ${trigger.id} has action_type 'variable_update' but an invalid/missing action_variable or action_delta — skipping.`,
+          );
+          continue;
+        }
         firedNow.push(trigger.id);
         variableUpdates[trigger.action_variable] = trigger.action_delta;
       }
@@ -1055,6 +1133,22 @@ export class OrchestratorService {
     if (conversation.messages_remaining <= 0) {
       conversation.is_completed = true;
       conversation.result = 'completed';
+    }
+  }
+
+  // Records a scene as "done" the moment the player leaves it, regardless
+  // of which of the three transition paths (LLM-suggested, pre-turn
+  // trigger, post-turn trigger) moved them. This is the actual tracking
+  // the "never repeat a completed scene" requirement needs — current_scene_id
+  // alone only ever remembers WHERE the player is now, not everywhere
+  // they've already been, so nothing could previously tell a fresh
+  // scene_transition suggestion apart from one that would walk the player
+  // backward into a scene the story already resolved.
+  private markSceneCompleted(conversation: ConversationEntity, sceneId: string | undefined | null): void {
+    if (!sceneId) return;
+    const done = conversation.completed_scene_ids || [];
+    if (!done.includes(sceneId)) {
+      conversation.completed_scene_ids = [...done, sceneId];
     }
   }
 
@@ -1283,6 +1377,7 @@ export class OrchestratorService {
 
     // Story rules
     const storyRules = [
+      `GROUNDING — read before writing anything: base this turn ONLY on what is actually established below — CURRENT SCENE and SCENE ROADMAP (including which scenes are already completed), STORY SO FAR / KNOWN FACTS, the actual chat history, and each character's defined Persona/Hard Rules. Never invent a character, location, scene, past event, or plot detail that isn't grounded in that material. If the story rules below (numbered, from this story's own configuration) conflict with a general instinct about "what would be dramatic," the story rules win — they are this story's source of truth for how it's meant to progress.`,
       chatLang.languageRule,
       `NEVER speak, act, feel, or decide on behalf of ${playerName}. You ONLY control NPCs and the world. Concretely: never write a dialogue line attributed to "${playerName}" (e.g. never write "${playerName}: ..." or "${playerName} says: ..."). ${playerName}'s only words in this conversation are the ones they actually type — if you want to prompt a reaction from them, end the turn with an NPC's question or action directed at them instead, and let them respond on their own next turn.`,
       `NEVER repeat or paraphrase the player's exact message.`,
@@ -1423,14 +1518,28 @@ SCENE OBJECTIVE: ${conversation.scene_objective || story.about}`;
     // order so the model can name a real, valid id.
     const allScenesForRoadmap = story.scenes || [];
     const roadmapCurrentIdx = allScenesForRoadmap.findIndex((s) => s.id === conversation.current_scene_id);
+    const completedSceneIds = new Set(conversation.completed_scene_ids || []);
+    // scene_type is an optional admin-authored field ('main' | 'side',
+    // defaulting to 'main' when absent so existing stories with no concept
+    // of side scenes behave exactly as before). A side scene is a detour —
+    // completing one should return the story to return_to_scene_id (or, if
+    // unset, back to whichever main scene was current right before the
+    // detour started) rather than continuing forward through the main
+    // sequence as if it were just the next required beat.
+    const hasSideScenes = allScenesForRoadmap.some((s) => s.scene_type === 'side');
     const sceneRoadmapBlock =
       allScenesForRoadmap.length > 1
         ? `SCENE ROADMAP (the full sequence of scenes in this story, in order — scene_transition must use one of these exact ids, never an invented one):\n${allScenesForRoadmap
-            .map(
-              (s, i) =>
-                `  ${i + 1}. [${s.id}] ${s.name}${i === roadmapCurrentIdx ? ' ← YOU ARE HERE NOW' : ''}${s.is_ending ? ' (ENDING SCENE)' : ''} — objective: ${s.objective || 'n/a'}`,
-            )
-            .join('\n')}\n`
+            .map((s, i) => {
+              const isSide = s.scene_type === 'side';
+              const typeTag = isSide ? ' (SIDE SCENE — optional detour)' : '';
+              const returnTag =
+                isSide && s.return_to_scene_id
+                  ? ` — once finished, scene_transition back to [${s.return_to_scene_id}], NOT forward to the next scene in this list`
+                  : '';
+              return `  ${i + 1}. [${s.id}] ${s.name}${i === roadmapCurrentIdx ? ' ← YOU ARE HERE NOW' : ''}${completedSceneIds.has(s.id) ? ' ✅ ALREADY COMPLETED — do not scene_transition here again, the story has moved past it' : ''}${s.is_ending ? ' (ENDING SCENE)' : ''}${typeTag} — objective: ${s.objective || 'n/a'}${returnTag}`;
+            })
+            .join('\n')}\nNEVER suggest scene_transition to a scene marked ALREADY COMPLETED above — the engine will reject it, and the player experiences it as the story repeating itself. For MAIN scenes, always move forward to the next uncompleted main scene in the roadmap.${hasSideScenes ? ' For SIDE scenes: they are optional and do not block main-story progress — a side scene is not required before the story can continue, and finishing one returns the story to the main scene it branched from (see the "once finished" note above), never straight on to whatever is next in this numbered list.' : ''}\n`
         : '';
 
     // Per-turn pacing signal — moved here (dynamic tail) rather than the
@@ -2309,10 +2418,20 @@ Output ONLY the raw dialogue option(s), one per line, no bullet points, no numbe
     // corrupting every later prompt's history. A configured-but-failing
     // provider must now propagate its error to the caller (processTurn),
     // which surfaces an honest, retryable error to the player instead.
-    const hasConfiguredProvider = !!(process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY);
+    const hasConfiguredProvider = !!(process.env.OPENROUTER_API_KEY || process.env.OPENROUTER_API_KEY_FALLBACK || process.env.OPENAI_API_KEY);
     if (!hasConfiguredProvider) {
       this.logger.warn('No LLM provider configured (OPENROUTER_API_KEY/OPENAI_API_KEY unset) — using offline simulation.');
       return await this.simulateRoleplayStream(prompt, onChunk);
+    }
+    // Diagnostic only — prompt size is the single biggest lever on
+    // generation time/reliability (a bloated rolling summary, an unbounded
+    // character-memory list, or a huge recent-history window all inflate
+    // this). Logging it next to every stall/timeout in Railway is what
+    // makes a "this conversation keeps timing out" report investigable
+    // instead of a guess — if the same conversation ID keeps showing a
+    // much larger prompt than normal turns, that's the actual lead.
+    if (prompt.length > 16000) {
+      this.logger.warn(`Unusually large prompt (${prompt.length} chars, ~${Math.round(prompt.length / 4)} tokens) being sent to the LLM — this raises stall/timeout risk.`);
     }
     return await this.llmClient.streamCompletion(prompt, onChunk, signal);
   }

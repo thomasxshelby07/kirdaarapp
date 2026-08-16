@@ -1,4 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { AdminSettingEntity } from '../database/entities/admin-setting.entity';
 
 // Pure infrastructure — talks to whichever LLM provider is configured and
 // streams text back. Deliberately knows nothing about Story Engine or
@@ -15,6 +18,11 @@ import { Injectable, Logger } from '@nestjs/common';
 export class LlmClientService {
   private readonly logger = new Logger(LlmClientService.name);
 
+  constructor(
+    @InjectRepository(AdminSettingEntity)
+    private readonly settingsRepo: Repository<AdminSettingEntity>,
+  ) {}
+
   /**
    * Streams a completion from whichever provider is configured (OpenRouter
    * first, then OpenAI). Throws NO_LLM_PROVIDER_AVAILABLE if neither key is
@@ -27,20 +35,56 @@ export class LlmClientService {
    * comments for why that distinction matters.
    */
   async streamCompletion(prompt: string, onChunk: (chunk: string) => void, externalSignal?: AbortSignal): Promise<string> {
-    const openRouterKey = process.env.OPENROUTER_API_KEY;
+    let dbOpenRouterKeys: string[] = [];
+    let dbOpenRouterModel: string | null = null;
+
+    try {
+      const keysRow = await this.settingsRepo.findOne({ where: { key: 'openrouter_api_keys' } });
+      if (keysRow?.value) {
+        dbOpenRouterKeys = JSON.parse(keysRow.value) || [];
+      }
+      const modelRow = await this.settingsRepo.findOne({ where: { key: 'openrouter_model' } });
+      if (modelRow?.value) {
+        dbOpenRouterModel = modelRow.value.trim() || null;
+      }
+    } catch (err) {
+      this.logger.error('Failed to load OpenRouter settings from database: ' + err);
+    }
+
+    let openRouterKeys = dbOpenRouterKeys.filter(Boolean);
+    if (openRouterKeys.length === 0) {
+      const openRouterKey = process.env.OPENROUTER_API_KEY;
+      const openRouterFallbackKey = process.env.OPENROUTER_API_KEY_FALLBACK;
+      if (openRouterKey) openRouterKeys.push(openRouterKey);
+      if (openRouterFallbackKey) openRouterKeys.push(openRouterFallbackKey);
+    }
+
+    const openRouterModel = dbOpenRouterModel || process.env.OPENROUTER_MODEL || 'nousresearch/hermes-4-70b';
     const openAiKey = process.env.OPENAI_API_KEY;
 
-    if (openRouterKey) {
+    let anyChunkForwarded = false;
+    const guardedOnChunk = (chunk: string) => {
+      anyChunkForwarded = true;
+      onChunk(chunk);
+    };
+
+    for (let i = 0; i < openRouterKeys.length; i++) {
+      if (anyChunkForwarded) break;
+      const apiKey = openRouterKeys[i];
       try {
-        return await this.callOpenRouter(prompt, onChunk, externalSignal);
+        if (i > 0) {
+          this.logger.warn(`Primary OpenRouter key(s) failed before streaming any content — retrying with key #${i + 1}.`);
+        }
+        return await this.callOpenRouter(prompt, guardedOnChunk, apiKey, openRouterModel, externalSignal);
       } catch (e) {
-        this.logger.warn('OpenRouter API call failed: ' + e);
+        const maskedKey = apiKey.length > 12 ? `${apiKey.slice(0, 8)}...${apiKey.slice(-4)}` : 'short-key';
+        this.logger.warn(`OpenRouter key #${i + 1} (${maskedKey}) API call failed: ` + e);
       }
     }
 
-    if (openAiKey) {
+    if (openAiKey && !anyChunkForwarded) {
       try {
-        return await this.callOpenAI(prompt, onChunk, externalSignal);
+        return await this.callOpenAI(prompt, guardedOnChunk, externalSignal);
       } catch (e) {
         this.logger.warn('OpenAI API call failed: ' + e);
       }
@@ -49,8 +93,13 @@ export class LlmClientService {
     throw new Error('NO_LLM_PROVIDER_AVAILABLE');
   }
 
-  private async callOpenRouter(prompt: string, onChunk: (chunk: string) => void, externalSignal?: AbortSignal): Promise<string> {
-    const model = process.env.OPENROUTER_MODEL || 'nousresearch/hermes-4-70b';
+  private async callOpenRouter(
+    prompt: string,
+    onChunk: (chunk: string) => void,
+    apiKey: string,
+    model: string,
+    externalSignal?: AbortSignal,
+  ): Promise<string> {
 
     // Idle timeout, not a single fixed deadline: the timer resets every time
     // a chunk actually arrives, so a genuinely long response can keep
@@ -94,7 +143,7 @@ export class LlmClientService {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
+            Authorization: `Bearer ${apiKey}`,
             'HTTP-Referer': 'https://kchat.app',
             'X-Title': 'Kirdar Engine',
           },
@@ -103,6 +152,18 @@ export class LlmClientService {
             messages: [{ role: 'user', content: prompt }],
             stream: true,
             temperature: 0.65,
+            // Hard ceiling on generation length — both engines' own replies
+            // are short (Story Mode's visible text is capped at 120 words
+            // by orchestrator's own word-budget truncation, Challenge Mode
+            // even shorter), so 1024 tokens is generous headroom for the
+            // reply plus its trailing STATE/SCORE JSON block. Without this,
+            // a model that starts hallucinating/rambling (no natural stop)
+            // has no ceiling except the caller's 45s turn watchdog — which
+            // then kills the ENTIRE turn as "taking too long" instead of the
+            // request finishing (possibly still usably) sooner. This caps
+            // worst-case generation time directly at the source rather than
+            // only truncating after the fact.
+            max_tokens: 1024,
           }),
           signal: controller.signal,
         });
@@ -196,6 +257,9 @@ export class LlmClientService {
             model: 'gpt-4o-mini',
             messages: [{ role: 'user', content: prompt }],
             stream: true,
+            // Same reasoning as the OpenRouter call above — bound worst-case
+            // generation length/time at the API level.
+            max_tokens: 1024,
           }),
           signal: controller.signal,
         });

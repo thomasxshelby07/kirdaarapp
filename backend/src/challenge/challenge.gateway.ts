@@ -34,6 +34,45 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
   private readonly inFlightTurns = new Set<string>();
   private readonly HISTORY_PAGE_SIZE = 30;
 
+  // ─── Spam / Rate-Limit Guard ────────────────────────────────────────────
+  // Same narrow, request-gating-only design as ChatGateway's spam guard —
+  // per-user, checked once before a challenge_message is allowed to start a
+  // turn, never touching the generation pipeline itself. See
+  // chat.gateway.ts's checkSpamGuard for the full reasoning.
+  private readonly recentActionTimestamps = new Map<string, number[]>();
+  private readonly spamLockedUntil = new Map<string, number>();
+  private readonly SPAM_WINDOW_MS = 5_000;
+  private readonly SPAM_THRESHOLD = 3;
+  private readonly SPAM_LOCK_MS = 60_000;
+
+  private checkSpamGuard(client: Socket, userId: string): boolean {
+    const now = Date.now();
+    const lockedUntil = this.spamLockedUntil.get(userId);
+    if (lockedUntil !== undefined) {
+      if (now < lockedUntil) {
+        client.emit('spam_lock', { locked: true, remaining_ms: lockedUntil - now });
+        return false;
+      }
+      this.spamLockedUntil.delete(userId);
+      this.recentActionTimestamps.delete(userId);
+    }
+
+    const timestamps = (this.recentActionTimestamps.get(userId) || []).filter((t) => now - t < this.SPAM_WINDOW_MS);
+    timestamps.push(now);
+
+    if (timestamps.length >= this.SPAM_THRESHOLD) {
+      const lockUntil = now + this.SPAM_LOCK_MS;
+      this.spamLockedUntil.set(userId, lockUntil);
+      this.recentActionTimestamps.delete(userId);
+      this.logger.warn(`Spam guard triggered for user ${userId} — ${timestamps.length} actions within ${this.SPAM_WINDOW_MS / 1000}s, locking for ${this.SPAM_LOCK_MS / 1000}s`);
+      client.emit('spam_lock', { locked: true, remaining_ms: this.SPAM_LOCK_MS });
+      return false;
+    }
+
+    this.recentActionTimestamps.set(userId, timestamps);
+    return true;
+  }
+
   constructor(
     private readonly jwtService: JwtService,
     @InjectRepository(ChallengeEntity)
@@ -203,6 +242,7 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
   ) {
     const userId = client.data.userId;
     if (!userId || !data.text?.trim()) return;
+    if (!this.checkSpamGuard(client, userId)) return;
 
     const key = data.challenge_conversation_id;
     if (this.inFlightTurns.has(key)) {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/challenge.dart';
 import '../services/challenge_socket_service.dart';
@@ -37,6 +38,29 @@ class ChallengeProvider with ChangeNotifier {
   String _completionResult = 'active'; // 'active' | 'win' | 'lose'
 
   String? _errorMessage;
+
+  // Mirrors ChatProvider's spam-lock handling (see that file for the full
+  // rationale) — server is authoritative via the 'spam_lock' event, this
+  // Timer is purely a local 1s countdown for the UI.
+  int _spamLockRemainingSeconds = 0;
+  Timer? _spamLockCountdown;
+  bool get isSpamLocked => _spamLockRemainingSeconds > 0;
+  int get spamLockRemainingSeconds => _spamLockRemainingSeconds;
+
+  void _startSpamLock(int remainingMs) {
+    _spamLockCountdown?.cancel();
+    _spamLockRemainingSeconds = (remainingMs / 1000).ceil().clamp(1, 300);
+    notifyListeners();
+    _spamLockCountdown = Timer.periodic(const Duration(seconds: 1), (_) {
+      _spamLockRemainingSeconds -= 1;
+      if (_spamLockRemainingSeconds <= 0) {
+        _spamLockRemainingSeconds = 0;
+        _spamLockCountdown?.cancel();
+        _spamLockCountdown = null;
+      }
+      notifyListeners();
+    });
+  }
 
   Challenge? get currentChallenge => _currentChallenge;
   List<ChallengeChatMessage> get messages => _messages;
@@ -119,6 +143,11 @@ class ChallengeProvider with ChangeNotifier {
       notifyListeners();
     });
 
+    _socketService.onSpamLock((data) {
+      final remainingMs = (data['remaining_ms'] as num?)?.toInt() ?? 60000;
+      _startSpamLock(remainingMs);
+    });
+
     _socketService.onError((data) {
       final errorMsg = data['message']?.toString() ?? '';
       if (errorMsg.contains('Session expired')) {
@@ -150,7 +179,7 @@ class ChallengeProvider with ChangeNotifier {
   }
 
   void sendMessage(String text) {
-    if (_challengeConversationId == null || _isGenerating) return;
+    if (_challengeConversationId == null || _isGenerating || isSpamLocked) return;
     _messages.add(ChallengeChatMessage(role: 'user', content: text));
     _isGenerating = true;
     _streamingText = '';
@@ -161,5 +190,11 @@ class ChallengeProvider with ChangeNotifier {
 
   void disconnect() {
     _socketService.disconnect();
+  }
+
+  @override
+  void dispose() {
+    _spamLockCountdown?.cancel();
+    super.dispose();
   }
 }

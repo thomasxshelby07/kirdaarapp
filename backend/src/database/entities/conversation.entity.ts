@@ -50,6 +50,19 @@ export class ConversationEntity {
   @Column({ type: 'text', nullable: true })
   scene_objective?: string;
 
+  /**
+   * Every scene id this conversation has already passed through (in the
+   * order they were left), tracked so the engine can (a) tell the model
+   * which scenes are already done — see the SCENE ROADMAP prompt block in
+   * orchestrator.service.ts — and (b) refuse an LLM-suggested
+   * scene_transition back into one of them. Deterministic, admin-authored
+   * triggers are NOT blocked by this list — a story author jumping the
+   * player backward on purpose is a deliberate design choice, not the
+   * hallucinated repeat-scene bug this exists to prevent.
+   */
+  @Column({ type: 'text', array: true, default: '{}' })
+  completed_scene_ids: string[];
+
   /** Current location within the story world */
   @Column({ type: 'varchar', length: 128, nullable: true })
   current_location?: string;

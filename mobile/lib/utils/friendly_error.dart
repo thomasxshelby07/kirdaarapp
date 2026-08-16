@@ -43,6 +43,16 @@ String friendlyErrorMessage(Object error, {String action = 'that'}) {
     return 'Connection timed out. Please tap to retry.';
   }
 
+  // Any other Firebase Auth error code (e.g. [firebase_auth/internal-error],
+  // [firebase_auth/quota-exceeded], [firebase_auth/network-request-failed])
+  // that isn't one of the specific cases handled above. Without this, an
+  // uncommon code fell through every check below and, being under 120
+  // chars, got shown to the user nearly verbatim — a real (if rare) raw
+  // technical-error leak on the login/OTP screens.
+  if (RegExp(r'\[firebase_auth/[\w-]+\]').hasMatch(raw)) {
+    return 'Something went wrong. Please try again.';
+  }
+
   final looksTechnical = lower.contains('socketexception') ||
       lower.contains('clientexception') ||
       lower.contains('handshakeexception') ||

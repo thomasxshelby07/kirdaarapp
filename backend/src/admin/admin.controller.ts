@@ -9,6 +9,7 @@ import {
   Headers,
   UnauthorizedException,
   Query,
+  BadRequestException,
 } from '@nestjs/common';
 import { AdminService } from './admin.service';
 import { GeminiService } from './gemini.service';
@@ -51,6 +52,16 @@ export class GenerateAiChallengeDto {
 export class SetGeminiKeyDto {
   @IsString()
   key: string;
+}
+
+export class SetOpenRouterKeysDto {
+  @IsString()
+  key: string;
+}
+
+export class SetOpenRouterModelDto {
+  @IsString()
+  model: string;
 }
 
 export class UpdateUserStatusDto {
@@ -262,6 +273,53 @@ export class AdminController {
     this.checkAuth(secret);
     await this.geminiService.setApiKey(body.key);
     return { configured: true };
+  }
+
+  @Get('settings/openrouter-keys')
+  async getOpenRouterKeysStatus(@Headers('x-admin-secret') secret: string) {
+    this.checkAuth(secret);
+    const keys = await this.geminiService.getOpenRouterKeys();
+    const maskedKeys = keys.map(k => {
+      if (k.length <= 12) return 'sk-or-...';
+      return `${k.slice(0, 10)}...${k.slice(-4)}`;
+    });
+    return { keys: maskedKeys };
+  }
+
+  @Post('settings/openrouter-keys')
+  async addOpenRouterKey(@Headers('x-admin-secret') secret: string, @Body() body: SetOpenRouterKeysDto) {
+    this.checkAuth(secret);
+    const keys = await this.geminiService.getOpenRouterKeys();
+    keys.push(body.key);
+    await this.geminiService.setOpenRouterKeys(keys);
+    return { success: true };
+  }
+
+  @Delete('settings/openrouter-keys/:index')
+  async deleteOpenRouterKey(@Headers('x-admin-secret') secret: string, @Param('index') indexStr: string) {
+    this.checkAuth(secret);
+    const index = parseInt(indexStr, 10);
+    if (isNaN(index)) throw new BadRequestException('Invalid key index');
+    const keys = await this.geminiService.getOpenRouterKeys();
+    if (index >= 0 && index < keys.length) {
+      keys.splice(index, 1);
+      await this.geminiService.setOpenRouterKeys(keys);
+    }
+    return { success: true };
+  }
+
+  @Get('settings/openrouter-model')
+  async getOpenRouterModel(@Headers('x-admin-secret') secret: string) {
+    this.checkAuth(secret);
+    const model = await this.geminiService.getOpenRouterModel();
+    return { model: model || 'nousresearch/hermes-4-70b' };
+  }
+
+  @Put('settings/openrouter-model')
+  async setOpenRouterModel(@Headers('x-admin-secret') secret: string, @Body() body: SetOpenRouterModelDto) {
+    this.checkAuth(secret);
+    await this.geminiService.setOpenRouterModel(body.model);
+    return { success: true };
   }
 
   @Post('ai/generate-story')

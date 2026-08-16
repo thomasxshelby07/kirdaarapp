@@ -210,7 +210,9 @@ export class StoryEntity {
    *   unlock_condition?: string,
    *   active_character_ids?: string[],
    *   choices?: [{id: string, text: string, stat_effects?: Record<string,number>, flag_effects?: Record<string,any>, leads_to_scene_id?: string}],
-   *   is_ending?: boolean  // once the player reaches this scene, the conversation is marked complete
+   *   is_ending?: boolean,  // once the player reaches this scene, the conversation is marked complete
+   *   scene_type?: 'main' | 'side',  // optional — defaults to 'main' when absent, so existing stories need no changes. 'side' marks an optional detour that isn't required to progress the main story.
+   *   return_to_scene_id?: string  // only meaningful when scene_type is 'side' — which scene to scene_transition back to once this side scene is finished (see orchestrator.service.ts's SCENE ROADMAP prompt block). If unset on a side scene, the engine falls back to guiding the model back to whatever main scene was current before the detour.
    * }]
    */
   @Column({ type: 'jsonb', nullable: true })

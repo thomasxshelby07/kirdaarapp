@@ -242,6 +242,7 @@
       .table-card { overflow-x: auto; overflow-y: hidden; }
       .table-card table { min-width: 640px; }
       .table-header { flex-wrap: wrap; }
+      .settings-grid { grid-template-columns: 1fr !important; }
     }
 
     @media (max-width: 480px) {
@@ -338,6 +339,10 @@
         </div>
         <div class="nav-item" id="nav-payments" onclick="switchTab('payments', this)">
           <span class="icon">💳</span> Payments
+        </div>
+        <div class="nav-section-label">Settings</div>
+        <div class="nav-item" id="nav-settings" onclick="switchTab('settings', this)">
+          <span class="icon">⚙️</span> Settings
         </div>
       </div>
       <div style="padding: 16px; border-top: 1px solid var(--border);">
@@ -1368,6 +1373,36 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
               <div style="display:flex;gap:8px;">
                 <button id="btnPrevCommentsPage" onclick="prevCommentsPage()" class="btn btn-secondary btn-sm">‹ Prev</button>
                 <button id="btnNextCommentsPage" onclick="nextCommentsPage()" class="btn btn-secondary btn-sm">Next ›</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ⚙️ SETTINGS TAB -->
+        <div id="tab-settings" style="display: none;">
+          <div class="settings-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:20px; align-items:start;">
+            <div class="table-card" style="padding:24px;">
+              <h3 style="margin-bottom:12px; display:flex; align-items:center; gap:8px;">💬 Game Playback (OpenRouter Fallbacks)</h3>
+              <p style="color:var(--muted); font-size:13px; line-height:1.6; margin-bottom:20px;">
+                Add multiple OpenRouter API keys to prevent rate-limits and enable instant failover during play sessions (challenges & chats). The system tries them in sequence. If all database keys fail or none are configured, it falls back to environment variables.
+              </p>
+              <div class="form-group">
+                <label style="margin-bottom:8px; display:block;">Default Model</label>
+                <div style="display:flex; gap:8px; align-items:center; margin-top:6px; margin-bottom:20px;">
+                  <input type="text" id="settingsOpenRouterModelInput" class="form-control" placeholder="e.g. nousresearch/hermes-4-70b" />
+                  <button onclick="saveOpenRouterModel()" class="btn btn-secondary btn-sm" style="white-space:nowrap;">Save Model</button>
+                </div>
+              </div>
+              <div class="form-group" style="border-top:1px solid var(--border); padding-top:20px;">
+                <label style="margin-bottom:8px; display:block;">Current OpenRouter Keys</label>
+                <div id="settingsOpenRouterKeysList" style="margin-bottom:20px;"></div>
+              </div>
+              <div class="form-group" style="border-top:1px solid var(--border); padding-top:20px;">
+                <label>Add OpenRouter API Key</label>
+                <div style="display:flex; gap:8px; align-items:center; margin-top:6px;">
+                  <input type="password" id="settingsOpenRouterKeyInput" class="form-control" placeholder="Enter new OpenRouter key…" />
+                  <button onclick="addOpenRouterKey()" class="btn btn-primary btn-sm" style="white-space:nowrap;">Add Key</button>
+                </div>
               </div>
             </div>
           </div>
@@ -2600,7 +2635,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       }
     }
     // ── Tab Router ─────────────────────────────────────────────────────────
-    const ALL_TABS = ['dashboard', 'stories', 'storyguide', 'challengemode', 'challengeguide', 'characters', 'genres', 'homecontent', 'coinpacks', 'limitedoffers', 'users', 'analytics', 'comments', 'payments'];
+    const ALL_TABS = ['dashboard', 'stories', 'storyguide', 'challengemode', 'challengeguide', 'characters', 'genres', 'homecontent', 'coinpacks', 'limitedoffers', 'users', 'analytics', 'comments', 'payments', 'settings'];
     const TAB_TITLES = {
       dashboard: 'Dashboard Overview',
       stories: 'Stories Catalog',
@@ -2615,7 +2650,8 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       users: 'User Management',
       analytics: 'Platform Analytics',
       comments: 'Comment Management',
-      payments: 'Payments (Razorpay)'
+      payments: 'Payments (Razorpay)',
+      settings: 'System Settings'
     };
 
     function switchTab(tabId, navEl) {
@@ -2717,6 +2753,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       else if (currentTab === 'analytics') loadAnalytics();
       else if (currentTab === 'comments') loadComments();
       else if (currentTab === 'payments') loadPayments();
+      else if (currentTab === 'settings') loadSettings();
     }
 
     function initDashboard() {
@@ -4887,6 +4924,79 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
     function escapeHtml(str) {
       if (!str) return '';
       return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // ── Settings ────────────────────────────────────────────────────────────
+    async function loadSettings() {
+      await Promise.all([
+        loadOpenRouterModel(),
+        loadOpenRouterKeys()
+      ]);
+    }
+
+    async function loadOpenRouterModel() {
+      const inputEl = document.getElementById('settingsOpenRouterModelInput');
+      if (!inputEl) return;
+      try {
+        const res = await apiFetch('/admin/settings/openrouter-model');
+        inputEl.value = res.model || 'nousresearch/hermes-4-70b';
+      } catch (e) {
+        showToast('⚠️ Could not load OpenRouter model settings', true);
+      }
+    }
+
+    async function saveOpenRouterModel() {
+      const inputEl = document.getElementById('settingsOpenRouterModelInput');
+      const model = inputEl.value.trim();
+      if (!model) { showToast('Model name cannot be empty', true); return; }
+      try {
+        await apiFetch('/admin/settings/openrouter-model', { method: 'PUT', body: JSON.stringify({ model }) });
+        showToast('✅ OpenRouter model settings updated');
+        loadOpenRouterModel();
+      } catch (e) {}
+    }
+
+    async function loadOpenRouterKeys() {
+      const listEl = document.getElementById('settingsOpenRouterKeysList');
+      if (!listEl) return;
+      listEl.innerHTML = '<div style="color:var(--muted); font-size:13px; padding:8px 0;">Loading keys...</div>';
+      try {
+        const res = await apiFetch('/admin/settings/openrouter-keys');
+        const keys = res.keys || [];
+        if (keys.length === 0) {
+          listEl.innerHTML = '<div style="color:var(--muted); font-size:13px; padding:8px 0;">⚠️ No OpenRouter API keys configured in DB. System will fall back to environment variables.</div>';
+          return;
+        }
+        listEl.innerHTML = keys.map((k, idx) => `
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 12px; border:1px solid var(--border); border-radius:8px; margin-bottom:8px; background:var(--card);">
+            <code style="font-size:13px; color:var(--text);">${k}</code>
+            <button onclick="deleteOpenRouterKey(${idx})" class="btn btn-secondary btn-sm" style="color:var(--red); font-size:11px; padding:2px 6px;">Delete</button>
+          </div>
+        `).join('');
+      } catch (e) {
+        listEl.innerHTML = '<div style="color:var(--red); font-size:13px; padding:8px 0;">⚠️ Failed to load OpenRouter API keys.</div>';
+      }
+    }
+
+    async function addOpenRouterKey() {
+      const inputEl = document.getElementById('settingsOpenRouterKeyInput');
+      const key = inputEl.value.trim();
+      if (!key) { showToast('Enter an OpenRouter API key', true); return; }
+      try {
+        await apiFetch('/admin/settings/openrouter-keys', { method: 'POST', body: JSON.stringify({ key }) });
+        inputEl.value = '';
+        showToast('✅ OpenRouter key added');
+        loadOpenRouterKeys();
+      } catch (e) {}
+    }
+
+    async function deleteOpenRouterKey(idx) {
+      if (!confirm('Are you sure you want to delete this OpenRouter API key?')) return;
+      try {
+        await apiFetch(`/admin/settings/openrouter-keys/${idx}`, { method: 'DELETE' });
+        showToast('✅ OpenRouter key deleted');
+        loadOpenRouterKeys();
+      } catch (e) {}
     }
   </script>
 </body>

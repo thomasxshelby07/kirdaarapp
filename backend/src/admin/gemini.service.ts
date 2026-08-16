@@ -248,13 +248,37 @@ export class GeminiService {
   async hasApiKey(): Promise<boolean> {
     return Boolean(await this.getApiKey());
   }
-
   async setApiKey(key: string): Promise<void> {
     const trimmed = (key || '').trim();
     if (!trimmed) throw new BadRequestException('API key cannot be empty');
     await this.settingsRepo.save(this.settingsRepo.create({ key: GEMINI_API_KEY_SETTING, value: trimmed }));
   }
 
+  async getOpenRouterKeys(): Promise<string[]> {
+    const row = await this.settingsRepo.findOne({ where: { key: 'openrouter_api_keys' } });
+    if (!row?.value) return [];
+    try {
+      return JSON.parse(row.value) || [];
+    } catch {
+      return [];
+    }
+  }
+
+  async setOpenRouterKeys(keys: string[]): Promise<void> {
+    const cleanedKeys = (keys || []).map(k => (k || '').trim()).filter(Boolean);
+    await this.settingsRepo.save(this.settingsRepo.create({ key: 'openrouter_api_keys', value: JSON.stringify(cleanedKeys) }));
+  }
+
+  async getOpenRouterModel(): Promise<string | null> {
+    const row = await this.settingsRepo.findOne({ where: { key: 'openrouter_model' } });
+    return row?.value || null;
+  }
+
+  async setOpenRouterModel(model: string): Promise<void> {
+    const trimmed = (model || '').trim();
+    if (!trimmed) throw new BadRequestException('Model name cannot be empty');
+    await this.settingsRepo.save(this.settingsRepo.create({ key: 'openrouter_model', value: trimmed }));
+  }
   async generateStory(params: GenerateStoryParams): Promise<any> {
     const apiKey = await this.getApiKey();
     if (!apiKey) {

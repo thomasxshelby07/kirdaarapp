@@ -52,6 +52,58 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   // pathological case where the watchdog itself somehow didn't fire.
   private readonly STALE_LOCK_MS = 45_000;
 
+  // ─── Spam / Rate-Limit Guard ────────────────────────────────────────────
+  // Per-USER (not per-conversation) action-rate tracking for user_message /
+  // regenerate / fast_forward — a user hammering Send or Forward could
+  // otherwise fire off several generation requests in the couple of
+  // seconds before inFlightTurns above even has a chance to reject them,
+  // each one a real (paid, LLM-calling) turn attempt.
+  //
+  // Deliberately isolated from the generation pipeline itself: this only
+  // ever decides whether a BRAND NEW request is allowed to start, checked
+  // once at the very top of each handler before triggerAITurn is called —
+  // it never touches an already-running turn, never wraps/delays the LLM
+  // call, and has zero interaction with streamLLMResponse or processTurn.
+  // A previous rate-limiting attempt was removed from this file (see the
+  // old comment on handleFastForward) because it was suspected of
+  // contributing to generation failures; keeping this one this narrow and
+  // request-gating-only is what avoids repeating that.
+  private readonly recentActionTimestamps = new Map<string, number[]>();
+  private readonly spamLockedUntil = new Map<string, number>();
+  private readonly SPAM_WINDOW_MS = 5_000;
+  private readonly SPAM_THRESHOLD = 3;
+  private readonly SPAM_LOCK_MS = 60_000;
+
+  /** Returns true if the action is allowed to proceed. Emits a clean 'spam_lock' event (never a raw error) and returns false otherwise. */
+  private checkSpamGuard(client: Socket, userId: string): boolean {
+    const now = Date.now();
+    const lockedUntil = this.spamLockedUntil.get(userId);
+    if (lockedUntil !== undefined) {
+      if (now < lockedUntil) {
+        client.emit('spam_lock', { locked: true, remaining_ms: lockedUntil - now });
+        return false;
+      }
+      // Lock expired — clear it and start tracking fresh.
+      this.spamLockedUntil.delete(userId);
+      this.recentActionTimestamps.delete(userId);
+    }
+
+    const timestamps = (this.recentActionTimestamps.get(userId) || []).filter((t) => now - t < this.SPAM_WINDOW_MS);
+    timestamps.push(now);
+
+    if (timestamps.length >= this.SPAM_THRESHOLD) {
+      const lockUntil = now + this.SPAM_LOCK_MS;
+      this.spamLockedUntil.set(userId, lockUntil);
+      this.recentActionTimestamps.delete(userId);
+      this.logger.warn(`Spam guard triggered for user ${userId} — ${timestamps.length} actions within ${this.SPAM_WINDOW_MS / 1000}s, locking for ${this.SPAM_LOCK_MS / 1000}s`);
+      client.emit('spam_lock', { locked: true, remaining_ms: this.SPAM_LOCK_MS });
+      return false;
+    }
+
+    this.recentActionTimestamps.set(userId, timestamps);
+    return true;
+  }
+
   constructor(
     private readonly jwtService: JwtService,
     @InjectRepository(ConversationEntity)
@@ -348,6 +400,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   ) {
     const userId = client.data.userId;
     if (!userId) return;
+    if (!this.checkSpamGuard(client, userId)) return;
     this.triggerAITurn(client, data.conversation_id, userId, { userText: data.text });
   }
 
@@ -360,21 +413,26 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   ) {
     const userId = client.data.userId;
     if (!userId) return;
+    if (!this.checkSpamGuard(client, userId)) return;
     this.triggerAITurn(client, data.conversation_id, userId, { isRegenerate: true });
   }
 
   // ─── Fast Forward ────────────────────────────────────────────────────────
 
-  // Rate limiting removed per explicit request — it was suspected of
-  // contributing to the intermittent generation failures rather than
-  // helping. Fast Forward still goes through the same inFlightTurns lock as
+  // A per-conversation pacing/backoff scheme was tried here before and
+  // removed (it was suspected of contributing to generation failures). The
+  // spam guard above is a different, narrower thing: it's per-USER, only
+  // ever gates whether a brand-new request is allowed to start (checked
+  // before triggerAITurn, never during/after), and has no interaction with
+  // the generation pipeline itself — so it can't reproduce that failure
+  // mode. Fast Forward still goes through the same inFlightTurns lock as
   // every other turn type (so two overlapping Fast Forwards on the same
   // conversation still can't race each other), and orchestrator.service.ts
   // deducts story.cost_per_message for a Fast Forward turn exactly the same
   // as a regular message — see the "Deduct coins" step in processTurn,
   // which runs unconditionally regardless of isFastForward/isRegenerate —
   // so repeated Fast Forward taps still cost the same coins per use as
-  // typing a message, even with no artificial pacing on top.
+  // typing a message.
   @SubscribeMessage('fast_forward')
   async handleFastForward(
     @ConnectedSocket() client: Socket,
@@ -382,6 +440,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   ) {
     const userId = client.data.userId;
     if (!userId) return;
+    if (!this.checkSpamGuard(client, userId)) return;
     this.triggerAITurn(client, data.conversation_id, userId, { isFastForward: true });
   }
 
