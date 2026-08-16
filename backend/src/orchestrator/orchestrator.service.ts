@@ -126,6 +126,7 @@ function getChatLanguageProfile(language: string | undefined | null): ChatLangua
 export interface DialogueLine {
   character: string;
   text: string;
+  isUnclosed?: boolean;
 }
 
 export interface CharacterStateUpdate {
@@ -158,6 +159,7 @@ export interface StructuredStoryResponse {
   narration: string;
   dialogue: DialogueLine[];
   storySuggestions?: StorySuggestions;
+  isNarrationUnclosed?: boolean;
 }
 
 export interface TurnResult {
@@ -2090,6 +2092,7 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
       if (existingIndex !== undefined) {
         const existing = consolidated[existingIndex];
         existing.text = `${existing.text} ${line.text}`.trim();
+        existing.isUnclosed = line.isUnclosed;
       } else {
         blockIndexByCharacter.set(key, consolidated.length);
         consolidated.push({ ...line });
@@ -2130,6 +2133,7 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     
     // Check if there is an unclosed narration at the end of the buffer
     let unclosedNarration = '';
+    let isNarrationUnclosed = false;
     const lastAsterisk = buffer.lastIndexOf('*');
     let withoutNarration = buffer;
     if (lastAsterisk !== -1) {
@@ -2137,6 +2141,7 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
       if (asteriskCount % 2 !== 0) {
         unclosedNarration = buffer.substring(lastAsterisk + 1).trim();
         withoutNarration = buffer.substring(0, lastAsterisk);
+        isNarrationUnclosed = true;
       }
     }
     
@@ -2145,12 +2150,14 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
 
     const dialogue: DialogueLine[] = [];
     // Allow matching trailing unclosed dialogue lines at the end of the string
-    const lineRegex = /([\p{L}][\p{L}0-9' .-]{0,40}):\s*["“]([^"”]*?)(?:["”]|(?=$))/gu;
+    // Capture closed vs unclosed trailing quotes
+    const lineRegex = /([\p{L}][\p{L}0-9' .-]{0,40}):\s*["“]([^"”]*?)(["”]|(?=$))/gu;
     let match: RegExpExecArray | null;
     while ((match = lineRegex.exec(withoutNarration)) !== null) {
       const rawName = this.normalizeSpeakerName(match[1]);
       const normalizedName = this.matchAndNormalizeSpeaker(rawName, validCharacterNames);
-      dialogue.push({ character: normalizedName, text: match[2].trim() });
+      const isUnclosed = !match[3];
+      dialogue.push({ character: normalizedName, text: match[2].trim(), isUnclosed });
     }
 
     const filteredDialogue = this.stripPlayerVoicedLines(dialogue, playerName);
@@ -2158,7 +2165,11 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     if (!rawNarration && filteredDialogue.length === 0) return '';
 
     const { narration, dialogue: budgetedDialogue } = this.consolidateAndBudget(rawNarration, filteredDialogue);
-    return this.formatStructuredResponseForDisplay({ narration, dialogue: budgetedDialogue });
+    return this.formatStructuredResponseForDisplay({
+      narration,
+      dialogue: budgetedDialogue,
+      isNarrationUnclosed
+    });
   }
 
   /**
@@ -2225,11 +2236,19 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
 
     if (structured.narration && structured.narration.trim()) {
       const narr = structured.narration.trim();
-      parts.push(narr.startsWith('*') ? narr : `*${narr}*`);
+      if (structured.isNarrationUnclosed) {
+        parts.push(narr.startsWith('*') ? narr : `*${narr}`);
+      } else {
+        parts.push(narr.startsWith('*') ? narr : `*${narr}*`);
+      }
     }
 
     for (const line of structured.dialogue) {
-      parts.push(`${line.character}: "${line.text}"`);
+      if (line.isUnclosed) {
+        parts.push(`${line.character}: "${line.text}`);
+      } else {
+        parts.push(`${line.character}: "${line.text}"`);
+      }
     }
 
     return parts.join('\n\n');

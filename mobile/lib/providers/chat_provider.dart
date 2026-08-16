@@ -49,8 +49,8 @@ class ChatProvider extends ChangeNotifier {
   String _revealBuffer = '';
   Timer? _revealTicker;
   Map<String, dynamic>? _pendingEndData;
-  static const int _revealCharsPerTick = 25;
-  static const Duration _revealTickInterval = Duration(milliseconds: 10);
+  static const int _revealCharsPerTick = 1;
+  static const Duration _revealTickInterval = Duration(milliseconds: 25);
 
   // Challenge mode
   int _progressValue = 0;
@@ -798,7 +798,18 @@ class ChatProvider extends ChangeNotifier {
 
   void _revealTick() {
     if (_currentStreamingText.length < _revealBuffer.length) {
-      final nextLen = (_currentStreamingText.length + _revealCharsPerTick)
+      final remaining = _revealBuffer.length - _currentStreamingText.length;
+      int chars = _revealCharsPerTick;
+      if (remaining > 80) {
+        chars = 8;
+      } else if (remaining > 35) {
+        chars = 4;
+      } else if (remaining > 15) {
+        chars = 2;
+      } else {
+        chars = 1;
+      }
+      final nextLen = (_currentStreamingText.length + chars)
           .clamp(0, _revealBuffer.length);
       _currentStreamingText = _revealBuffer.substring(0, nextLen);
       notifyListeners();
