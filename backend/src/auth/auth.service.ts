@@ -208,17 +208,17 @@ export class AuthService {
     
     const access_token = this.jwtService.sign(payload, {
       secret: process.env.JWT_ACCESS_SECRET || 'kchat_secret_key_123',
-      expiresIn: '30m',
+      expiresIn: '30d',
     });
 
     const refresh_token = this.jwtService.sign(payload, {
       secret: process.env.JWT_REFRESH_SECRET || 'kchat_refresh_secret_456',
-      expiresIn: '7d',
+      expiresIn: '90d',
     });
 
     const salt = await bcrypt.genSalt(10);
     const token_hash = await bcrypt.hash(refresh_token, salt);
-    const expires_at = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const expires_at = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
 
     await this.refreshTokenRepository.save(
       this.refreshTokenRepository.create({
