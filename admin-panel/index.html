@@ -1032,7 +1032,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
             <div class="table-header"><h3>Field Reference — Scoring, Win/Lose & Economy</h3></div>
             <table>
               <tr><th>Field</th><th>Required</th><th>Guidance</th></tr>
-              <tr><td>Scoring Rubric</td><td>Yes</td><td>The single most important field after Persona — written as instructions to the AI judge for exactly what earns +1, what earns -1, and what stays 0. Be specific with in-scenario examples (see the Example below), not vague ("+1 for good answers") — vague rubrics produce inconsistent, mushy scoring.</td></tr>
+              <tr><td>When to Increase (+1) / When to Decrease (-1)</td><td>Yes</td><td>The two most important fields after Persona — kept as two separate rubrics on purpose so the AI judge can't blur "what earns a point" with "what loses one." Anything that's neither stays 0 automatically. Be specific with in-scenario examples (see the Example below), not vague ("+1 for good answers") — vague rubrics produce inconsistent, mushy scoring.</td></tr>
               <tr><td>Win Score</td><td>Yes</td><td>3 is the standard default — the session completes with <code>result: 'win'</code> the moment running score reaches this.</td></tr>
               <tr><td>Lose Score</td><td>Yes</td><td>-5 is the standard default — completes with <code>result: 'lose'</code> the moment running score falls to this <em>or below</em>. Note the win/lose gap is intentionally asymmetric (3 vs -5): winning should take sustained good play across several turns, while a couple of real missteps can lose it — this is what makes a Challenge feel like it has real stakes rather than a coin flip.</td></tr>
               <tr><td>Progress Metric Label</td><td>No</td><td>Cosmetic label for the score UI — "Points" is fine for almost every challenge.</td></tr>
@@ -1050,7 +1050,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
               2. The engine builds one prompt containing: the character's persona/style/hard rules, the scenario, the objective, the scoring rubric, the running score and messages remaining, and two things that make the NPC feel alive across the session rather than static —<br>
               &nbsp;&nbsp;• <strong style="color:var(--text);">MOMENTUM</strong>: derived automatically from how close the running score is to the win or lose edge. Close to winning → the NPC is instructed to feel genuinely closer to convinced (without fully caving early). Close to losing → more guarded/impatient (without shutting down early). Otherwise → genuinely undecided. You never author this — it's computed every turn from the score.<br>
               &nbsp;&nbsp;• <strong style="color:var(--text);">PACING pressure</strong>: with 4 or fewer messages remaining, the NPC is told to let urgency creep into its tone; with 2 or fewer, to feel the conversation is nearly over — without ever announcing a countdown out loud.<br>
-              3. The model replies in character (plain text, no name prefix, no narration — see Format below), then emits a hidden <code>score_delta</code> (-1 / 0 / +1) judged strictly against your Scoring Rubric.<br>
+              3. The model replies in character (plain text, no name prefix, no narration — see Format below), then emits a hidden <code>score_delta</code> (-1 / 0 / +1) judged strictly against your "When to Increase" / "When to Decrease" rules. If the engine can't find a valid score block in the model's reply, it now scans the raw text as a fallback and logs a warning either way — so a genuinely stuck score is diagnosable in the server logs instead of silent.<br>
               4. The engine clamps that delta to [-1, 1], applies it to the running score, decrements messages remaining, and checks win/lose. The score JSON block is <strong style="color:var(--text);">withheld from the live-streamed text</strong> the player sees — only the in-character reply streams live, exactly like Story Mode's own streaming split.<br>
               5. If neither win nor lose triggers, the session continues; otherwise it completes and the player sees the result screen.
             </p>
@@ -1073,7 +1073,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
             <h3 style="margin-bottom:10px;">Checklist before saving a new Challenge</h3>
             <p style="color:var(--muted); font-size:13px; line-height:1.9;">
               ☐ Objective is one concrete, unambiguous sentence &nbsp;·&nbsp;
-              ☐ Scoring Rubric gives specific in-scenario examples of +1/-1/0, not vague criteria &nbsp;·&nbsp;
+              ☐ Both "When to Increase" and "When to Decrease" give specific in-scenario examples, not vague criteria &nbsp;·&nbsp;
               ☐ Win/Lose scores keep the standard asymmetric gap (e.g. 3 / -5) unless you deliberately want an easier or harder challenge &nbsp;·&nbsp;
               ☐ Character Persona states both what the NPC wants AND what would genuinely move them &nbsp;·&nbsp;
               ☐ At least one Hard Rule prevents the NPC from caving too easily &nbsp;·&nbsp;
@@ -1104,7 +1104,8 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
                 <tr><td style="color:var(--muted);">Character Persona</td><td>42, Senior Marketing Director, sharp and no-nonsense but fundamentally fair — she values accountability over excuses and has fired people before for lying to her face, but has also given genuine second chances to people who owned their mistakes honestly and showed a real plan to prevent it happening again.</td></tr>
                 <tr><td style="color:var(--muted);">Speaking Style</td><td>Direct, clipped when angry, listens carefully, natural conversational Hinglish</td></tr>
                 <tr><td style="color:var(--muted);">Character Hard Rules</td><td>Never softens just because the player apologizes without explaining what actually happened.<br>Never forgives a lie she catches — if the player's story doesn't add up, she presses harder, not less.<br>Rewards a concrete "here's how I'll prevent this" plan more than a generic sorry.</td></tr>
-                <tr><td style="color:var(--muted);">Scoring Rubric</td><td>+1 when the player takes clear ownership of the mistake, gives an honest specific account of what happened, or offers a concrete plan to prevent it recurring. -1 when the player lies, deflects blame onto a colleague or tool, minimizes the mistake, or gets defensive/argumentative with Ritika. 0 for small talk, clarifying questions, or generic apologies that don't add new information. Only adjust the score when the message meaningfully changes how trustworthy or accountable the player appears — do not score every line mechanically; most neutral turns should be 0.</td></tr>
+                <tr><td style="color:var(--muted);">✅ When to Increase (+1)</td><td>Player takes clear ownership of the mistake. Player gives an honest, specific account of what happened. Player offers a concrete plan to prevent it recurring.</td></tr>
+                <tr><td style="color:var(--muted);">❌ When to Decrease (-1)</td><td>Player lies or deflects blame onto a colleague or tool. Player minimizes the mistake. Player gets defensive or argumentative with Ritika.</td></tr>
                 <tr><td style="color:var(--muted);">Win Score / Lose Score</td><td>3 / -5</td></tr>
                 <tr><td style="color:var(--muted);">Progress Metric Label</td><td>Points</td></tr>
                 <tr><td style="color:var(--muted);">Max Messages</td><td>10</td></tr>
@@ -2162,8 +2163,10 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         <div class="form-group"><label>Speaking Style</label><input type="text" class="form-control" id="cmCharSpeakingStyle" placeholder="Formal, cutting, courtroom-precise Hinglish" /></div>
         <div class="form-group"><label>Character Hard Rules (one per line)</label><textarea class="form-control" id="cmCharHardRules" rows="3" placeholder="Never lets an inconsistency go unchallenged&#10;Never raises voice — pressure comes from precision, not volume"></textarea></div>
 
-        <div class="hint" style="margin:14px 0 6px;">Scoring</div>
-        <div class="form-group"><label>Scoring Rubric (how the AI judges each player message)</label><textarea class="form-control" id="cmScoringInstruction" rows="3" placeholder="+1 if the player's answer is consistent and well-supported. -1 if it contradicts an earlier statement or sounds evasive. 0 if neutral/unclear."></textarea></div>
+        <div class="hint" style="margin:14px 0 6px;">Scoring — kept as two separate rules so the AI engine can't blur when to add points vs. when to subtract them. Be specific with in-scenario examples; vague rubrics ("+1 for good answers") produce inconsistent scoring.</div>
+        <div class="form-group"><label>✅ When to INCREASE the score (+1)</label><textarea class="form-control" id="cmScoreIncreaseRules" rows="3" placeholder="Player stays calm and offers a compromise. Player shows genuine empathy. Player gives an honest, specific answer instead of a vague one."></textarea></div>
+        <div class="form-group"><label>❌ When to DECREASE the score (-1)</label><textarea class="form-control" id="cmScoreDecreaseRules" rows="3" placeholder="Player panics or raises their voice. Player makes a wild accusation with no evidence. Player lies in a way that's easy to catch."></textarea></div>
+        <div class="form-group"><label>Additional Scoring Notes (optional — legacy field, only used as a fallback if the two fields above are both empty)</label><textarea class="form-control" id="cmScoringInstruction" rows="2" placeholder="Optional extra context for the AI judge."></textarea></div>
         <div class="form-row">
           <div class="form-group"><label>Win Score</label><input type="number" class="form-control" id="cmWinScore" value="3" /></div>
           <div class="form-group"><label>Lose Score</label><input type="number" class="form-control" id="cmLoseScore" value="-5" /></div>
@@ -3208,7 +3211,8 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           character_persona: challengeFields.character_persona,
           character_speaking_style: challengeFields.character_speaking_style,
           character_hard_rules: challengeFields.character_hard_rules,
-          scoring_instruction: challengeFields.scoring_instruction,
+          score_increase_rules: challengeFields.score_increase_rules,
+          score_decrease_rules: challengeFields.score_decrease_rules,
           win_score: challengeFields.win_score,
           lose_score: challengeFields.lose_score,
           progress_metric_label: challengeFields.progress_metric_label,
@@ -3703,6 +3707,8 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setVal('cmCharSpeakingStyle', data.character_speaking_style);
         const hardRules = Array.isArray(data.character_hard_rules) ? data.character_hard_rules : (typeof data.character_hard_rules === 'string' ? [data.character_hard_rules] : []);
         setVal('cmCharHardRules', hardRules.join('\n'));
+        setVal('cmScoreIncreaseRules', data.score_increase_rules);
+        setVal('cmScoreDecreaseRules', data.score_decrease_rules);
         setVal('cmScoringInstruction', data.scoring_instruction);
         setVal('cmWinScore', data.win_score ?? 3);
         setVal('cmLoseScore', data.lose_score ?? -5);
@@ -3714,7 +3720,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setVal('cmFeaturedOrder', data.featured_order ?? '');
         setVal('cmDisplayPlayCountOverride', (data.play_count !== undefined && data.play_count !== null && data.play_count !== '0') ? data.play_count : '');
       } else {
-        ['cmTitle','cmCardImageVertical','cmSquareImage','cmAbout','cmWorldContext','cmObjective','cmOpeningPrompt','cmCharName','cmCharAvatar','cmCharPersona','cmCharSpeakingStyle','cmCharHardRules','cmScoringInstruction','cmFeaturedOrder'].forEach(id => setVal(id, ''));
+        ['cmTitle','cmCardImageVertical','cmSquareImage','cmAbout','cmWorldContext','cmObjective','cmOpeningPrompt','cmCharName','cmCharAvatar','cmCharPersona','cmCharSpeakingStyle','cmCharHardRules','cmScoreIncreaseRules','cmScoreDecreaseRules','cmScoringInstruction','cmFeaturedOrder'].forEach(id => setVal(id, ''));
         setImagePreview(document.getElementById('cmCardImageVertical_previewWrap'), '');
         setImagePreview(document.getElementById('cmSquareImage_previewWrap'), '');
         setSelectVal('cmObjectiveCategory', 'persuasion');
@@ -3748,7 +3754,9 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         character_persona: getVal('cmCharPersona'),
         character_speaking_style: getVal('cmCharSpeakingStyle') || null,
         character_hard_rules: getVal('cmCharHardRules').split('\n').map(r => r.trim()).filter(Boolean),
-        scoring_instruction: getVal('cmScoringInstruction'),
+        score_increase_rules: getVal('cmScoreIncreaseRules') || null,
+        score_decrease_rules: getVal('cmScoreDecreaseRules') || null,
+        scoring_instruction: getVal('cmScoringInstruction') || null,
         win_score: parseInt(getVal('cmWinScore')) || 3,
         lose_score: parseInt(getVal('cmLoseScore')) || -5,
         progress_metric_label: getVal('cmMetricLabel') || 'Points',
@@ -3767,7 +3775,10 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       if (!payload.title) { showToast('Title is required', true); return; }
       if (!payload.objective) { showToast('Objective is required', true); return; }
       if (!payload.character_name || !payload.character_persona) { showToast('Character name and persona are required', true); return; }
-      if (!payload.scoring_instruction) { showToast('Scoring rubric is required', true); return; }
+      if (!payload.score_increase_rules && !payload.score_decrease_rules && !payload.scoring_instruction) {
+        showToast('Scoring rules are required — fill in "When to increase" and "When to decrease" above', true);
+        return;
+      }
       if (!payload.opening_prompt) { showToast('Opening message is required', true); return; }
 
       try {

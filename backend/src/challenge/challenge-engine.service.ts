@@ -238,6 +238,19 @@ export class ChallengeEngineService {
           ? `The conversation is entering its final stretch — let a little more urgency creep into ${challenge.character_name}'s tone.`
           : '';
 
+    // Split rubric (score_increase_rules / score_decrease_rules) is the
+    // preferred, unambiguous format — each direction gets its own explicit
+    // instruction instead of both being crammed into one paragraph the
+    // model has to mentally split itself every turn. Falls back to the
+    // legacy single scoring_instruction field for challenges created before
+    // this split existed and never re-edited since.
+    const scoringRubricBlock =
+      challenge.score_increase_rules || challenge.score_decrease_rules
+        ? `WHEN TO AWARD +1 (score_delta = 1): ${challenge.score_increase_rules || 'The player makes clear, good-faith progress toward the objective.'}
+WHEN TO AWARD -1 (score_delta = -1): ${challenge.score_decrease_rules || 'The player is hostile, dishonest, panicked, or actively works against the objective.'}
+WHEN TO AWARD 0 (score_delta = 0): neither of the above — a neutral, filler, or exploratory message that doesn't clearly move the needle either way.`
+        : `SCORING RUBRIC (how to judge the player's LAST message): ${challenge.scoring_instruction || 'Award +1 for good-faith progress toward the objective, -1 for hostile/dishonest/counterproductive messages, 0 for neutral ones.'}`;
+
     return `You are running a single-scenario scored challenge in a Hinglish roleplay app. You play ONE character, ${challenge.character_name}, and you judge the player's message each turn.
 
 CHARACTER PERSONA: ${challenge.character_persona}
@@ -246,7 +259,7 @@ HARD RULES: ${(challenge.character_hard_rules || []).map((r) => `\n  - ${r}`).jo
 
 SCENARIO: ${challenge.world_context || challenge.about || ''}
 OBJECTIVE (what the player is trying to achieve): ${challenge.objective}
-SCORING RUBRIC (how to judge the player's LAST message): ${challenge.scoring_instruction}
+${scoringRubricBlock}
 
 LANGUAGE: reply in natural conversational Hinglish (Hindi in Roman script), never Devanagari, never a full English sentence.
 FORMAT: reply with ONLY ${challenge.character_name}'s spoken words as plain text (no name prefix, no narration, no stage directions) — this is a direct chat/call conversation, not a scripted scene. 1-2 short sentences is the norm, 3 only when a genuinely sharp moment calls for it — never a paragraph, never a monologue. Say the single most important thing, not everything you could say. Never use asterisks for *actions* or **emphasis**, and never wrap your reply in quotation marks — just the plain spoken words, nothing around them.
@@ -267,8 +280,9 @@ SCORING DISCIPLINE: Evaluate the player's LAST message objectively based on the 
 - Award 0 ONLY if the player's last message is a simple filler (e.g. "haan", "ok", "acha") or does not impact the conversation state either way.
 When in doubt between 0 and +1, favor +1 to keep the player motivated.
 
-After your in-character reply, on a new line, output exactly:
-${this.STATE_MARKER}{"score_delta": <integer, -1 ONLY for a response that actively hurts progress per the rubric, 0 for neutral or a merely so-so attempt (the default — use this unless the rubric clearly calls for a shift), 1 for a genuine good-faith attempt that moves toward the objective per the SCORING RUBRIC above>}${this.END_MARKER}`;
+MANDATORY — every single reply, with no exceptions, must end with this exact block on its own new line, after your in-character reply and nothing else after it:
+${this.STATE_MARKER}{"score_delta": <integer, -1 ONLY for a response that actively hurts progress per the rubric, 0 for neutral or a merely so-so attempt (the default — use this unless the rubric clearly calls for a shift), 1 for a genuine good-faith attempt that moves toward the objective per the SCORING RUBRIC above>}${this.END_MARKER}
+Do not skip this block, do not omit it because the turn "felt neutral," and do not explain your scoring in prose — the score_delta number is the only judgment that counts. A reply without this exact block is treated as a scoring failure.`;
   }
 
   // Deterministic strip of markdown-style asterisks and wrapping quotation
@@ -284,10 +298,34 @@ ${this.STATE_MARKER}{"score_delta": <integer, -1 ONLY for a response that active
     return cleaned.trim();
   }
 
+  // Last-resort recovery when the strict marker/JSON parse below fails —
+  // scans the raw text for anything that looks like `score_delta: N` (or
+  // `"score_delta": N`, `score_delta=N`, with or without a leading `+`)
+  // regardless of surrounding formatting. This is what actually fixes "my
+  // points never move": without any structured-output enforcement on this
+  // model call, a turn where the model drops the code fence, forgets the
+  // closing marker, or adds a stray word inside the JSON used to silently
+  // score 0 with zero trace. Now that class of near-miss is still counted,
+  // and every miss (recovered or not) is logged so a real pattern is
+  // diagnosable in Railway logs instead of invisible.
+  private recoverScoreDelta(text: string): number | null {
+    const match = text.match(/score_delta["']?\s*[:=]\s*(-?\+?\d+)/i);
+    if (!match) return null;
+    const n = parseInt(match[1].replace('+', ''), 10);
+    if (!Number.isFinite(n)) return null;
+    return Math.max(-1, Math.min(1, n));
+  }
+
   private parseResponse(fullText: string): { displayText: string; scoreDelta: number } {
     const markerIdx = fullText.indexOf(this.STATE_MARKER);
     if (markerIdx === -1) {
-      return { displayText: fullText.trim(), scoreDelta: 0 };
+      const recovered = this.recoverScoreDelta(fullText);
+      this.logger.warn(
+        `Challenge STATE marker (${this.STATE_MARKER}) missing from model response — ` +
+          `${recovered !== null ? `recovered score_delta=${recovered} via fallback scan` : 'no score_delta recoverable, scoring this turn 0'}. ` +
+          `Raw response (first 300 chars): "${fullText.slice(0, 300)}"`,
+      );
+      return { displayText: fullText.trim(), scoreDelta: recovered ?? 0 };
     }
 
     const displayText = fullText.slice(0, markerIdx).trim();
@@ -300,11 +338,22 @@ ${this.STATE_MARKER}{"score_delta": <integer, -1 ONLY for a response that active
       cleanedJson = cleanedJson.replace(/```(?:json)?/g, '').replace(/```/g, '').trim();
       cleanedJson = cleanedJson.replace(/:\s*\+([0-9]+)/g, ': $1');
       const parsed = JSON.parse(cleanedJson);
-      const delta = typeof parsed.score_delta === 'number' ? parsed.score_delta : 0;
-      return { displayText: displayText || fullText.trim(), scoreDelta: delta };
+      if (typeof parsed.score_delta !== 'number') {
+        const recovered = this.recoverScoreDelta(jsonStr);
+        this.logger.warn(
+          `Challenge STATE JSON parsed but score_delta was missing/non-numeric: ${cleanedJson} — ` +
+            `${recovered !== null ? `recovered score_delta=${recovered} via fallback scan` : 'scoring this turn 0'}`,
+        );
+        return { displayText: displayText || fullText.trim(), scoreDelta: recovered ?? 0 };
+      }
+      return { displayText: displayText || fullText.trim(), scoreDelta: parsed.score_delta };
     } catch (e) {
-      this.logger.error(`Failed to parse challenge score JSON: "${jsonStr}" - Error: ${e}`);
-      return { displayText: displayText || fullText.trim(), scoreDelta: 0 };
+      const recovered = this.recoverScoreDelta(jsonStr);
+      this.logger.error(
+        `Failed to parse challenge score JSON: "${jsonStr}" - Error: ${e} — ` +
+          `${recovered !== null ? `recovered score_delta=${recovered} via fallback scan` : 'scoring this turn 0'}`,
+      );
+      return { displayText: displayText || fullText.trim(), scoreDelta: recovered ?? 0 };
     }
   }
 

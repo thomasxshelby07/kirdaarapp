@@ -592,7 +592,8 @@ export class GeminiService {
     if (!challenge.character_persona) problems.push('character_persona');
     if (!challenge.character_speaking_style) problems.push('character_speaking_style');
     if (!challenge.character_hard_rules || challenge.character_hard_rules.length < 1) problems.push('character_hard_rules');
-    if (!challenge.scoring_instruction) problems.push('scoring_instruction');
+    if (!challenge.score_increase_rules) problems.push('score_increase_rules');
+    if (!challenge.score_decrease_rules) problems.push('score_decrease_rules');
 
     // Language check
     if (lang !== 'english') {
@@ -601,7 +602,8 @@ export class GeminiService {
         challenge.world_context,
         challenge.opening_prompt,
         challenge.character_persona,
-        challenge.scoring_instruction,
+        challenge.score_increase_rules,
+        challenge.score_decrease_rules,
       ].filter((s: any) => typeof s === 'string' && s.length > 0);
       const wrongLanguageCount = languageSamples.filter((s) => !this.looksLikeLanguage(s, lang)).length;
       if (languageSamples.length >= 3 && wrongLanguageCount >= Math.ceil(languageSamples.length / 2)) {
@@ -723,7 +725,8 @@ export class GeminiService {
       character_persona: str(raw.character_persona),
       character_speaking_style: str(raw.character_speaking_style),
       character_hard_rules: arr(raw.character_hard_rules).filter((r: any) => typeof r === 'string'),
-      scoring_instruction: str(raw.scoring_instruction),
+      score_increase_rules: str(raw.score_increase_rules),
+      score_decrease_rules: str(raw.score_decrease_rules),
       win_score: Number.isFinite(Number(raw.win_score)) ? Number(raw.win_score) : 3,
       lose_score: Number.isFinite(Number(raw.lose_score)) ? Number(raw.lose_score) : -5,
       progress_metric_label: str(raw.progress_metric_label) || 'Points',
@@ -951,10 +954,8 @@ TITLE / ABOUT / WORLD / OBJECTIVE / SCORING:
 - objective: the measurable goal — "Convince the driver to let you out", "Prove your innocence", etc.
 - objective_category: tag for filtering (e.g. negotiation, escape, persuasion, mystery, trust, argument).
 - opening_prompt: the opening message(s) that start the conversation (e.g. "*Gaadi ek sunsaan gali mein mud jaati hai...*").
-- scoring_instruction: a highly structured rubric written in Hinglish. It must explicitly list:
-  1. Positive moves (+1 point) that help the player make progress (e.g. staying calm, offering a compromise, showing empathy).
-  2. Negative moves (-1 point) that derail the situation (e.g. panicking, making wild accusations, threatening the character).
-  3. Neutral moves (0 points) that don't advance the tension or plot.
+- score_increase_rules: a specific, concrete list of the exact player moves that earn +1 point (e.g. "Staying calm and offering a compromise. Showing genuine empathy for the character's situation. Giving an honest, specific answer instead of a vague one."). Write this as its OWN complete rubric — do not describe what loses points here, only what gains them. Give at least 2-3 concrete in-scenario examples, not vague criteria like "+1 for good answers."
+- score_decrease_rules: a specific, concrete list of the exact player moves that lose -1 point (e.g. "Panicking or raising their voice. Making a wild accusation with no evidence. Threatening the character or lying in a way that's easy to catch."). Write this as its OWN complete rubric, entirely separate from score_increase_rules — do not repeat the positive rules here, only what genuinely costs points. Give at least 2-3 concrete in-scenario examples.
 - win_score: typical target is 3.
 - lose_score: typical target is -5.
 - progress_metric_label: defaults to "Points".
@@ -984,7 +985,8 @@ const CHALLENGE_RESPONSE_SCHEMA = {
     character_persona: { type: 'STRING' },
     character_speaking_style: { type: 'STRING' },
     character_hard_rules: { type: 'ARRAY', items: { type: 'STRING' } },
-    scoring_instruction: { type: 'STRING' },
+    score_increase_rules: { type: 'STRING' },
+    score_decrease_rules: { type: 'STRING' },
     win_score: { type: 'NUMBER' },
     lose_score: { type: 'NUMBER' },
     progress_metric_label: { type: 'STRING' },
@@ -1003,7 +1005,8 @@ const CHALLENGE_RESPONSE_SCHEMA = {
     'character_persona',
     'character_speaking_style',
     'character_hard_rules',
-    'scoring_instruction',
+    'score_increase_rules',
+    'score_decrease_rules',
     'win_score',
     'lose_score',
     'progress_metric_label',

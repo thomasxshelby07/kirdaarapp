@@ -68,9 +68,26 @@ export class ChallengeEntity {
   character_avatar_url?: string;
 
   // ─── Scoring ───────────────────────────────────────────────────────
-  /** The rubric the AI scores the player's messages against each turn */
-  @Column({ type: 'text' })
-  scoring_instruction: string;
+  /**
+   * Legacy single-field rubric — kept nullable for backward compatibility
+   * with challenges created before the score_increase_rules/
+   * score_decrease_rules split below. New challenges should use the two
+   * split fields instead; this stays as a fallback the engine reads only
+   * when both of those are empty. Cramming "when to add points" and "when
+   * to subtract points" into one field made it easy for the model to
+   * follow one half and drift on the other — splitting them gives each
+   * direction its own unambiguous instruction.
+   */
+  @Column({ type: 'text', nullable: true })
+  scoring_instruction?: string;
+
+  /** Explicit rubric for when the AI should award +1 this turn — e.g. "Player stays calm, offers a concrete plan, or shows genuine empathy." */
+  @Column({ type: 'text', nullable: true })
+  score_increase_rules?: string;
+
+  /** Explicit rubric for when the AI should award -1 this turn — e.g. "Player panics, lies, threatens the character, or goes off-topic." */
+  @Column({ type: 'text', nullable: true })
+  score_decrease_rules?: string;
 
   @Column({ type: 'integer', default: 3 })
   win_score: number;
