@@ -3215,7 +3215,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           cost_per_message: challengeFields.cost_per_message,
         };
 
-        await openChallengeModeModal(mappedData);
+        await openChallengeModeModal(mappedData, { fromAi: true });
 
         if (Array.isArray(_aiWarnings) && _aiWarnings.length) {
           showToast(`⚠️ AI generated "${mappedData.title || 'the challenge'}" but left some fields thin: ${_aiWarnings.join(', ')}. Please review and fill these in before saving.`, true);
@@ -3672,10 +3672,12 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       });
     }
 
-    async function openChallengeModeModal(data = null) {
-      document.getElementById('cmFormId').value = data?.id || '';
-      document.getElementById('challengeModeModalTitle').innerText = data ? 'Edit Challenge (Challenge Mode)' : 'Create Challenge (Challenge Mode)';
-      loadChallengeModeStatsBar(data?.id || null);
+    async function openChallengeModeModal(data = null, opts = {}) {
+      document.getElementById('cmFormId').value = (opts.fromAi ? '' : data?.id) || '';
+      document.getElementById('challengeModeModalTitle').innerText = opts.fromAi
+        ? '✨ Review AI-Generated Challenge — Edit & Save'
+        : data ? 'Edit Challenge (Challenge Mode)' : 'Create Challenge (Challenge Mode)';
+      loadChallengeModeStatsBar(opts.fromAi ? null : (data?.id || null));
 
       await ensureGenresLoaded();
       selectedCmGenres = [...(data?.genres || [])];

@@ -291,25 +291,52 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> {
         child: SizedBox(
           width: double.infinity,
           height: 48,
-          child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primary,
-              foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              elevation: 0,
-            ),
-            onPressed: () {
-              final auth = context.read<AuthProvider>();
-              auth.getValidAccessToken().then((token) {
-                if (token != null) {
-                  provider.restartChallenge(token, widget.challenge);
-                }
-              });
-            },
-            child: const Text(
-              'TRY AGAIN / RE-CHALLENGE',
-              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13, letterSpacing: 0.8),
-            ),
+          child: Row(
+            children: [
+              Expanded(
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primary,
+                    foregroundColor: Colors.black,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    elevation: 0,
+                  ),
+                  onPressed: () {
+                    final auth = context.read<AuthProvider>();
+                    auth.getValidAccessToken().then((token) {
+                      if (token != null) {
+                        provider.restartChallenge(token, widget.challenge);
+                      }
+                    });
+                  },
+                  child: const Text(
+                    'RE-CHALLENGE',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11.5, letterSpacing: 0.6),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: Colors.white.withOpacity(0.18)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    padding: EdgeInsets.zero,
+                  ),
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                  },
+                  child: const Text(
+                    'TRY ANOTHER',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: AppTheme.textHigh, fontWeight: FontWeight.w700, fontSize: 11.5, letterSpacing: 0.6),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

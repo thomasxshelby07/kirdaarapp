@@ -206,6 +206,13 @@ export class ChallengeEngineService {
       .map((m) => `${m.role === 'user' ? 'Player' : challenge.character_name}: ${m.content}`)
       .join('\n');
 
+    const assistantReplies = recentMessages
+      .filter((m) => m.role === 'assistant')
+      .map((m) => m.content.trim());
+    const forbiddenRepliesText = assistantReplies.length > 0
+      ? `\nPREVIOUS REPLIES BY ${challenge.character_name} (DO NOT USE OR PARAPHRASE ANY OF THESE):` + assistantReplies.map(r => `\n- "${r}"`).join('')
+      : '';
+
     // How close the player is to either edge — used below to make the NPC's
     // own tone/receptiveness track the running score instead of staying
     // flat regardless of how the conversation is actually going. This is
@@ -243,7 +250,7 @@ SCORING RUBRIC (how to judge the player's LAST message): ${challenge.scoring_ins
 
 LANGUAGE: reply in natural conversational Hinglish (Hindi in Roman script), never Devanagari, never a full English sentence.
 FORMAT: reply with ONLY ${challenge.character_name}'s spoken words as plain text (no name prefix, no narration, no stage directions) — this is a direct chat/call conversation, not a scripted scene. 1-2 short sentences is the norm, 3 only when a genuinely sharp moment calls for it — never a paragraph, never a monologue. Say the single most important thing, not everything you could say. Never use asterisks for *actions* or **emphasis**, and never wrap your reply in quotation marks — just the plain spoken words, nothing around them.
-NEVER repeat a point, phrase, or question you (${challenge.character_name}) already made earlier in this conversation — always react to what's actually new in the player's last message. A conversation that loops the same ground twice feels broken.
+NEVER repeat a point, phrase, or question you (${challenge.character_name}) already made earlier in this conversation — always react to what's actually new in the player's last message. A conversation that loops the same ground twice feels broken.${forbiddenRepliesText}
 NEVER start your reply with the same word or phrase (e.g. "Matlab") that you used to start any of your previous replies. Keep the opening of each message fresh and varied.
 Always respond to the SPECIFIC content of the player's last message — never a generic in-character line that could have followed any player message. If they gave a detail, engage with that exact detail.
 
@@ -254,7 +261,11 @@ MOMENTUM: ${momentumNote}${pressureNote ? `\nPACING: ${pressureNote}` : ''}
 CONVERSATION SO FAR:
 ${history}
 
-SCORING DISCIPLINE: judge naturally, like a fair person would, not mechanically — and judge BOTH directions equally. Most turns — small talk, clarifying questions, messages that don't meaningfully change the situation — should score 0. Give +1 whenever the player's LAST message makes a genuine, good-faith attempt that moves toward the objective per the rubric — it does not need to be a perfect or masterful line to earn +1, just a real step in the right direction. Reserve -1 ONLY for a message that is actively counterproductive: rude, off-topic, careless, or something that clearly undermines or damages progress toward the objective per the rubric. An imperfect, cautious, or merely so-so attempt that isn't actually harmful is a 0, never a -1 — do not punish effort that simply isn't outstanding. When genuinely unsure between 0 and -1, choose 0. When genuinely unsure between 0 and +1 for an honest attempt, lean toward +1.
+SCORING DISCIPLINE: Evaluate the player's LAST message objectively based on the SCORING RUBRIC above:
+- Award +1 if the player's last message is cooperative, polite, convincing, makes a valid argument, or takes a positive step towards the objective. Be generous in awarding +1 for good-faith attempts that are in-character.
+- Award -1 if the player's last message is hostile, makes a direct threat (unless the rubric calls for it), uses abusive language/profanity, panics erratically, or goes completely off-topic in a way that hurts the goal.
+- Award 0 ONLY if the player's last message is a simple filler (e.g. "haan", "ok", "acha") or does not impact the conversation state either way.
+When in doubt between 0 and +1, favor +1 to keep the player motivated.
 
 After your in-character reply, on a new line, output exactly:
 ${this.STATE_MARKER}{"score_delta": <integer, -1 ONLY for a response that actively hurts progress per the rubric, 0 for neutral or a merely so-so attempt (the default — use this unless the rubric clearly calls for a shift), 1 for a genuine good-faith attempt that moves toward the objective per the SCORING RUBRIC above>}${this.END_MARKER}`;
