@@ -959,7 +959,10 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
               <h3 style="font-size:16px; font-weight:700;">Challenge Mode</h3>
               <p style="font-size:12px; color:var(--muted); margin-top:3px;">Independent scored-conversation engine — its own schema, its own chat engine, separate from Story Mode.</p>
             </div>
-            <button onclick="openChallengeModeModal()" class="btn btn-primary" style="background:var(--purple); color:#000;">⚡ Create Challenge</button>
+            <div style="display:flex; gap:8px;">
+              <button onclick="openChallengeModeModal()" class="btn btn-primary" style="background:var(--purple); color:#000;">⚡ Create Challenge</button>
+              <button onclick="openAiChallengeModal()" class="btn btn-primary" style="background-image: linear-gradient(90deg,#7c3aed,#db2777);">✨ Create with AI</button>
+            </div>
           </div>
           <div class="story-grid" id="challengeModeGrid">
             <div class="empty-state"><div class="empty-icon">⚡</div><div>No Challenge Mode entries yet</div></div>
@@ -1855,6 +1858,43 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       <div class="modal-footer">
         <button onclick="closeModal('aiStoryModal')" class="btn btn-secondary">Cancel</button>
         <button onclick="generateAiStory()" class="btn btn-primary" id="aiGenerateBtn" style="background-image: linear-gradient(90deg,#7c3aed,#db2777);">✨ Generate Story</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── AI Challenge Modal ──────────────────────────────────── -->
+  <div id="aiChallengeModal" class="modal-overlay">
+    <div class="modal" style="max-width:720px;">
+      <div class="modal-header">
+        <h3>✨ Create Challenge with AI</h3>
+        <button onclick="closeModal('aiChallengeModal')" class="btn btn-secondary btn-sm">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Describe the challenge you want *</label>
+          <textarea id="aiChallengePrompt" class="form-control" rows="5" placeholder="e.g. A courtroom cross-examination where the player is a witness and must stay consistent under pressure, or a negotiation with a driver to let you out of a suspicious cab..."></textarea>
+        </div>
+
+        <div class="form-group">
+          <label>Challenge Language</label>
+          <select class="form-control" id="aiChallengeLanguage">
+            <option value="hinglish">Hinglish (Hindi in Roman script)</option>
+            <option value="hindi">Hindi (Devanagari script)</option>
+            <option value="english">English</option>
+            <option value="tamil">Tamil</option>
+            <option value="telugu">Telugu</option>
+            <option value="kannada">Kannada</option>
+            <option value="bengali">Bengali</option>
+            <option value="marathi">Marathi</option>
+            <option value="malayalam">Malayalam</option>
+          </select>
+        </div>
+
+        <div id="aiChallengeGenerateStatus" class="hint" style="display:none; margin-top:4px;"></div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="closeModal('aiChallengeModal')" class="btn btn-secondary">Cancel</button>
+        <button onclick="generateAiChallenge()" class="btn btn-primary" id="aiChallengeGenerateBtn" style="background-image: linear-gradient(90deg,#7c3aed,#db2777);">✨ Generate Challenge</button>
       </div>
     </div>
   </div>
@@ -3079,6 +3119,77 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       } finally {
         btn.disabled = false;
         btn.textContent = '✨ Generate Story';
+      }
+    }
+
+    function openAiChallengeModal() {
+      document.getElementById('aiChallengePrompt').value = '';
+      setSelectVal('aiChallengeLanguage', 'hinglish');
+      const statusEl = document.getElementById('aiChallengeGenerateStatus');
+      statusEl.style.display = 'none';
+      statusEl.textContent = '';
+      document.getElementById('aiChallengeModal').classList.add('active');
+    }
+
+    async function generateAiChallenge() {
+      const prompt = document.getElementById('aiChallengePrompt').value.trim();
+      if (!prompt) { showToast('Describe the challenge you want first', true); return; }
+
+      const btn = document.getElementById('aiChallengeGenerateBtn');
+      const statusEl = document.getElementById('aiChallengeGenerateStatus');
+      btn.disabled = true;
+      btn.textContent = '✨ Generating…';
+      statusEl.style.display = 'block';
+      statusEl.textContent = 'The AI is creating the challenge (this can take up to 30-45 seconds for a complete setup).';
+
+      const requestedLanguage = getSelectVal('aiChallengeLanguage') || 'hinglish';
+
+      try {
+        const result = await apiFetch('/admin/ai/generate-challenge', {
+          method: 'POST',
+          body: JSON.stringify({
+            prompt,
+            language: requestedLanguage
+          }),
+        });
+
+        const { _aiWarnings, ...challengeFields } = result;
+        closeModal('aiChallengeModal');
+
+        // Map backend response fields to the format expected by openChallengeModeModal
+        const mappedData = {
+          title: challengeFields.title,
+          genres: challengeFields.genres,
+          about: challengeFields.about,
+          world_context: challengeFields.world_context,
+          objective: challengeFields.objective,
+          objective_category: challengeFields.objective_category,
+          opening_prompt: challengeFields.opening_prompt,
+          character_name: challengeFields.character_name,
+          character_avatar_url: null,
+          character_persona: challengeFields.character_persona,
+          character_speaking_style: challengeFields.character_speaking_style,
+          character_hard_rules: challengeFields.character_hard_rules,
+          scoring_instruction: challengeFields.scoring_instruction,
+          win_score: challengeFields.win_score,
+          lose_score: challengeFields.lose_score,
+          progress_metric_label: challengeFields.progress_metric_label,
+          max_messages: challengeFields.max_messages,
+          cost_per_message: challengeFields.cost_per_message,
+        };
+
+        await openChallengeModeModal(mappedData);
+
+        if (Array.isArray(_aiWarnings) && _aiWarnings.length) {
+          showToast(`⚠️ AI generated "${mappedData.title || 'the challenge'}" but left some fields thin: ${_aiWarnings.join(', ')}. Please review and fill these in before saving.`, true);
+        } else {
+          showToast(`✅ AI generated "${mappedData.title || 'the challenge'}" — Review, add cover images, then Save.`);
+        }
+      } catch (e) {
+        statusEl.textContent = '❌ Generation failed: ' + (e.message || 'Unknown error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '✨ Generate Challenge';
       }
     }
 
