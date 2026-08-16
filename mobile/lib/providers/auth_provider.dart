@@ -4,8 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user.dart';
 import '../services/api_service.dart';
+import '../services/deep_link_service.dart';
+import '../screens/auth_screen.dart';
 
 class AuthProvider with ChangeNotifier {
+  static AuthProvider? _instance;
+  static AuthProvider? get instance => _instance;
+
+  AuthProvider() {
+    _instance = this;
+  }
+
   User? _user;
   String? _accessToken;
   String? _refreshToken;
@@ -414,6 +423,14 @@ class AuthProvider with ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
     notifyListeners();
+
+    final nav = DeepLinkService.navigatorKey?.currentState;
+    if (nav != null) {
+      nav.pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const AuthScreen()),
+        (route) => false,
+      );
+    }
   }
 
   /// Permanently deletes the account server-side, then clears all local

@@ -9,6 +9,7 @@ import '../models/structured_story_response.dart';
 import '../models/character.dart';
 import '../services/socket_service.dart';
 import '../utils/friendly_error.dart';
+import 'auth_provider.dart';
 
 class ChatProvider extends ChangeNotifier {
   final SocketService _socketService = SocketService();
@@ -379,7 +380,12 @@ class ChatProvider extends ChangeNotifier {
       // event — normally a clean message, but routed through the same
       // sanitizer as every other error path so an unexpected raw/technical
       // payload from the server can never reach the screen either.
-      _errorMessage = friendlyErrorMessage(data['message'] ?? 'unknown', action: 'the story');
+      final errorMsg = data['message']?.toString() ?? '';
+      if (errorMsg.contains('Session expired')) {
+        AuthProvider.instance?.logout();
+        return;
+      }
+      _errorMessage = friendlyErrorMessage(errorMsg, action: 'the story');
       notifyListeners();
     });
 

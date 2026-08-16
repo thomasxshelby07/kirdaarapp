@@ -148,6 +148,14 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     // That's a misleading message for what was actually a server-side
     // failure — now it's caught and reported immediately and accurately.
     try {
+      const userExists = await this.userRepo.findOne({ where: { id: userId } });
+      if (!userExists) {
+        this.logger.warn(`User ${userId} not found in database, disconnecting socket.`);
+        client.emit('error', { message: 'Session expired. Please log in again.' });
+        client.disconnect();
+        return;
+      }
+
       const story = await this.storyRepo.findOne({ where: { id: data.story_id } });
       if (!story) {
         client.emit('error', { message: 'Story not found' });

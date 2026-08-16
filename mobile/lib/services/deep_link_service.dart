@@ -22,6 +22,7 @@ import '../utils/share_links.dart';
 class DeepLinkService {
   DeepLinkService._();
   static final DeepLinkService instance = DeepLinkService._();
+  static GlobalKey<NavigatorState>? get navigatorKey => instance._navigatorKey;
 
   final AppLinks _appLinks = AppLinks();
   StreamSubscription<Uri>? _sub;

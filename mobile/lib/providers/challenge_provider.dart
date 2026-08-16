@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/challenge.dart';
 import '../services/challenge_socket_service.dart';
 import '../utils/friendly_error.dart';
+import 'auth_provider.dart';
 
 class ChallengeChatMessage {
   final String role; // 'user' | 'assistant'
@@ -118,7 +119,12 @@ class ChallengeProvider with ChangeNotifier {
     });
 
     _socketService.onError((data) {
-      _errorMessage = friendlyErrorMessage(data['message'] ?? 'unknown', action: 'the challenge');
+      final errorMsg = data['message']?.toString() ?? '';
+      if (errorMsg.contains('Session expired')) {
+        AuthProvider.instance?.logout();
+        return;
+      }
+      _errorMessage = friendlyErrorMessage(errorMsg, action: 'the challenge');
       _isGenerating = false;
       _isConnecting = false;
       notifyListeners();

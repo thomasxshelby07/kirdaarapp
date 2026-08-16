@@ -16,6 +16,7 @@ import { ChallengeEntity } from '../database/entities/challenge.entity';
 import { ChallengeConversationEntity } from '../database/entities/challenge_conversation.entity';
 import { ChallengeMessageEntity } from '../database/entities/challenge_message.entity';
 import { ChallengeEngineService } from './challenge-engine.service';
+import { UserEntity } from '../database/entities/user.entity';
 
 // Its own socket.io namespace ('/challenge-socket') — not just a separate
 // set of event names on the same connection as the Story gateway. A client
@@ -41,6 +42,8 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
     private readonly conversationRepo: Repository<ChallengeConversationEntity>,
     @InjectRepository(ChallengeMessageEntity)
     private readonly messageRepo: Repository<ChallengeMessageEntity>,
+    @InjectRepository(UserEntity)
+    private readonly userRepo: Repository<UserEntity>,
     private readonly challengeEngine: ChallengeEngineService,
   ) {}
 
@@ -93,6 +96,14 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
     if (!userId) return;
 
     try {
+      const userExists = await this.userRepo.findOne({ where: { id: userId } });
+      if (!userExists) {
+        this.logger.warn(`User ${userId} not found in database, disconnecting socket.`);
+        client.emit('error', { message: 'Session expired. Please log in again.' });
+        client.disconnect();
+        return;
+      }
+
       const challenge = await this.challengeRepo.findOne({ where: { id: data.challenge_id } });
       if (!challenge) {
         client.emit('error', { message: 'Challenge not found' });
