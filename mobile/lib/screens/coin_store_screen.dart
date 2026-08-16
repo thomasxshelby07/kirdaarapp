@@ -17,7 +17,8 @@ import '../utils/page_transitions.dart';
 import '../utils/friendly_error.dart';
 
 class CoinStoreScreen extends StatefulWidget {
-  const CoinStoreScreen({super.key});
+  final bool isStandalone;
+  const CoinStoreScreen({super.key, this.isStandalone = false});
 
   @override
   State<CoinStoreScreen> createState() => _CoinStoreScreenState();
@@ -287,7 +288,7 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (Navigator.of(context).canPop()) ...[
+                      if (widget.isStandalone && Navigator.of(context).canPop()) ...[
                         GestureDetector(
                           onTap: () => Navigator.of(context).pop(),
                           child: Container(

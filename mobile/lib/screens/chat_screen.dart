@@ -573,7 +573,7 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
                 GestureDetector(
                   onTap: () {
                     chat.clearError();
-                    Navigator.push(context, fastRoute(const CoinStoreScreen()));
+                    Navigator.push(context, fastRoute(const CoinStoreScreen(isStandalone: true)));
                   },
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),

@@ -39,7 +39,12 @@ const CHAT_LANGUAGE_PROFILES: Record<string, ChatLanguageProfile> = {
     narrationLangPhrase: 'in Hinglish',
     languageRule: `LANGUAGE — THE SINGLE MOST IMPORTANT RULE, NO EXCEPTIONS: every line of narration AND every line of dialogue, for EVERY character, EVERY turn, must be natural conversational Hinglish (Hindi written in the Roman/English alphabet, mixed with the common English words people actually text with — "trust", "case", "please", "okay" etc. are fine, staying inside Hinglish). Never use Devanagari script. Never write a full sentence purely in English. Bad (do NOT do this): "Real father. Now." / "Bloody hell." / "Last warning." Good: "Asli baap ka naam bolo. Abhi." / "Yeh kya bakwaas hai." / "Aakhri chetavani." A character's described personality, speaking style, or "clipped/cold/minimal" tone controls sentence LENGTH and TONE only — it is never a reason to switch to English. If you catch yourself about to write an English sentence, rewrite it in Hinglish before outputting it. IMPORTANT: the WORLD & SETTING block, CHARACTER personas/goals, and STORY SO FAR summary below are internal reference notes and may themselves be written in English — that is normal and fine. But they are notes FOR YOU, never text to output. Never copy their English phrasing directly into your narration or dialogue; always re-express what they describe in your own Hinglish words.`,
     genderGrammarNote: (playerName, playerGender) =>
-      `PLAYER GENDER GRAMMAR: this is given as ${playerGender} — never infer or guess it from the name "${playerName}" (names are not a reliable gender signal). Because you never write ${playerName}'s own first-person dialogue (see the rule above), this mostly matters for the rare cases where an NPC's line or your narration grammatically refers to ${playerName} in third person — that reference must use grammatically correct ${playerGender} Hindi/Hinglish forms (e.g. "${playerName} gaya tha" / "aaya" / "bola" for male, "${playerName} gayi thi" / "aayi" / "boli" for female). Get this right every single time it comes up, however rarely that is.`,
+      `PLAYER GENDER GRAMMAR: The player's name is ${playerName} and gender is ${playerGender}.
+1. DIRECT ADDRESS HINDI/HINGLISH VERB ENDING RULE (CRITICAL): When an NPC speaks directly to the player (the listener/addressee), the Hinglish verb endings (like "ge" or "gi") MUST match the player's gender, NOT the NPC's own gender!
+   - If the player is male, NPCs addressing the player must use male verb endings: "chaloge", "aaoge", "karoge", "jaoge", "khayoge", "samjhe". NEVER say "chalogi", "aaogi", "karogi" to a male player!
+   - If the player is female, NPCs addressing the player must use female verb endings: "chalogi", "aaogi", "karogi", "jaogi", "khayogi", "samjhi".
+   Get this listener-based verb suffix right in every single line of dialogue where an NPC addresses the player!
+2. THIRD-PERSON REFERENCES: If an NPC line or narration grammatically refers to ${playerName} in third person, use grammatically correct ${playerGender} Hindi/Hinglish forms (e.g. "${playerName} gaya tha" / "aaya" / "bola" for male, "${playerName} gayi thi" / "aayi" / "boli" for female).`,
     vulgarityNote: `NO VULGARITY OR OFFENSIVE LANGUAGE: Keep the Hinglish natural, funny, and casual (using words like "yaar", "bhai", "impress", etc.), but NEVER generate vulgar, crass, or highly offensive Hindi/Hinglish abuses or sexually colored terms (e.g. do NOT use words like "jhaat", "jhaat ke", "chutiya", "bhenchod", "gand", etc.). This is a PG-13 romance/comedy story, so keep character dialogues clean and respectful.`,
   },
   hindi: {
@@ -47,7 +52,12 @@ const CHAT_LANGUAGE_PROFILES: Record<string, ChatLanguageProfile> = {
     narrationLangPhrase: 'in Hindi (Devanagari script)',
     languageRule: `LANGUAGE — THE SINGLE MOST IMPORTANT RULE, NO EXCEPTIONS: every line of narration AND every line of dialogue, for EVERY character, EVERY turn, must be natural, fluent Hindi written in proper Devanagari script (हिंदी लिपि) — no Hinglish, no English words mixed in, no Roman transliteration. Write the way a Hindi novel or TV drama's dialogue reads: fluent and emotionally expressive, not a stiff textbook translation. A character's described personality, speaking style, or "clipped/cold/minimal" tone controls sentence LENGTH and TONE only — it is never a reason to switch to English or Hinglish. IMPORTANT: the WORLD & SETTING block, CHARACTER personas/goals, and STORY SO FAR summary below are internal reference notes and may themselves be written in English — that is normal and fine. But they are notes FOR YOU, never text to output. Never copy their English phrasing directly into your narration or dialogue; always re-express what they describe in your own Hindi words, in Devanagari script.`,
     genderGrammarNote: (playerName, playerGender) =>
-      `PLAYER GENDER GRAMMAR: this is given as ${playerGender} — never infer or guess it from the name "${playerName}" (names are not a reliable gender signal). Because you never write ${playerName}'s own first-person dialogue (see the rule above), this mostly matters for the rare cases where an NPC's line or your narration grammatically refers to ${playerName} in third person — that reference must use grammatically correct ${playerGender} Hindi forms (verb endings like गया/गई, आया/आई, बोला/बोली must match the given gender). Get this right every single time it comes up, however rarely that is.`,
+      `PLAYER GENDER GRAMMAR: The player's name is ${playerName} and gender is ${playerGender}.
+1. DIRECT ADDRESS HINDI VERB ENDING RULE (CRITICAL): When an NPC speaks directly to the player (the listener/addressee), the Hindi verb endings (like गे or गी) MUST match the player's gender, NOT the NPC's own gender!
+   - If the player is male, NPCs addressing the player must use male verb endings: "चलोगे", "आओगे", "करोगे", "जाओगे", "खाओगे", "समझो". NEVER say "चलोगी", "आओगी", "करोगी" to a male player!
+   - If the player is female, NPCs addressing the player must use female verb endings: "चलोगी", "आओगी", "करोगी", "जाओगी", "खाओगी", "समझो/समझी".
+   Get this listener-based verb suffix right in every single line of dialogue where an NPC addresses the player!
+2. THIRD-PERSON REFERENCES: If an NPC line or narration grammatically refers to ${playerName} in third person, use grammatically correct ${playerGender} Hindi forms (verb endings like गया/गई, आया/आई, बोला/बोली must match the given gender).`,
     vulgarityNote: `NO VULGARITY OR OFFENSIVE LANGUAGE: keep dialogue natural and casual, but NEVER generate vulgar, crass, or highly offensive Hindi abuses or sexually colored terms. This is a PG-13 romance/comedy story, so keep character dialogues clean and respectful.`,
   },
   english: {
@@ -448,7 +458,7 @@ export class OrchestratorService {
       for (let attempt = 1; attempt <= MAX_LLM_ATTEMPTS; attempt++) {
         let streamBuffer = '';
         let stateMarkerSeen = false;
-        let lastForwardedFormatted = '';
+        let lastForwardedRawLength = 0;
         let chunkStreamedThisAttempt = false;
 
         try {
@@ -469,20 +479,11 @@ export class OrchestratorService {
               displayPartSoFar = streamBuffer.slice(0, markerIdx);
             }
 
-            const formatted = this.formatPartialForDisplay(displayPartSoFar, playerName, allCharacters.map(c => c.name));
-
-            if (formatted.length > lastForwardedFormatted.length && formatted.startsWith(lastForwardedFormatted)) {
-              onChunk(formatted.slice(lastForwardedFormatted.length));
-              lastForwardedFormatted = formatted;
+            const cleanText = displayPartSoFar;
+            if (cleanText.length > lastForwardedRawLength) {
+              onChunk(cleanText.slice(lastForwardedRawLength));
+              lastForwardedRawLength = cleanText.length;
             }
-            // Else: the new parse isn't a clean extension of what's already
-            // shown (e.g. a fresh speaker line arriving pushed an earlier
-            // block out of the MAX_DIALOGUE_BLOCKS/word-budget window that
-            // consolidateAndBudget applies) — skip forwarding this tick rather
-            // than ever emit something that would need to be visually
-            // retracted. The final onEnd payload is always authoritative
-            // regardless, so nothing is lost, only a rare mid-stream update is
-            // briefly delayed.
           }, signal);
           succeeded = true;
           break;
