@@ -170,7 +170,9 @@ class _ChallengeCardState extends State<ChallengeCard> {
                             ),
                             onPressed: widget.onTap,
                             child: Text(
-                              inProgress ? 'CONTINUE' : 'ACCEPT CHALLENGE',
+                              challenge.isCompleted
+                                  ? 'RE-CHALLENGE'
+                                  : (inProgress ? 'CONTINUE' : 'ACCEPT CHALLENGE'),
                               style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 9.5, letterSpacing: 0.7),
                             ),
                           ),

@@ -344,7 +344,11 @@ class ChallengeDetailScreen extends StatelessWidget {
         child: SafeArea(
           top: false,
           child: GradientButton(
-            text: 'ACCEPT CHALLENGE',
+            text: challenge.isCompleted
+                ? 'TRY AGAIN / RE-CHALLENGE'
+                : (challenge.challengeConversationId != null && !challenge.isCompleted
+                    ? 'CONTINUE'
+                    : 'ACCEPT CHALLENGE'),
             icon: Icons.play_arrow_rounded,
             onPressed: () => _startChallenge(context),
           ),
