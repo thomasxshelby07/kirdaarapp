@@ -12,6 +12,7 @@ class User {
   final int coinBalance;
   final int? age;
   final String? gender;
+  final String? phone;
 
   User({
     required this.id,
@@ -23,6 +24,7 @@ class User {
     required this.coinBalance,
     this.age,
     this.gender,
+    this.phone,
   });
 
   factory User.fromJson(Map<String, dynamic> json) {
@@ -36,10 +38,18 @@ class User {
       coinBalance: json['coin_balance'] ?? 0,
       age: json['age'],
       gender: json['gender'],
+      phone: json['phone']?.toString(),
     );
   }
 
-  User copyWith({int? coinBalance, int? avatarIndex, String? displayName, int? age, String? gender}) {
+  User copyWith({
+    int? coinBalance,
+    int? avatarIndex,
+    String? displayName,
+    int? age,
+    String? gender,
+    String? phone,
+  }) {
     return User(
       id: id,
       username: username,
@@ -50,6 +60,7 @@ class User {
       coinBalance: coinBalance ?? this.coinBalance,
       age: age ?? this.age,
       gender: gender ?? this.gender,
+      phone: phone ?? this.phone,
     );
   }
 }

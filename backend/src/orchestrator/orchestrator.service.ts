@@ -316,7 +316,7 @@ export class OrchestratorService {
       // ─── Step 3: Recent Messages (L1 Memory) ─────────────────────────────
       // Already fetched above, in parallel with story — k is only knowable
       // now that story has loaded, everything downstream is unchanged.
-      const k = story.recent_messages_k || 20;
+      const k = story.recent_messages_k || 12;
 
       let triggeringUserMsg: MessageEntity | null = null;
 
@@ -1306,6 +1306,11 @@ export class OrchestratorService {
       `CAUSE AND EFFECT: treat what just happened in the last 1-2 turns as the direct cause of this turn's reactions — a character's mood, what they bring up, what they're willing to say, should visibly follow from what was just said or done, not reset to a neutral default each turn. Reference or build on STORY SO FAR / KNOWN FACTS / character memories below where relevant instead of re-establishing things from scratch.`,
       ...(story.story_rules || []),
     ];
+    if (isChallenge) {
+      storyRules.push(
+        `CHALLENGE EVALUATION: you must evaluate the player's last response against the SCORING instructions. If they made progress or handled the situation well according to the SCORING instructions, set "score_delta" in your STATE JSON to +1 (or +2/+3 for exceptionally good moves). If they made a mistake, panicked, or violated the rules, set "score_delta" to -1 (or -2/-3). For neutral replies that don't change the status of the challenge, set "score_delta" to 0. You MUST output this evaluation on every single turn.`,
+      );
+    }
     const rulesBlock = storyRules.map((r, i) => `${i + 1}. ${r}`).join('\n');
 
     // Output schema — plain readable text FIRST (this is what streams live
@@ -1622,7 +1627,7 @@ ${turnInstruction}`;
   ): Promise<void> {
     if (recentMessages.length < 4) return; // Nothing meaningful to summarize
 
-    const k = story.recent_messages_k || 20;
+    const k = story.recent_messages_k || 12;
     // Summarize all but the last k messages (those stay as L1)
     const toSummarize = recentMessages.slice(0, -k);
     if (toSummarize.length === 0) return;
@@ -2010,12 +2015,27 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
    * mathematically a strict prefix of the eventual final text.
    */
   private formatPartialForDisplay(buffer: string, playerName?: string, validCharacterNames: string[] = []): string {
+    // Find all closed narration segments
     const narrationMatches = [...buffer.matchAll(/\*([^*]+)\*/g)].map((m) => m[1].trim());
-    const rawNarration = narrationMatches.join(' ');
-    const withoutNarration = buffer.replace(/\*([^*]+)\*/g, '');
+    
+    // Check if there is an unclosed narration at the end of the buffer
+    let unclosedNarration = '';
+    const lastAsterisk = buffer.lastIndexOf('*');
+    let withoutNarration = buffer;
+    if (lastAsterisk !== -1) {
+      const asteriskCount = (buffer.match(/\*/g) || []).length;
+      if (asteriskCount % 2 !== 0) {
+        unclosedNarration = buffer.substring(lastAsterisk + 1).trim();
+        withoutNarration = buffer.substring(0, lastAsterisk);
+      }
+    }
+    
+    const rawNarration = [...narrationMatches, unclosedNarration].filter(Boolean).join(' ');
+    withoutNarration = withoutNarration.replace(/\*([^*]+)\*/g, '');
 
     const dialogue: DialogueLine[] = [];
-    const lineRegex = /([\p{L}][\p{L}0-9' .-]{0,40}):\s*["“]([^"”]+)["”]/gu;
+    // Allow matching trailing unclosed dialogue lines at the end of the string
+    const lineRegex = /([\p{L}][\p{L}0-9' .-]{0,40}):\s*["“]([^"”]*?)(?:["”]|(?=$))/gu;
     let match: RegExpExecArray | null;
     while ((match = lineRegex.exec(withoutNarration)) !== null) {
       const rawName = this.normalizeSpeakerName(match[1]);

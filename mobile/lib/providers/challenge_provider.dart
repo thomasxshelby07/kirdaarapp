@@ -127,6 +127,21 @@ class ChallengeProvider with ChangeNotifier {
     _socketService.joinChallenge(challenge.id);
   }
 
+  void restartChallenge(String token, Challenge challenge) {
+    _currentChallenge = challenge;
+    _messages.clear();
+    _streamingText = '';
+    _isConnecting = true;
+    _errorMessage = null;
+    _justCompleted = false;
+    _completionResult = 'active';
+    _score = 0;
+    notifyListeners();
+
+    _socketService.connect(token);
+    _socketService.restartChallenge(challenge.id);
+  }
+
   void sendMessage(String text) {
     if (_challengeConversationId == null || _isGenerating) return;
     _messages.add(ChallengeChatMessage(role: 'user', content: text));

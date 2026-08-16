@@ -178,6 +178,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
           // New user -> Go to onboarding step (Age & Gender)
           setState(() {
             _currentStep = 2;
+            _errorMessage = null; // Clear error on transition
           });
         } else {
           // Returning user -> login directly

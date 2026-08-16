@@ -35,6 +35,15 @@ export class GenerateAiStoryDto {
   language?: string;
 }
 
+export class GenerateAiChallengeDto {
+  @IsString()
+  prompt: string;
+
+  @IsEnum(['hinglish', 'hindi', 'english', 'tamil', 'telugu', 'kannada', 'bengali', 'marathi', 'malayalam'])
+  @IsOptional()
+  language?: string;
+}
+
 export class SetGeminiKeyDto {
   @IsString()
   key: string;
@@ -259,6 +268,15 @@ export class AdminController {
       includeScenes: body.includeScenes !== false,
       language: body.language || 'hinglish',
       includeExitConditions: body.includeExitConditions !== false,
+    });
+  }
+
+  @Post('ai/generate-challenge')
+  async generateAiChallenge(@Headers('x-admin-secret') secret: string, @Body() body: GenerateAiChallengeDto) {
+    this.checkAuth(secret);
+    return this.geminiService.generateChallenge({
+      prompt: body.prompt,
+      language: body.language || 'hinglish',
     });
   }
 

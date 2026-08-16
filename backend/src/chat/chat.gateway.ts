@@ -95,7 +95,6 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         });
       } catch (verifyErr) {
         this.logger.warn(`Connection rejected: Invalid/expired token (${client.id}): ${verifyErr}`);
-        client.emit('error', { message: 'Session expired. Please retry.' });
         client.disconnect();
         return;
       }

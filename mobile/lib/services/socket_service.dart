@@ -73,7 +73,7 @@ class SocketService {
     // fixes both problems at once.
     _socket!.on('disconnect', (_) async {
       if (_tokenProvider != null && _socket != null) {
-        final newToken = await _tokenProvider!();
+        final newToken = await _tokenProvider!(force: true);
         if (newToken != null && _socket != null) {
           _socket!.io.options!['auth'] = {'token': newToken};
           _tokenInUse = newToken;

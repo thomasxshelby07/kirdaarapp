@@ -113,7 +113,7 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
         'prefill': {
           'name': auth.user?.displayName ?? auth.user?.username ?? '',
           if (auth.user?.email != null) 'email': auth.user!.email!,
-          if (_isPhoneNumber(auth.user?.username)) 'contact': auth.user!.username,
+          'contact': auth.user?.phone ?? (_isPhoneNumber(auth.user?.username) ? auth.user!.username : ''),
         },
         'hidden': {'contact': true},
         'theme': {'color': '#FFB800', 'backdrop_color': '#0C0C0C'},
@@ -284,7 +284,27 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Wallet', style: TextStyle(color: AppTheme.textHigh, fontSize: 22, fontWeight: FontWeight.w800)),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (Navigator.of(context).canPop()) ...[
+                        GestureDetector(
+                          onTap: () => Navigator.of(context).pop(),
+                          child: Container(
+                            margin: const EdgeInsets.only(right: 12),
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: AppTheme.surface,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: Colors.white.withOpacity(0.08)),
+                            ),
+                            child: const Icon(Icons.arrow_back_rounded, color: AppTheme.textHigh, size: 16),
+                          ),
+                        ),
+                      ],
+                      const Text('Wallet', style: TextStyle(color: AppTheme.textHigh, fontSize: 22, fontWeight: FontWeight.w800)),
+                    ],
+                  ),
                   PressableScale(
                     onTap: () => Navigator.push(context, fastRoute(const PurchaseHistoryScreen())),
                     child: Container(
@@ -396,11 +416,9 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
                           child: _LimitedOfferCard(
                             offer: entry.value,
                             isPurchasing: _purchasingId == entry.value.id,
-                            onBuy: () => _showPaymentMethodSelector(
+                            onBuy: () => _purchase(
                               offerId: entry.value.id,
                               coins: entry.value.coins,
-                              price: entry.value.price,
-                              title: entry.value.title,
                             ),
                           ),
                         ),
@@ -431,11 +449,9 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
                                 child: _CoinPackCard(
                                   pack: entry.value,
                                   isPurchasing: _purchasingId == entry.value.id,
-                                  onBuy: () => _showPaymentMethodSelector(
+                                  onBuy: () => _purchase(
                                     packId: entry.value.id,
                                     coins: entry.value.coins,
-                                    price: entry.value.price,
-                                    title: '${entry.value.coins} Coins',
                                   ),
                                 ),
                               ),

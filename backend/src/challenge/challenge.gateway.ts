@@ -63,7 +63,6 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
         });
       } catch (verifyErr) {
         this.logger.warn(`Connection rejected: Invalid/expired token (${client.id}): ${verifyErr}`);
-        client.emit('error', { message: 'Session expired. Please retry.' });
         client.disconnect();
         return;
       }
@@ -161,6 +160,28 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
     } catch (e) {
       this.logger.error('join_challenge failed: ' + e);
       client.emit('error', { message: 'Could not load this challenge right now. Please retry.' });
+    }
+  }
+
+  @SubscribeMessage('restart_challenge')
+  async handleRestartChallenge(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { challenge_id: string },
+  ) {
+    const userId = client.data.userId;
+    if (!userId) return;
+
+    try {
+      const existing = await this.conversationRepo.findOne({
+        where: { user_id: userId, challenge_id: data.challenge_id },
+      });
+      if (existing) {
+        await this.conversationRepo.delete({ id: existing.id });
+      }
+      await this.handleJoinChallenge(client, data);
+    } catch (e) {
+      this.logger.error('restart_challenge failed: ' + e);
+      client.emit('error', { message: 'Could not restart this challenge right now. Please retry.' });
     }
   }
 

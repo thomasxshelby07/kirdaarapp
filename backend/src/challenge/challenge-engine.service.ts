@@ -281,7 +281,9 @@ ${this.STATE_MARKER}{"score_delta": <integer, -1 ONLY for a response that active
     const jsonStr = endIdx === -1 ? stateBlock : stateBlock.slice(0, endIdx);
 
     try {
-      const parsed = JSON.parse(jsonStr.trim());
+      let cleanedJson = jsonStr.trim();
+      cleanedJson = cleanedJson.replace(/```(?:json)?/g, '').replace(/```/g, '').trim();
+      const parsed = JSON.parse(cleanedJson);
       const delta = typeof parsed.score_delta === 'number' ? parsed.score_delta : 0;
       return { displayText: displayText || fullText.trim(), scoreDelta: delta };
     } catch {

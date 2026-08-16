@@ -40,7 +40,7 @@ class ChallengeSocketService {
 
     _socket!.on('disconnect', (_) async {
       if (_tokenProvider != null && _socket != null) {
-        final newToken = await _tokenProvider!();
+        final newToken = await _tokenProvider!(force: true);
         if (newToken != null && _socket != null) {
           _socket!.io.options!['auth'] = {'token': newToken};
           _tokenInUse = newToken;
@@ -79,6 +79,20 @@ class ChallengeSocketService {
       _socket?.off('connect');
       _socket?.on('connect', (_) {
         _socket?.emit('join_challenge', {'challenge_id': challengeId});
+      });
+      if (_socket != null && !_socket!.connected) {
+        _socket!.connect();
+      }
+    }
+  }
+
+  void restartChallenge(String challengeId) {
+    if (_socket != null && _socket!.connected) {
+      _socket?.emit('restart_challenge', {'challenge_id': challengeId});
+    } else {
+      _socket?.off('connect');
+      _socket?.on('connect', (_) {
+        _socket?.emit('restart_challenge', {'challenge_id': challengeId});
       });
       if (_socket != null && !_socket!.connected) {
         _socket!.connect();

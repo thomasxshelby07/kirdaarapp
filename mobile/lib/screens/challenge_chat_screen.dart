@@ -239,7 +239,9 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> {
                         ],
                       ),
               ),
-              _InputBar(controller: _inputController, onSend: _send, isGenerating: provider.isGenerating),
+              provider.completionResult != 'active'
+                  ? _buildReChallengeBar(context, provider)
+                  : _InputBar(controller: _inputController, onSend: _send, isGenerating: provider.isGenerating),
             ],
           ),
           if (_showScrollToBottom)
@@ -277,6 +279,39 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> {
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildReChallengeBar(BuildContext context, ChallengeProvider provider) {
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primary,
+              foregroundColor: Colors.black,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              elevation: 0,
+            ),
+            onPressed: () {
+              final auth = context.read<AuthProvider>();
+              auth.getValidAccessToken().then((token) {
+                if (token != null) {
+                  provider.restartChallenge(token, widget.challenge);
+                }
+              });
+            },
+            child: const Text(
+              'TRY AGAIN / RE-CHALLENGE',
+              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13, letterSpacing: 0.8),
+            ),
+          ),
+        ),
       ),
     );
   }

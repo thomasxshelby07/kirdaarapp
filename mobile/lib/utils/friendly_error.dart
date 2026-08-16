@@ -33,7 +33,14 @@ String friendlyErrorMessage(Object error, {String action = 'that'}) {
     return 'Please enter a valid 10-digit mobile number.';
   }
   if (lower.contains('invalid-verification-code') || lower.contains('session-expired') || lower.contains('session expired') || lower.contains('invalid-verification')) {
-    return 'Incorrect code or session expired. Please try again.';
+    if (action.toLowerCase().contains('otp') || action.toLowerCase().contains('phone') || action.toLowerCase().contains('verification')) {
+      return 'Incorrect code or session expired. Please try again.';
+    }
+    return 'Connection lost. Please try again or reopen the app.';
+  }
+
+  if (lower.contains('taking long time') || lower.contains('longer than expected') || lower.contains('watchdog') || lower.contains('timeout')) {
+    return 'Connection timed out. Please tap to retry.';
   }
 
   final looksTechnical = lower.contains('socketexception') ||

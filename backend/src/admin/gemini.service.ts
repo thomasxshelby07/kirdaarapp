@@ -162,7 +162,11 @@ SCENES MUST CONNECT, NOT RESET: design the sequence so each scene is a direct co
 
 TRIGGERS (only when include_scenes is true — deterministic, not AI-judged): Every trigger whose action_value points at an ending scene (is_ending: true) MUST have at least 2 AND'd conditions (the primary condition plus at least one more in its "conditions" array), ideally mixing a "progress" variable and a "risk" variable — never gate an ending behind a single condition, since one AI-judged variable can spike in a single turn. Author at least 3 endings when possible: a clean win, a costlier/messier win, and a forced loss — give the loss trigger a HIGHER priority number than the win trigger so loss outranks a same-turn tie. Always include at least one message_count_gte trigger somewhere in the middle of the story as a pacing safety valve, independent of variable state, so the story can never stall forever.
 
-WHEN include_scenes IS FALSE: return scenes: [] and triggers: [] exactly — no scene-related data at all, and never reference a "scene" or "objective" concept anywhere in your rule text. This does NOT mean the story is simpler or less structured — it means the SAME beginning → rising action → complication → escalation → resolution arc you'd otherwise split across scene objects instead has to live entirely inside opening_narrator_prompt, initial_context, and story_rules, described as a natural progression the AI should feel its way through turn by turn using message-count pacing (min_messages_before_ending / target_message_count) instead of explicit gates. story_rules for a no-scenes story should explicitly describe the shape of that progression (e.g. "Pehle [setup], phir dheere dheere [complication] introduce karo jab kaafi turns ho chuke hon, aur [escalation] tabhi karo jab player ne genuinely engage kiya ho") so the engine has just as clear a sense of direction as a scene graph would give it — a no-scenes story is a different generation MODE, not a lower-effort one.
+WHEN include_scenes IS FALSE: return scenes: [] and triggers: [] exactly. The story rules (story_rules) must act as a chronological blueprint for the entire story progression. They must explicitly outline:
+  1. The chronological phases of the conversation (e.g. 'Phase 1: Setup/Casual talk (Turns 1-10)', 'Phase 2: Complication introduction (Turns 11-25)', 'Phase 3: Escalation and Confrontation (Turns 26-45)', 'Phase 4: Resolution/Ending (Turns 45-60)').
+  2. Exact rules on when new characters enter the conversation and under what conditions (e.g. 'Character B enters only after Turn 15 if the player has asked about the clue').
+  3. How location changes are handled (e.g. 'If the player suggests leaving, shift narration location to the parking lot').
+This ensures the engine maintains a strict, hallucination-free flow without needing a scene graph.
 
 STORY RULES — this is the field admins report going wrong most often, so follow this exactly. Output 6-9 lines in the story_rules array, ONE complete rule per array element (never one giant paragraph), every rule written in Hinglish and rewritten to be SPECIFIC to this story's characters/setting/variables — never generic filler, never a rule the engine already enforces globally on every story regardless of what's written here (turn structure, word counts, message formatting, never letting the AI speak/act/decide for the player, personality consistency, cause-and-effect between turns — all of that is already a hard engine-level rule, so repeating it here is wasted space; these rules exist to add what's SPECIFIC to this one story). You must include, in this order, one rule matching each of these patterns, adapted with THIS story's actual variable/character names — the template text below (written in Hinglish purely to illustrate the PATTERN, regardless of which language you're generating in) is only to explain the shape of each rule; your actual output for each must be written in Hinglish, following the RIGHT-column style shown in the LANGUAGE section above:
   1. SLOW-BURN PACING rule — name the story's core progress variable and state it should not near its ending threshold until real multi-turn engagement has happened. Template: "[progress_variable] tab tak jaldi mat badhao jab tak player ne [specific story action] genuinely kiya na ho — kam se kam 8-10 turns ka real engagement chahiye ending ke paas jaane se pehle."
@@ -215,6 +219,11 @@ interface GenerateStoryParams {
   includeScenes: boolean;
   language?: string;
   includeExitConditions?: boolean;
+}
+
+interface GenerateChallengeParams {
+  prompt: string;
+  language?: string;
 }
 
 @Injectable()
@@ -288,6 +297,100 @@ export class GeminiService {
     // surface it instead of the admin discovering blank fields by
     // scrolling through every tab.
     return { ...story, language: params.language || 'hinglish', _includeScenes: params.includeScenes, _aiWarnings: problems };
+  }
+
+  async generateChallenge(params: GenerateChallengeParams): Promise<any> {
+    const apiKey = await this.getApiKey();
+    if (!apiKey) {
+      throw new ServiceUnavailableException(
+        'No Gemini API key configured. Add one in the Admin Panel first.',
+      );
+    }
+    if (!params.prompt || !params.prompt.trim()) {
+      throw new BadRequestException('A challenge prompt is required');
+    }
+
+    const language = getLanguageProfile(params.language).label;
+    this.logger.log(`AI challenge generation requested — language=${language}, prompt="${params.prompt.trim().slice(0, 80)}${params.prompt.trim().length > 80 ? '…' : ''}"`);
+
+    let challenge: any = null;
+    let problems: string[] = [];
+
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      const raw = await this.callGeminiChallenge(apiKey, params, attempt);
+      challenge = this.normalizeGeneratedChallenge(raw);
+      problems = this.assessChallengeCompleteness(challenge, params.language);
+      if (problems.length === 0) {
+        return { ...challenge, language: params.language || 'hinglish' };
+      }
+      this.logger.warn(
+        `AI challenge generation attempt ${attempt}/${MAX_ATTEMPTS} was incomplete — missing/weak fields: ${problems.join(', ')}`,
+      );
+    }
+
+    return { ...challenge, language: params.language || 'hinglish', _aiWarnings: problems };
+  }
+
+  private async callGeminiChallenge(apiKey: string, params: GenerateChallengeParams, attempt: number): Promise<any> {
+    const retrySuffix =
+      attempt > 1
+        ? '\n\nIMPORTANT: A previous attempt at this exact request left some required fields empty or too thin. Make sure EVERY field is fully written out with real content.'
+        : '';
+
+    const userPrompt = `Generate a complete challenge for this request: "${params.prompt.trim()}"\n\nProvide natural Hinglish rules, persona, objective, scoring instructions, and opening prompt.${retrySuffix}`;
+
+    const body = {
+      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+      systemInstruction: { parts: [{ text: buildChallengeSystemPrompt(params.language) }] },
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: CHALLENGE_RESPONSE_SCHEMA,
+        temperature: 0.65,
+        maxOutputTokens: 32768,
+      },
+    };
+
+    let res: Response;
+    try {
+      res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        },
+      );
+    } catch (e) {
+      this.logger.error(`Gemini request failed to send: ${e}`);
+      throw new ServiceUnavailableException('Could not reach the AI challenge generator. Please try again.');
+    }
+
+    const data: any = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      this.logger.error(`Gemini API error: ${res.status} ${JSON.stringify(data)}`);
+      const reason =
+        res.status === 400
+          ? 'The AI could not process that prompt. Try rephrasing it.'
+          : res.status === 403
+            ? 'The Gemini API key was rejected. Check the key in Admin Settings.'
+            : 'The AI challenge generator is unavailable right now. Please try again.';
+      throw new ServiceUnavailableException(reason);
+    }
+
+    const candidate = data?.candidates?.[0];
+    const text: string | undefined = candidate?.content?.parts?.[0]?.text;
+    const finishReason = candidate?.finishReason;
+    if (!text) {
+      this.logger.error(`Gemini response had no text content (finishReason=${finishReason}): ${JSON.stringify(data).slice(0, 1000)}`);
+      throw new ServiceUnavailableException('The AI did not return a challenge. Please try again.');
+    }
+
+    try {
+      return JSON.parse(text);
+    } catch (e) {
+      this.logger.error(`Gemini response was not valid JSON: ${text.slice(0, 500)}`);
+      throw new ServiceUnavailableException('The AI returned an unexpected format. Please try again.');
+    }
   }
 
   private async callGemini(apiKey: string, params: GenerateStoryParams, attempt: number): Promise<any> {
@@ -474,6 +577,39 @@ export class GeminiService {
     return problems;
   }
 
+  private assessChallengeCompleteness(challenge: any, language?: string): string[] {
+    const lang = LANGUAGE_PROFILES[(language || '').toLowerCase()] ? (language as string).toLowerCase() : 'hinglish';
+    const problems: string[] = [];
+    if (!challenge.title) problems.push('title');
+    if (!challenge.about) problems.push('about');
+    if (!challenge.world_context) problems.push('world_context');
+    if (!challenge.objective) problems.push('objective');
+    if (!challenge.objective_category) problems.push('objective_category');
+    if (!challenge.opening_prompt) problems.push('opening_prompt');
+    if (!challenge.character_name) problems.push('character_name');
+    if (!challenge.character_persona) problems.push('character_persona');
+    if (!challenge.character_speaking_style) problems.push('character_speaking_style');
+    if (!challenge.character_hard_rules || challenge.character_hard_rules.length < 1) problems.push('character_hard_rules');
+    if (!challenge.scoring_instruction) problems.push('scoring_instruction');
+
+    // Language check
+    if (lang !== 'english') {
+      const languageSamples: string[] = [
+        challenge.about,
+        challenge.world_context,
+        challenge.opening_prompt,
+        challenge.character_persona,
+        challenge.scoring_instruction,
+      ].filter((s: any) => typeof s === 'string' && s.length > 0);
+      const wrongLanguageCount = languageSamples.filter((s) => !this.looksLikeLanguage(s, lang)).length;
+      if (languageSamples.length >= 3 && wrongLanguageCount >= Math.ceil(languageSamples.length / 2)) {
+        problems.push(`${getLanguageProfile(lang).label} language (content doesn't read as the requested language)`);
+      }
+    }
+
+    return problems;
+  }
+
   // Defensive shaping — makes the response safe to hand straight to the
   // Admin Panel's openStoryModal()/saveStory() flow even if the model
   // omits an optional field or (despite the schema) includes scene data
@@ -566,6 +702,31 @@ export class GeminiService {
         character_memories: arr(c.character_memories).filter((g: any) => typeof g === 'string'),
         hard_rules: arr(c.hard_rules).filter((g: any) => typeof g === 'string'),
       })).filter((c: any) => c.name && c.persona_prompt),
+    };
+  }
+
+  private normalizeGeneratedChallenge(raw: any) {
+    const arr = (v: any) => (Array.isArray(v) ? v : []);
+    const str = (v: any) => (typeof v === 'string' ? v : '');
+
+    return {
+      title: str(raw.title),
+      genres: arr(raw.genres).filter((g: any) => typeof g === 'string'),
+      about: str(raw.about),
+      world_context: str(raw.world_context),
+      objective: str(raw.objective),
+      objective_category: str(raw.objective_category),
+      opening_prompt: str(raw.opening_prompt),
+      character_name: str(raw.character_name),
+      character_persona: str(raw.character_persona),
+      character_speaking_style: str(raw.character_speaking_style),
+      character_hard_rules: arr(raw.character_hard_rules).filter((r: any) => typeof r === 'string'),
+      scoring_instruction: str(raw.scoring_instruction),
+      win_score: Number.isFinite(Number(raw.win_score)) ? Number(raw.win_score) : 3,
+      lose_score: Number.isFinite(Number(raw.lose_score)) ? Number(raw.lose_score) : -5,
+      progress_metric_label: str(raw.progress_metric_label) || 'Points',
+      cost_per_message: Number.isFinite(Number(raw.cost_per_message)) ? Number(raw.cost_per_message) : 9,
+      max_messages: Number.isFinite(Number(raw.max_messages)) ? Number(raw.max_messages) : 10,
     };
   }
 }
@@ -743,5 +904,88 @@ const STORY_RESPONSE_SCHEMA = {
     'scenes',
     'triggers',
     'characters',
+  ],
+};
+
+function buildChallengeSystemPrompt(language: string | undefined): string {
+  const profile = getLanguageProfile(language);
+  const englishCaveat = profile.label === 'English' ? '' : ', and not plain English';
+  return CHALLENGE_GUIDE_TEMPLATE.replace('{{LANGUAGE_INSTRUCTION}}', profile.instruction)
+    .replace('{{LANG_DESCRIPTOR}}', profile.descriptor)
+    .replace(/\{\{LANG_LABEL\}\}/g, profile.label)
+    .replace('{{ENGLISH_CAVEAT}}', englishCaveat)
+    .replace(/Hinglish/g, profile.label);
+}
+
+const CHALLENGE_GUIDE_TEMPLATE = `You are a senior game designer and writer for "Kirdaar", an interactive AI chat-roleplay app. You generate complete, structured, engine-ready challenges as JSON, strictly following the rules below.
+
+MANDATORY COMPLETENESS — read this first: every field in the schema must contain real, substantial, finished content. Never return an empty string, an empty array, or a lazy one-word answer for ANY field. Title is the very first thing to write and must never be empty.
+
+{{LANGUAGE_INSTRUCTION}}
+
+TITLE / ABOUT / WORLD / OBJECTIVE / SCORING:
+- title: short and evocative (2-5 words).
+- about: a 2-3 sentence hook written for the player.
+- world_context: brief scenario setup — internal reference injected into the prompt, not necessarily shown verbatim to the player.
+- objective: the measurable goal — "Convince the driver to let you out", "Prove your innocence", etc.
+- objective_category: tag for filtering (e.g. negotiation, escape, persuasion, mystery, trust, argument).
+- opening_prompt: the opening message(s) that start the conversation (e.g. "*Gaadi ek sunsaan gali mein mud jaati hai...*").
+- scoring_instruction: a highly structured rubric written in Hinglish. It must explicitly list:
+  1. Positive moves (+1 point) that help the player make progress (e.g. staying calm, offering a compromise, showing empathy).
+  2. Negative moves (-1 point) that derail the situation (e.g. panicking, making wild accusations, threatening the character).
+  3. Neutral moves (0 points) that don't advance the tension or plot.
+- win_score: typical target is 3.
+- lose_score: typical target is -5.
+- progress_metric_label: defaults to "Points".
+- cost_per_message: defaults to 9.
+- max_messages: defaults to 10.
+
+CHARACTER DETAILS:
+- character_name: name of the NPC the player is talking to.
+- character_persona: 4-6 sentences defining who they are, their role, motivations, and emotional triggers.
+- character_speaking_style: how they talk, written as a dynamic progression that responds directly to the player's score. Explain how their speaking style changes when score is positive (e.g. cooperative, calm) versus when it is negative (e.g. defensive, stuttering, evasive).
+- character_hard_rules: 3-5 specific, enforceable rules the NPC must follow (e.g. "Never confirms or denies bad intent", "Reacts defensively to accusations"). Specify exactly what happens when the score hits win/loss boundaries.
+
+OUTPUT: Return ONLY the JSON matching the provided schema. Every single field listed above must be present and substantive.`;
+
+const CHALLENGE_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    title: { type: 'STRING' },
+    genres: { type: 'ARRAY', items: { type: 'STRING' } },
+    about: { type: 'STRING' },
+    world_context: { type: 'STRING' },
+    objective: { type: 'STRING' },
+    objective_category: { type: 'STRING' },
+    opening_prompt: { type: 'STRING' },
+    character_name: { type: 'STRING' },
+    character_persona: { type: 'STRING' },
+    character_speaking_style: { type: 'STRING' },
+    character_hard_rules: { type: 'ARRAY', items: { type: 'STRING' } },
+    scoring_instruction: { type: 'STRING' },
+    win_score: { type: 'NUMBER' },
+    lose_score: { type: 'NUMBER' },
+    progress_metric_label: { type: 'STRING' },
+    cost_per_message: { type: 'NUMBER' },
+    max_messages: { type: 'NUMBER' },
+  },
+  required: [
+    'title',
+    'genres',
+    'about',
+    'world_context',
+    'objective',
+    'objective_category',
+    'opening_prompt',
+    'character_name',
+    'character_persona',
+    'character_speaking_style',
+    'character_hard_rules',
+    'scoring_instruction',
+    'win_score',
+    'lose_score',
+    'progress_metric_label',
+    'cost_per_message',
+    'max_messages',
   ],
 };

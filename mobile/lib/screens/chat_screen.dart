@@ -13,6 +13,9 @@ import '../utils/share_links.dart';
 import 'challenge_result_screen.dart';
 import 'story_complete_screen.dart';
 import 'story_detail_screen.dart';
+import 'coin_store_screen.dart';
+import '../widgets/coin_icon.dart';
+import '../utils/page_transitions.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
@@ -438,7 +441,10 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
               left: 0,
               right: 0,
               bottom: 0,
-              child: _buildErrorBanner(context, chatProvider),
+              child: (chatProvider.errorMessage!.toLowerCase().contains('insufficient coins') ||
+                      chatProvider.errorMessage!.toLowerCase().contains('not enough coins'))
+                  ? _buildInsufficientCoinsCard(context, chatProvider)
+                  : _buildErrorBanner(context, chatProvider),
             ),
         ],
       ),
@@ -518,6 +524,84 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
                   ),
                 ],
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInsufficientCoinsCard(BuildContext context, ChatProvider chat) {
+    return SafeArea(
+      child: Container(
+        margin: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFF14130E), // deep premium dark gold surface
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppTheme.primary.withOpacity(0.35), width: 1.5),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withOpacity(0.55), blurRadius: 20, offset: const Offset(0, 6)),
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            const GlowCoin(size: 42),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Your balance is low',
+                    style: TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    chat.errorMessage ?? 'Insufficient coins.',
+                    style: const TextStyle(color: AppTheme.textMuted, fontSize: 11.5, height: 1.3),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 14),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                GestureDetector(
+                  onTap: () {
+                    chat.clearError();
+                    Navigator.push(context, fastRoute(const CoinStoreScreen()));
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(
+                      gradient: AppTheme.goldGradient,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(color: AppTheme.primary.withOpacity(0.25), blurRadius: 8, offset: const Offset(0, 2)),
+                      ],
+                    ),
+                    child: const Text(
+                      'Recharge Now',
+                      style: TextStyle(color: Colors.black, fontSize: 11.5, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                GestureDetector(
+                  onTap: () => chat.clearError(),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 2),
+                    child: Text(
+                      'Dismiss',
+                      style: TextStyle(color: AppTheme.textMuted, fontSize: 11, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
