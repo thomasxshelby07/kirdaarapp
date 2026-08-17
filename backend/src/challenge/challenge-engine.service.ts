@@ -294,19 +294,34 @@ export class ChallengeEngineService implements OnModuleInit {
         challenge.character_name,
       );
 
-      // Clamp logic: Support both legacy points [-1, 1] and percentage [-25, 25] dynamically.
+      // Clamp logic: Support both legacy points [-1, 1] and percentage [-30, 40] dynamically.
       const isPercentageScale = challenge.win_score > 10;
-      const minDelta = isPercentageScale ? -25 : -1;
-      const maxDelta = isPercentageScale ? 25 : 1;
+      let finalDelta = 0;
 
-      const clampedDelta =
-        determinedDelta !== null
-          ? determinedDelta
-          : Math.max(minDelta, Math.min(maxDelta, Math.round(scoreDelta)));
+      if (determinedDelta !== null) {
+        finalDelta = determinedDelta;
+      } else {
+        const parsedDelta = Math.round(scoreDelta);
+        if (isPercentageScale) {
+          if (parsedDelta === 1) {
+            // Auto-scale positive delta to 35% for a 3-turn win
+            finalDelta = 35;
+          } else if (parsedDelta === -1) {
+            // Auto-scale negative delta to -15%
+            finalDelta = -15;
+          } else {
+            // Keep LLM delta and clamp to [-30, 40] range
+            finalDelta = Math.max(-30, Math.min(40, parsedDelta));
+          }
+        } else {
+          // Point-based scale: clamp to [-1, 1]
+          finalDelta = Math.max(-1, Math.min(1, parsedDelta));
+        }
+      }
 
       conversation.score = Math.max(
         challenge.lose_score,
-        Math.min(challenge.win_score, conversation.score + clampedDelta),
+        Math.min(challenge.win_score, conversation.score + finalDelta),
       );
       conversation.messages_remaining = Math.max(
         0,
@@ -341,7 +356,7 @@ export class ChallengeEngineService implements OnModuleInit {
           challenge_conversation_id: conversation.id,
           role: 'assistant',
           content: displayText,
-          score_delta: clampedDelta,
+          score_delta: finalDelta,
           structured_content: structuredContent,
         }),
       );
@@ -359,7 +374,7 @@ export class ChallengeEngineService implements OnModuleInit {
 
       onEnd({
         fullText: displayText,
-        scoreDelta: clampedDelta,
+        scoreDelta: finalDelta,
         score: conversation.score,
         winScore: challenge.win_score,
         loseScore: challenge.lose_score,
@@ -390,28 +405,10 @@ export class ChallengeEngineService implements OnModuleInit {
         if (m.role === 'user') {
           return `Player: ${m.content}`;
         } else {
-          // Re-serialize the state block for history representation so the model always sees it in context.
-          // This avoids the model "forgetting" the marker when history grows.
-          const scoreDelta = m.score_delta ?? 0;
-          const dummyOptions = isPercentageScale
-            ? [
-                { text: "Dummy Hinglish option 1", score_delta: 15 },
-                { text: "Dummy Hinglish option 2", score_delta: 0 },
-                { text: "Dummy Hinglish option 3", score_delta: -15 },
-                { text: "Dummy Hinglish option 4", score_delta: -10 }
-              ]
-            : [
-                { text: "Dummy Hinglish option 1", score_delta: 1 },
-                { text: "Dummy Hinglish option 2", score_delta: 0 },
-                { text: "Dummy Hinglish option 3", score_delta: -1 },
-                { text: "Dummy Hinglish option 4", score_delta: 0 }
-              ];
-          const stateJson = JSON.stringify({
-            score_delta: scoreDelta,
-            objective_achieved: false,
-            next_options: dummyOptions
-          });
-          return `${challenge.character_name}: ${m.content}\n${this.STATE_MARKER}${stateJson}${this.END_MARKER}`;
+          const scoreDeltaText = m.score_delta !== undefined && m.score_delta !== null
+            ? ` (Progress: ${m.score_delta > 0 ? '+' : ''}${m.score_delta}${isPercentageScale ? '%' : ' points'})`
+            : '';
+          return `${challenge.character_name}: ${m.content}${scoreDeltaText}`;
         }
       })
       .join('\n');
@@ -481,8 +478,8 @@ WHEN TO AWARD 0 (score_delta = 0): neither of the above — a neutral, filler, o
       ? `SCORING DISCIPLINE (STRICT PACING):
 - You must evaluate the player's LAST message objectively based on the SCORING RUBRIC above.
 - Progress is earned SLOWLY. Award 0 delta for normal, safe, or exploratory statements.
-- Award positive delta (+10 to +20) ONLY when the player choice successfully extracts a key fact or forces the character to disclose details.
-- Award negative delta (-10 to -20) ONLY when the player choice makes a clear error, acts hostile, or takes a major risk.
+- Award positive delta (+20 to +40) ONLY when the player choice successfully extracts a key fact or forces the character to disclose details.
+- Award negative delta (-10 to -30) ONLY when the player choice makes a clear error, acts hostile, or takes a major risk.
 - The player will win immediately once the score reaches 100%. The suspect must keep the secret guarded, revealing only minor clues at 30-70 progress, and the FULL revelation of the truth ONLY when progress reaches 100%.`
       : `SCORING DISCIPLINE:
 - Evaluate the player's LAST message objectively based on the SCORING RUBRIC above.
@@ -492,7 +489,7 @@ WHEN TO AWARD 0 (score_delta = 0): neither of the above — a neutral, filler, o
 - The challenge is won when the score reaches ${challenge.win_score}. The character must keep the secret guarded, and ONLY reveal the full truth when the score actually reaches ${challenge.win_score}.`;
 
     const optionDeltasExample = isPercentageScale
-      ? `{"text": "Option 1 (Best)", "score_delta": 15}, {"text": "Option 2 (Neutral)", "score_delta": 0}, {"text": "Option 3 (Risk)", "score_delta": -15}, {"text": "Option 4 (Secondary)", "score_delta": -10}`
+      ? `{"text": "Option 1 (Best)", "score_delta": 35}, {"text": "Option 2 (Neutral)", "score_delta": 0}, {"text": "Option 3 (Risk)", "score_delta": -15}, {"text": "Option 4 (Secondary)", "score_delta": -10}`
       : `{"text": "Option 1 (Best)", "score_delta": 1}, {"text": "Option 2 (Neutral)", "score_delta": 0}, {"text": "Option 3 (Risk)", "score_delta": -1}, {"text": "Option 4 (Secondary)", "score_delta": 0}`;
 
     const isMultiple = challenge.character_name.includes('&') || 
@@ -521,6 +518,14 @@ FORMAT: ${formatInstruction} 1-2 short sentences is the norm, 3 only when a genu
 NEVER repeat a point, phrase, or question you (${challenge.character_name}) already made earlier in this conversation — always react to what's actually new in the player's last message. A conversation that loops the same ground twice feels broken.${forbiddenRepliesText}
 NEVER start your reply with the same word or phrase (e.g. "Matlab") that you used to start any of your previous replies. Keep the opening of each message fresh and varied.
 Always respond to the SPECIFIC content of the player's last message — never a generic in-character line that could have followed any player message. If they gave a detail, engage with that exact detail.
+
+PERSPECTIVE RULES (CRITICAL):
+- Your main reply is spoken by ${challenge.character_name} (the NPC) addressing the player.
+- The "next_options" are spoken by the PLAYER addressing ${challenge.character_name}. Do NOT reverse these roles. The options must represent logical next steps, arguments, or questions that the PLAYER would say to achieve the objective, not what ${challenge.character_name} would say.
+
+ECHO AND REPETITION PREVENTION:
+- NEVER repeat or echo the player's last message at the start of your reply (e.g., if the player says "Mujhe file chahiye", do NOT reply "Mujhe file chahiye? ..."). React naturally as a real person would, without parroting their words.
+- All "next_options" must be grammatically correct conversational Hinglish (Hindi in Roman script). Avoid spelling errors or unnatural syntax.
 
 CURRENT SCORE: ${conversation.score} (win at ${challenge.win_score}, lose at ${challenge.lose_score})
 MESSAGES REMAINING: ${messagesLeft}

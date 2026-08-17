@@ -874,91 +874,16 @@ class _TypingDotsState extends State<_TypingDots> with SingleTickerProviderState
   }
 }
 
-class _InlineOptionsCard extends StatefulWidget {
+class _InlineOptionsCard extends StatelessWidget {
   final ChallengeProvider provider;
   final VoidCallback onSend;
 
   const _InlineOptionsCard({required this.provider, required this.onSend});
 
   @override
-  State<_InlineOptionsCard> createState() => _InlineOptionsCardState();
-}
-
-class _InlineOptionsCardState extends State<_InlineOptionsCard> {
-  Timer? _timer;
-  int _timeLeft = 60;
-  List<Map<String, dynamic>> _lastOptions = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _startTimerIfNeeded();
-  }
-
-  @override
-  void didUpdateWidget(covariant _InlineOptionsCard oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _startTimerIfNeeded();
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  void _startTimerIfNeeded() {
-    final currentOptions = widget.provider.activeOptions;
-
-    // If options are empty or generating, cancel timer
-    if (currentOptions.isEmpty || widget.provider.isGenerating) {
-      _timer?.cancel();
-      _timer = null;
-      return;
-    }
-
-    // Check if options actually changed
-    bool changed = false;
-    if (currentOptions.length != _lastOptions.length) {
-      changed = true;
-    } else {
-      for (int i = 0; i < currentOptions.length; i++) {
-        if (currentOptions[i]['text'] != _lastOptions[i]['text']) {
-          changed = true;
-          break;
-        }
-      }
-    }
-
-    if (changed || _timer == null) {
-      _lastOptions = List<Map<String, dynamic>>.from(currentOptions);
-      _timeLeft = widget.provider.turnTimerSeconds;
-      _timer?.cancel();
-      _timer = Timer.periodic(const Duration(seconds: 1), (t) {
-        if (!mounted) return;
-        setState(() {
-          if (_timeLeft > 0) {
-            _timeLeft--;
-          } else {
-            _timer?.cancel();
-            _timer = null;
-            _handleTimeout();
-          }
-        });
-      });
-    }
-  }
-
-  void _handleTimeout() {
-    if (!widget.provider.isGenerating) {
-      widget.provider.sendTimeout();
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final options = widget.provider.activeOptions;
-    if (options.isEmpty || widget.provider.isGenerating) {
+    final options = provider.activeOptions;
+    if (options.isEmpty || provider.isGenerating) {
       return const SizedBox.shrink();
     }
 
@@ -968,40 +893,22 @@ class _InlineOptionsCardState extends State<_InlineOptionsCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Timer and Hint Row
+          // Hint Row (Aligned to right)
           Padding(
             padding: const EdgeInsets.only(bottom: 10, left: 4, right: 4),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.alarm_rounded,
-                      size: 14,
-                      color: _timeLeft <= 10 ? AppTheme.danger : AppTheme.primary,
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      '${_timeLeft}s remaining',
-                      style: TextStyle(
-                        color: _timeLeft <= 10 ? AppTheme.danger : AppTheme.textMuted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
                 PressableScale(
-                  onTap: widget.provider.isRequestingHint
+                  onTap: provider.isRequestingHint
                       ? null
                       : () {
-                          widget.provider.requestHint(() {
-                            if (widget.provider.activeHint != null) {
+                          provider.requestHint(() {
+                            if (provider.activeHint != null) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(
-                                    widget.provider.activeHint!,
+                                    provider.activeHint!,
                                     style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.white),
                                   ),
                                   backgroundColor: AppTheme.primary,
@@ -1022,7 +929,7 @@ class _InlineOptionsCardState extends State<_InlineOptionsCard> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (widget.provider.isRequestingHint)
+                        if (provider.isRequestingHint)
                           const SizedBox(
                             width: 10,
                             height: 10,
@@ -1057,11 +964,11 @@ class _InlineOptionsCardState extends State<_InlineOptionsCard> {
               padding: const EdgeInsets.only(bottom: 8),
               child: PressableScale(
                 pressedScale: 0.98,
-                onTap: widget.provider.isGenerating
+                onTap: provider.isGenerating
                     ? null
                     : () {
-                        widget.provider.sendMessage(text);
-                        widget.onSend();
+                        provider.sendMessage(text);
+                        onSend();
                       },
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(14),
