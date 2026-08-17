@@ -136,8 +136,8 @@ export class ChallengeEntity {
   @Column({ type: 'varchar', length: 16, default: 'everyone' })
   target_gender: string;
 
-  /** Turn countdown timer in seconds. Default is 30. */
-  @Column({ type: 'integer', default: 30 })
+  /** Turn countdown timer in seconds. Default is 60. */
+  @Column({ type: 'integer', default: 60 })
   turn_timer_seconds: number;
 
   /** Custom vertical background image for the challenge's chat screen. Nullable. */

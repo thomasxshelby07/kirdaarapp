@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ChallengeEntity } from '../database/entities/challenge.entity';
@@ -28,7 +28,7 @@ export interface ChallengeTurnResult {
 // transport (LlmClientService) with the Story Engine; everything about
 // what happens in a turn is decided here, separately.
 @Injectable()
-export class ChallengeEngineService {
+export class ChallengeEngineService implements OnModuleInit {
   private readonly logger = new Logger(ChallengeEngineService.name);
   private readonly STATE_MARKER = '<<<SCORE>>>';
   private readonly END_MARKER = '<<<END>>>';
@@ -47,6 +47,18 @@ export class ChallengeEngineService {
     private readonly llmClient: LlmClientService,
   ) {}
 
+  async onModuleInit() {
+    try {
+      await this.challengeRepo.update(
+        { turn_timer_seconds: 30 },
+        { turn_timer_seconds: 60 }
+      );
+      this.logger.log('Successfully updated legacy 30s challenge timers to 60s.');
+    } catch (err) {
+      this.logger.error('Failed to update legacy challenge timers:', err);
+    }
+  }
+
   async processTurn(params: {
     challengeConversationId: string;
     userId: string;
@@ -54,6 +66,7 @@ export class ChallengeEngineService {
     onChunk: (chunk: string) => void;
     onEnd: (data: ChallengeTurnResult) => void;
     onError: (errMessage: string) => void;
+    onStart?: (messageId: string) => void;
     signal?: AbortSignal;
   }) {
     const {
@@ -63,6 +76,7 @@ export class ChallengeEngineService {
       onChunk,
       onEnd,
       onError,
+      onStart,
       signal,
     } = params;
 
@@ -122,57 +136,146 @@ export class ChallengeEngineService {
 
       const prompt = this.buildPrompt(challenge, conversation, recentMessages);
 
-      // Live-forwarding: only forward text BEFORE the STATE_MARKER to the
-      // client as it streams, the same withholding pattern the Story Engine
-      // uses. Previously every raw chunk (including the trailing
-      // `<<<SCORE>>>{...}<<<END>>>` block) was forwarded unfiltered — the
-      // player could see the raw score JSON flash into the message bubble
-      // for a moment before the parsed, clean displayText replaced it at
-      // turn end. Withholding it here means it never renders at all.
-      let streamBuffer = '';
-      let lastForwardedLength = 0;
-      let stateMarkerSeen = false;
-      const filteredOnChunk = (chunk: string) => {
-        streamBuffer += chunk;
-        if (stateMarkerSeen) return;
-        const markerIdx = streamBuffer.indexOf(this.STATE_MARKER);
-        let safeText: string;
-        if (markerIdx === -1) {
-          safeText = streamBuffer.slice(
-            0,
-            Math.max(0, streamBuffer.length - this.STATE_MARKER.length),
+      const assistantMessageId = 'msg_' + Date.now();
+      if (onStart) {
+        onStart(assistantMessageId);
+      }
+
+      const MAX_LLM_ATTEMPTS = 3;
+      const LLM_RETRY_BACKOFF_MS = 500;
+      let succeeded = false;
+      let lastLlmError: unknown;
+      let rawResponse = '';
+
+      for (let attempt = 1; attempt <= MAX_LLM_ATTEMPTS; attempt++) {
+        let streamBuffer = '';
+        let lastForwardedLength = 0;
+        let stateMarkerSeen = false;
+        let chunkStreamedThisAttempt = false;
+
+        const filteredOnChunk = (chunk: string) => {
+          if (signal?.aborted) return;
+          chunkStreamedThisAttempt = true;
+          streamBuffer += chunk;
+          if (stateMarkerSeen) return;
+          const markerIdx = streamBuffer.indexOf(this.STATE_MARKER);
+          let safeText: string;
+          if (markerIdx === -1) {
+            safeText = streamBuffer.slice(
+              0,
+              Math.max(0, streamBuffer.length - this.STATE_MARKER.length),
+            );
+          } else {
+            stateMarkerSeen = true;
+            safeText = streamBuffer.slice(0, markerIdx);
+          }
+
+          const cleanText = this.sanitizeChallengeText(
+            safeText,
+            challenge.character_name,
           );
+          if (cleanText.length > lastForwardedLength) {
+            onChunk(cleanText.slice(lastForwardedLength));
+            lastForwardedLength = cleanText.length;
+          }
+        };
+
+        let promptForAttempt = prompt;
+        let optionsForAttempt: { temperature?: number; frequency_penalty?: number } | undefined;
+
+        if (attempt > 1) {
+          if (lastLlmError instanceof Error && lastLlmError.message === 'REPETITION_DETECTED') {
+            promptForAttempt = `${prompt}\n\nCRITICAL RETRY INSTRUCTION: Your previous reply was rejected because it was a direct repetition of an earlier message. You MUST say something completely new, distinct, and appropriate to the user's message, while still ending with the mandatory <<<SCORE>>> state block.`;
+          } else {
+            promptForAttempt = `${prompt}\n\nCRITICAL RETRY INSTRUCTION: The previous generation was rejected because it did not end with the mandatory <<<SCORE>>> state block. You MUST format your reply correctly and end it with the exact JSON block containing score_delta, objective_achieved, and next_options.`;
+          }
+          optionsForAttempt = { temperature: 0.75 + (attempt * 0.05), frequency_penalty: 0.8 };
+        }
+
+        try {
+          this.logger.log(`Challenge prompt for user ${userId} (attempt ${attempt}): ${promptForAttempt}`);
+          rawResponse = await this.llmClient.streamCompletion(
+            promptForAttempt,
+            filteredOnChunk,
+            signal,
+            optionsForAttempt,
+          );
+          this.logger.log(
+            `Challenge raw response for user ${userId} (attempt ${attempt}): ${rawResponse}`,
+          );
+
+          const markerIdx = rawResponse.indexOf(this.STATE_MARKER);
+          if (markerIdx === -1) {
+            throw new Error('SCORE_MARKER_MISSING');
+          }
+
+          // Parse to check repetition
+          const parsed = this.parseResponse(rawResponse, challenge);
+          const sanitizedText = this.sanitizeChallengeText(
+            parsed.displayText,
+            challenge.character_name,
+          );
+
+          // Get the last 3 assistant messages in history to verify similarity
+          const pastAssistantMsgs = [...recentMessages]
+            .reverse()
+            .filter((m) => m.role === 'assistant')
+            .slice(0, 3);
+
+          for (const pastMsg of pastAssistantMsgs) {
+            const prevText = pastMsg.content;
+            const overallSim = this.getWordSimilarity(sanitizedText, prevText);
+            if (overallSim > 0.70) {
+              this.logger.warn(
+                `Repetition detected in challenge generation (attempt ${attempt}) against past message (ID: ${pastMsg.id}): overall sim: ${overallSim.toFixed(2)}.`,
+              );
+              throw new Error('REPETITION_DETECTED');
+            }
+          }
+
+          succeeded = true;
+          break;
+        } catch (e: any) {
+          lastLlmError = e;
+          const isMarkerMissing = e instanceof Error && e.message === 'SCORE_MARKER_MISSING';
+          const isRepetition = e instanceof Error && e.message === 'REPETITION_DETECTED';
+          const canRetry =
+            (!chunkStreamedThisAttempt || isMarkerMissing || isRepetition) &&
+            attempt < MAX_LLM_ATTEMPTS &&
+            !signal?.aborted;
+          
+          if (!canRetry) {
+            break;
+          }
+
+          this.logger.warn(
+            `Challenge LLM attempt ${attempt} failed ${isMarkerMissing ? 'due to missing score marker' : isRepetition ? 'due to repetition check' : 'before any content streamed'} for user ${userId} — retrying: ${e}`,
+          );
+
+          if ((isMarkerMissing || isRepetition) && onStart) {
+            onStart('ai_retry_' + Date.now());
+          }
+
+          await new Promise((resolve) =>
+            setTimeout(resolve, LLM_RETRY_BACKOFF_MS),
+          );
+        }
+      }
+
+      if (!succeeded) {
+        if (lastLlmError instanceof Error && lastLlmError.message !== 'SCORE_MARKER_MISSING' && lastLlmError.message !== 'REPETITION_DETECTED') {
+          this.logger.warn(
+            'Challenge LLM call failed, using offline fallback: ' + lastLlmError,
+          );
+          rawResponse = this.simulateResponse(userText, onChunk);
         } else {
-          stateMarkerSeen = true;
-          safeText = streamBuffer.slice(0, markerIdx);
+          this.logger.warn(
+            `Challenge LLM generation failed for user ${userId} after retry: ${lastLlmError}`,
+          );
+          return onError(
+            'The challenge engine had trouble generating a reply. Please try again.',
+          );
         }
-
-        const cleanText = this.sanitizeChallengeText(
-          safeText,
-          challenge.character_name,
-        );
-        if (cleanText.length > lastForwardedLength) {
-          onChunk(cleanText.slice(lastForwardedLength));
-          lastForwardedLength = cleanText.length;
-        }
-      };
-
-      let fullText = '';
-      try {
-        this.logger.log(`Challenge prompt for user ${userId}: ${prompt}`);
-        fullText = await this.llmClient.streamCompletion(
-          prompt,
-          filteredOnChunk,
-          signal,
-        );
-        this.logger.log(
-          `Challenge raw response for user ${userId}: ${fullText}`,
-        );
-      } catch (e) {
-        this.logger.warn(
-          'Challenge LLM call failed, using offline fallback: ' + e,
-        );
-        fullText = this.simulateResponse(userText, onChunk);
       }
 
       const {
@@ -180,7 +283,7 @@ export class ChallengeEngineService {
         scoreDelta,
         nextOptions,
         objectiveAchieved,
-      } = this.parseResponse(fullText, challenge);
+      } = this.parseResponse(rawResponse, challenge);
       // Deterministic backstop — the prompt asks the model not to use
       // asterisks or wrap replies in quotes, but instructions alone aren't
       // reliable, so this strips them regardless of what the model actually
@@ -273,10 +376,27 @@ export class ChallengeEngineService {
     recentMessages: ChallengeMessageEntity[],
   ): string {
     const history = recentMessages
-      .map(
-        (m) =>
-          `${m.role === 'user' ? 'Player' : challenge.character_name}: ${m.content}`,
-      )
+      .map((m) => {
+        if (m.role === 'user') {
+          return `Player: ${m.content}`;
+        } else {
+          // Re-serialize the state block for history representation so the model always sees it in context.
+          // This avoids the model "forgetting" the marker when history grows.
+          const scoreDelta = m.score_delta ?? 0;
+          const dummyOptions = [
+            { text: "Dummy Hinglish option 1", score_delta: 1 },
+            { text: "Dummy Hinglish option 2", score_delta: 0 },
+            { text: "Dummy Hinglish option 3", score_delta: -1 },
+            { text: "Dummy Hinglish option 4", score_delta: 0 }
+          ];
+          const stateJson = JSON.stringify({
+            score_delta: scoreDelta,
+            objective_achieved: false,
+            next_options: dummyOptions
+          });
+          return `${challenge.character_name}: ${m.content}\n${this.STATE_MARKER}${stateJson}${this.END_MARKER}`;
+        }
+      })
       .join('\n');
 
     const assistantReplies = recentMessages
@@ -370,6 +490,10 @@ OBJECTIVE RESOLUTION: You must track whether the player has actually resolved, d
 
 MANDATORY — every single reply, with no exceptions, must end with this exact block on its own new line, after your in-character reply and nothing else after it:
 ${this.STATE_MARKER}{"score_delta": <integer, -1, 0, or 1 based on the player's last message>, "objective_achieved": <boolean, true if the player has fully achieved the core objective of the challenge by now, false otherwise>, "next_options": [{"text": "first-person Hinglish option under 15 words", "score_delta": <integer, -1, 0, or 1>}]}${this.END_MARKER}
+
+Example of a valid assistant response:
+"Bhai, tum sach keh rahe ho toh yahan khade hokar behas kyun kar rahe ho? Mujhe poora yakeen hai ki tum mujhe phasane ki koshish kar rahe ho.
+${this.STATE_MARKER}{\"score_delta\": 0, \"objective_achieved\": false, \"next_options\": [{\"text\": \"Main sach keh raha hoon, tum meri baat mano.\", \"score_delta\": 1}, {\"text\": \"Accha, toh tum abhi bhi jhooth bologe?\", \"score_delta\": -1}, {\"text\": \"Hum yahan tumhari madad karne aaye hain.\", \"score_delta\": 0}, {\"text\": \"Agar main phasana chahta, toh abhi tak arrest kar chuka hota.\", \"score_delta\": 1}]}${this.END_MARKER}"
 The "next_options" array MUST contain exactly 4 options. Make sure the options are realistic, highly confusing, and subtle (the "correct" choice isn't immediately obvious, making it a true mind game). Each option must represent one of these archetypes in Hinglish:
 1. Best Option (+1 score_delta): Empathetic, logical, or highly strategic. Directly advances the objective.
 2. Neutral Option (0 score_delta): Safe, passive, or exploratory. Keeps the status quo.
@@ -855,5 +979,23 @@ Return ONLY the raw JSON array. No code fences, no extra text.`;
     }
 
     return this.getFallbackOptions(challenge);
+  }
+
+  private getWordSimilarity(str1: string, str2: string): number {
+    const toWordsSet = (s: string) => {
+      return new Set(
+        s
+          .toLowerCase()
+          .replace(/[^\w\s\u0900-\u097F]/g, '')
+          .split(/\s+/)
+          .filter(Boolean),
+      );
+    };
+    const set1 = toWordsSet(str1);
+    const set2 = toWordsSet(str2);
+    if (set1.size === 0 || set2.size === 0) return 0;
+    const intersection = new Set([...set1].filter((x) => set2.has(x)));
+    const union = new Set([...set1, ...set2]);
+    return intersection.size / union.size;
   }
 }

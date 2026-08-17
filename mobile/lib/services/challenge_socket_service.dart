@@ -109,6 +109,11 @@ class ChallengeSocketService {
     _socket?.on('challenge_intro', (data) => callback(Map<String, dynamic>.from(data)));
   }
 
+  void onMessageStart(Function(Map<String, dynamic>) callback) {
+    _socket?.off('challenge_message_start');
+    _socket?.on('challenge_message_start', (data) => callback(Map<String, dynamic>.from(data)));
+  }
+
   void onMessageChunk(Function(Map<String, dynamic>) callback) {
     _socket?.off('challenge_message_chunk');
     _socket?.on('challenge_message_chunk', (data) => callback(Map<String, dynamic>.from(data)));

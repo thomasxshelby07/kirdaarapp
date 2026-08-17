@@ -105,6 +105,7 @@ class ChallengeProvider with ChangeNotifier {
 
   void connectAndJoin(String token, Challenge challenge) {
     _currentChallenge = challenge;
+    _challengeConversationId = null;
     _messages.clear();
     _streamingText = '';
     _isConnecting = true;
@@ -146,6 +147,13 @@ class ChallengeProvider with ChangeNotifier {
       }
 
       _isConnecting = false;
+      notifyListeners();
+    });
+
+    _socketService.onMessageStart((data) {
+      _streamingText = '';
+      _isGenerating = true;
+      _errorMessage = null;
       notifyListeners();
     });
 

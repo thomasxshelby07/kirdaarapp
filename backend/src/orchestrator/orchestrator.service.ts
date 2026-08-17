@@ -609,13 +609,14 @@ export class OrchestratorService {
             primaryCharacter.role_of_user,
           );
 
-          // Get the last assistant message in history to verify similarity
-          const lastAssistantMsg = [...recentMessages]
+          // Get the last 3 assistant messages in history to verify similarity
+          const pastAssistantMsgs = [...recentMessages]
             .reverse()
-            .find((m) => m.role === 'assistant');
+            .filter((m) => m.role === 'assistant')
+            .slice(0, 3);
 
-          if (lastAssistantMsg) {
-            const prevText = lastAssistantMsg.content;
+          for (const pastMsg of pastAssistantMsgs) {
+            const prevText = pastMsg.content;
             const overallSim = this.getWordSimilarity(newDisplayText, prevText);
 
             const newNarration = this.getNarrationText(newDisplayText);
@@ -626,7 +627,7 @@ export class OrchestratorService {
 
             if (overallSim > 0.70 || narrationSim > 0.75) {
               this.logger.warn(
-                `Repetition detected in generation (attempt ${attempt}): overall sim: ${overallSim.toFixed(2)}, narration sim: ${narrationSim.toFixed(2)}.`,
+                `Repetition detected in generation (attempt ${attempt}) against past message (ID: ${pastMsg.id}): overall sim: ${overallSim.toFixed(2)}, narration sim: ${narrationSim.toFixed(2)}.`,
               );
               throw new Error('REPETITION_DETECTED');
             }
@@ -711,6 +712,9 @@ export class OrchestratorService {
         userText,
         primaryCharacter.role_of_user,
       );
+
+      // Collapse any sentence/phrase repetition loops in the final text (fallback path guard)
+      displayText = this.collapseRepeatedPhrases(displayText);
 
       // Deterministic length backstop for the unstructured fallback path —
       // when parseStructuredResponse throws, none of the narration/dialogue

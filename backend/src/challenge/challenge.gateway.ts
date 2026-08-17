@@ -331,6 +331,12 @@ export class ChallengeGateway
       userId,
       userText: data.text,
       signal: abortController.signal,
+      onStart: (messageId) => {
+        client.emit('challenge_message_start', {
+          challenge_conversation_id: key,
+          message_id: messageId,
+        });
+      },
       onChunk: (chunk) => {
         client.emit('challenge_message_chunk', {
           challenge_conversation_id: key,
