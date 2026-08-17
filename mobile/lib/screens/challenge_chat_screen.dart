@@ -256,11 +256,11 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> with SingleTi
       ),
       body: Stack(
         children: [
-          // Custom Chat Background Image with 0.08 opacity
+          // Custom Chat Background Image with 0.18 opacity
           if (provider.chatBackgroundImageUrl != null && provider.chatBackgroundImageUrl!.isNotEmpty)
             Positioned.fill(
               child: Opacity(
-                opacity: 0.08,
+                opacity: 0.18,
                 child: CachedNetworkImage(
                   imageUrl: provider.chatBackgroundImageUrl!,
                   fit: BoxFit.cover,
@@ -920,7 +920,7 @@ class _OptionsBarState extends State<_OptionsBar> {
 
     if (changed || _timer == null) {
       _lastOptions = List<Map<String, dynamic>>.from(currentOptions);
-      _timeLeft = 30;
+      _timeLeft = widget.provider.turnTimerSeconds;
       _timer?.cancel();
       _timer = Timer.periodic(const Duration(seconds: 1), (t) {
         if (!mounted) return;

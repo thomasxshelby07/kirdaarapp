@@ -42,6 +42,8 @@ class ChallengeProvider with ChangeNotifier {
   int _comboStreak = 0;
   String? _activeHint;
   bool _isRequestingHint = false;
+  int _turnTimerSeconds = 30;
+  int get turnTimerSeconds => _turnTimerSeconds;
 
   List<Map<String, dynamic>> _activeOptions = [];
   List<Map<String, dynamic>> get activeOptions => _activeOptions;
@@ -124,6 +126,7 @@ class ChallengeProvider with ChangeNotifier {
       _completionResult = (data['is_completed'] == true) ? (data['result'] ?? 'active') : 'active';
       _activeOptions = List<Map<String, dynamic>>.from(data['current_options'] ?? []);
       _chatBackgroundImageUrl = data['chat_background_image_url'] ?? challenge.chatBackgroundImageUrl;
+      _turnTimerSeconds = data['turn_timer_seconds'] ?? challenge.turnTimerSeconds;
       _comboStreak = 0;
 
       final history = (data['history'] as List<dynamic>? ?? []);

@@ -2243,9 +2243,10 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           <div class="form-group"><label>Win Score</label><input type="number" class="form-control" id="cmWinScore" value="3" /></div>
           <div class="form-group"><label>Lose Score</label><input type="number" class="form-control" id="cmLoseScore" value="-5" /></div>
         </div>
-        <div class="form-row">
+        <div class="form-row-3">
           <div class="form-group"><label>Progress Metric Label</label><input type="text" class="form-control" id="cmMetricLabel" value="Points" /></div>
           <div class="form-group"><label>Max Messages</label><input type="number" class="form-control" id="cmMaxMessages" value="10" /></div>
+          <div class="form-group"><label>Turn Timer (seconds)</label><input type="number" class="form-control" id="cmTurnTimerSeconds" value="30" /></div>
         </div>
         <div class="form-row">
           <div class="form-group"><label>Cost Per Message (🪙)</label><input type="number" class="form-control" id="cmCostPerMessage" value="9" /></div>
@@ -3297,6 +3298,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           lose_score: challengeFields.lose_score,
           progress_metric_label: challengeFields.progress_metric_label,
           max_messages: challengeFields.max_messages,
+          turn_timer_seconds: challengeFields.turn_timer_seconds || 30,
           cost_per_message: challengeFields.cost_per_message,
         };
 
@@ -3802,6 +3804,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setVal('cmLoseScore', data.lose_score ?? -5);
         setVal('cmMetricLabel', data.progress_metric_label ?? 'Points');
         setVal('cmMaxMessages', data.max_messages ?? 10);
+        setVal('cmTurnTimerSeconds', data.turn_timer_seconds ?? 30);
         setVal('cmCostPerMessage', data.cost_per_message ?? 9);
         setSelectVal('cmIsActive', data.is_active === false ? 'false' : 'true');
         setSelectVal('cmIsFeatured', data.is_featured ? 'true' : 'false');
@@ -3817,6 +3820,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setVal('cmLoseScore', -5);
         setVal('cmMetricLabel', 'Points');
         setVal('cmMaxMessages', 10);
+        setVal('cmTurnTimerSeconds', 30);
         setVal('cmCostPerMessage', 9);
         setSelectVal('cmIsActive', 'true');
         setSelectVal('cmIsFeatured', 'false');
@@ -3851,6 +3855,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         lose_score: parseInt(getVal('cmLoseScore')) || -5,
         progress_metric_label: getVal('cmMetricLabel') || 'Points',
         max_messages: parseInt(getVal('cmMaxMessages')) || 10,
+        turn_timer_seconds: parseInt(getVal('cmTurnTimerSeconds')) || 30,
         cost_per_message: parseInt(getVal('cmCostPerMessage')) || 9,
         is_active: getSelectVal('cmIsActive') === 'true',
         is_featured: getSelectVal('cmIsFeatured') === 'true',

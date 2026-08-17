@@ -313,19 +313,6 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
       resizeToAvoidBottomInset: true,
       body: Stack(
         children: [
-          // Custom Chat Background Image with 0.08 opacity
-          if (chatProvider.chatBackgroundImageUrl != null && chatProvider.chatBackgroundImageUrl!.isNotEmpty)
-            Positioned.fill(
-              child: Opacity(
-                opacity: 0.08,
-                child: CachedNetworkImage(
-                  imageUrl: chatProvider.chatBackgroundImageUrl!,
-                  fit: BoxFit.cover,
-                  errorWidget: (context, url, error) => const SizedBox.shrink(),
-                ),
-              ),
-            ),
-
           // Background atmosphere gradient
           if (isStoryMode)
             Positioned.fill(
@@ -343,6 +330,19 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                   ),
+                ),
+              ),
+            ),
+
+          // Custom Chat Background Image with 0.18 opacity
+          if (chatProvider.chatBackgroundImageUrl != null && chatProvider.chatBackgroundImageUrl!.isNotEmpty)
+            Positioned.fill(
+              child: Opacity(
+                opacity: 0.18,
+                child: CachedNetworkImage(
+                  imageUrl: chatProvider.chatBackgroundImageUrl!,
+                  fit: BoxFit.cover,
+                  errorWidget: (context, url, error) => const SizedBox.shrink(),
                 ),
               ),
             ),

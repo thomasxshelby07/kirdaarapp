@@ -241,6 +241,7 @@ export class ChallengeGateway
         score: conversation.score,
         win_score: challenge.win_score,
         lose_score: challenge.lose_score,
+        turn_timer_seconds: challenge.turn_timer_seconds || 30,
         metric_label: challenge.progress_metric_label || 'Points',
         messages_remaining: conversation.messages_remaining,
         character_name: challenge.character_name,
