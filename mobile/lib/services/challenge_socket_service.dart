@@ -137,6 +137,15 @@ class ChallengeSocketService {
     _socket?.on('connect_error', callback);
   }
 
+  void requestHint(String challengeConversationId) {
+    _socket?.emit('request_hint', {'challenge_conversation_id': challengeConversationId});
+  }
+
+  void onHintResponse(Function(Map<String, dynamic>) callback) {
+    _socket?.off('challenge_hint_response');
+    _socket?.on('challenge_hint_response', (data) => callback(Map<String, dynamic>.from(data)));
+  }
+
   bool get isConnected => _socket?.connected ?? false;
 
   /// Same purpose as SocketService.updateAuthToken — see that file for the

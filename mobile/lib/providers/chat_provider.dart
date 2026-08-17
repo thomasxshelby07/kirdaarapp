@@ -21,6 +21,7 @@ class ChatProvider extends ChangeNotifier {
   bool _isGenerating = false;
   String _currentStreamingText = '';
   String? _errorMessage;
+  String? _chatBackgroundImageUrl;
 
   // ── Spam Prevention lock ──────────────────────────────────────────────────
   // Mirrors chat.gateway.ts's checkSpamGuard: the server tells us (via the
@@ -124,6 +125,7 @@ class ChatProvider extends ChangeNotifier {
   List<String> get activeHints => _activeHints;
   bool get hasMoreHistory => _hasMoreHistory;
   bool get loadingEarlierMessages => _loadingEarlierMessages;
+  String? get chatBackgroundImageUrl => _chatBackgroundImageUrl;
   bool get isSpamLocked => _spamLockRemainingSeconds > 0;
   int get spamLockRemainingSeconds => _spamLockRemainingSeconds;
 
@@ -659,6 +661,7 @@ class ChatProvider extends ChangeNotifier {
       _connectTimeout?.cancel();
       _conversationId = data['conversation_id'];
     }
+    _chatBackgroundImageUrl = data['chat_background_image_url'] ?? story.chatBackgroundImageUrl;
     _progressValue = data['progress_value'] ?? _progressValue;
     _messagesRemaining = data['messages_remaining'] ?? story.maxMessages;
     _winThreshold = data['win_threshold'] ?? story.winThreshold;

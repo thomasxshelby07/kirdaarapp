@@ -216,11 +216,23 @@ export class ChallengeGateway
           await this.challengeEngine.generateInitialOptions(challenge);
         conversation.current_options = currentOptions;
         await this.conversationRepo.save(conversation);
+      } else if (
+        (!currentOptions || currentOptions.length === 0) &&
+        !conversation.is_completed
+      ) {
+        this.logger.warn(
+          `Active challenge conversation ${conversation.id} had no saved options — generating fallback options on join.`,
+        );
+        currentOptions =
+          await this.challengeEngine.generateInitialOptions(challenge);
+        conversation.current_options = currentOptions;
+        await this.conversationRepo.save(conversation);
       }
 
       client.emit('challenge_intro', {
         type: 'challenge_intro',
         challenge_conversation_id: conversation.id,
+        chat_background_image_url: challenge.chat_background_image_url,
         title: challenge.title,
         objective: challenge.objective,
         about: challenge.about,
@@ -338,6 +350,7 @@ export class ChallengeGateway
           is_completed: result.isCompleted,
           result: result.result,
           next_options: result.nextOptions || [],
+          structured_content: result.structuredContent,
         });
       },
       onError: (errMessage) => {
@@ -345,5 +358,30 @@ export class ChallengeGateway
         client.emit('error', { message: errMessage });
       },
     });
+  }
+
+  @SubscribeMessage('request_hint')
+  async handleRequestHint(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { challenge_conversation_id: string },
+  ) {
+    const userId = client.data.userId;
+    if (!userId) return;
+
+    try {
+      const hint = await this.challengeEngine.generateHint(
+        data.challenge_conversation_id,
+        userId,
+      );
+      client.emit('challenge_hint_response', {
+        challenge_conversation_id: data.challenge_conversation_id,
+        hint,
+      });
+    } catch (e) {
+      this.logger.error('request_hint failed: ' + e);
+      client.emit('error', {
+        message: 'Could not get hint right now. Please retry.',
+      });
+    }
   }
 }

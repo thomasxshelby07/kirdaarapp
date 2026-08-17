@@ -38,6 +38,7 @@ class Story {
   // player actually sent a message; totalUsers is distinct players.
   final int totalPlays;
   final int totalUsers;
+  final String? chatBackgroundImageUrl;
 
   const Story({
     required this.id,
@@ -47,6 +48,7 @@ class Story {
     this.coverUrl,
     this.verticalCoverUrl,
     this.squareCoverUrl,
+    this.chatBackgroundImageUrl,
     required this.galleryImageUrls,
     this.about,
     this.worldDescription,
@@ -135,6 +137,7 @@ class Story {
       allCharacters: allChars,
       totalPlays: json['total_plays'] != null ? int.tryParse(json['total_plays'].toString()) ?? 0 : 0,
       totalUsers: json['total_users'] != null ? int.tryParse(json['total_users'].toString()) ?? 0 : 0,
+      chatBackgroundImageUrl: json['chat_background_image_url'],
     );
   }
 }

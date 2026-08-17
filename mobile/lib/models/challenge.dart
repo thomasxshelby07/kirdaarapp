@@ -25,6 +25,7 @@ class Challenge {
   final String? characterAvatarUrl;
   final String playCount;
   final bool isFeatured;
+  final String? chatBackgroundImageUrl;
   // Cache-busting version stamp for characterAvatarUrl (see
   // utils/image_cache_bust.dart) — bumped server-side any time an admin
   // edits this challenge, including re-uploading the character's photo.
@@ -46,6 +47,7 @@ class Challenge {
     this.coverUrl,
     this.cardImageVerticalUrl,
     this.squareImageUrl,
+    this.chatBackgroundImageUrl,
     this.about,
     required this.objective,
     this.objectiveCategory,
@@ -86,6 +88,7 @@ class Challenge {
       characterAvatarUrl: json['character_avatar_url'],
       playCount: (json['play_count'] ?? '0').toString(),
       isFeatured: json['is_featured'] == true,
+      chatBackgroundImageUrl: json['chat_background_image_url'],
       updatedAt: json['updated_at'] != null ? DateTime.tryParse(json['updated_at'].toString()) : null,
     );
   }
@@ -121,6 +124,7 @@ class Challenge {
       characterAvatarUrl: characterAvatarUrl,
       playCount: playCount,
       isFeatured: isFeatured,
+      chatBackgroundImageUrl: chatBackgroundImageUrl,
       updatedAt: updatedAt,
       challengeConversationId: challengeConversationId,
       currentScore: currentScore,

@@ -301,6 +301,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       client.emit('story_intro', {
         type: 'story_intro',
         conversation_id: conversation.id,
+        chat_background_image_url: story.chat_background_image_url,
         text: story.opening_narrator_prompt || story.about,
         cost_display: `${story.cost_per_message}/message`,
         progress_value: conversation.progress_value,

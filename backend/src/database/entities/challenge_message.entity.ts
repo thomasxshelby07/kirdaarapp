@@ -31,6 +31,14 @@ export class ChallengeMessageEntity {
   @Column({ type: 'text' })
   content: string;
 
+  /**
+   * Structured { dialogue: [{character, text}] } for this turn,
+   * saved alongside `content` so the client can render/reload a turn without
+   * regex-parsing the display string. Null for user messages.
+   */
+  @Column({ type: 'jsonb', nullable: true })
+  structured_content?: Record<string, any>;
+
   @Column({ type: 'integer', nullable: true })
   score_delta?: number;
 

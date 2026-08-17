@@ -334,6 +334,10 @@ export class StoryEntity {
   @Column({ type: 'text', nullable: true })
   play_guide_text?: string;
 
+  /** Custom vertical background image for the story's chat screen. Nullable. */
+  @Column({ type: 'text', nullable: true })
+  chat_background_image_url?: string;
+
   @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
 

@@ -19,6 +19,7 @@ export interface ChallengeTurnResult {
   isCompleted: boolean;
   result: string; // 'active' | 'win' | 'lose'
   nextOptions?: { text: string; score_delta: number }[];
+  structuredContent?: Record<string, any>;
 }
 
 // Independent from OrchestratorService on purpose. Challenge Mode is a
@@ -219,12 +220,18 @@ export class ChallengeEngineService {
 
       await this.conversationRepo.save(conversation);
 
+      const structuredContent = this.parseChallengeStructuredContent(
+        displayText,
+        challenge.character_name,
+      );
+
       await this.messageRepo.save(
         this.messageRepo.create({
           challenge_conversation_id: conversation.id,
           role: 'assistant',
           content: displayText,
           score_delta: clampedDelta,
+          structured_content: structuredContent,
         }),
       );
 
@@ -250,6 +257,7 @@ export class ChallengeEngineService {
         isCompleted: conversation.is_completed,
         result: conversation.result,
         nextOptions: conversation.current_options,
+        structuredContent,
       });
     } catch (error) {
       this.logger.error('Error in Challenge processTurn:', error);
@@ -347,12 +355,12 @@ SCORING DISCIPLINE: Evaluate the player's LAST message objectively based on the 
 
 MANDATORY — every single reply, with no exceptions, must end with this exact block on its own new line, after your in-character reply and nothing else after it:
 ${this.STATE_MARKER}{"score_delta": <integer, -1, 0, or 1 based on the player's last message>, "next_options": [{"text": "first-person Hinglish option under 15 words", "score_delta": <integer, -1, 0, or 1>}]}${this.END_MARKER}
-The "next_options" array MUST contain exactly 4 options. Make sure the options are realistic and confusing (the "correct" choice isn't immediately obvious, making it a true mind game). Each option must represent one of these archetypes in Hinglish:
+The "next_options" array MUST contain exactly 4 options. Make sure the options are realistic, highly confusing, and subtle (the "correct" choice isn't immediately obvious, making it a true mind game). Each option must represent one of these archetypes in Hinglish:
 1. Best Option (+1 score_delta): Empathetic, logical, or highly strategic. Directly advances the objective.
 2. Neutral Option (0 score_delta): Safe, passive, or exploratory. Keeps the status quo.
 3. Risk / Hostile Option (-1 score_delta): Confrontational, impatient, or overly defensive. Regresses progress.
 4. Creative / Pivot Option (0 or +1 or -1 score_delta): An unconventional angle (e.g., humor, distraction, or a bold claim).
-Write the options such that the incorrect options look deceptively reasonable, forcing the player to read your character's mood carefully. Do not repeat options, and do not explain the choices.`;
+CRITICAL WARNING (PREVENT EASY/OBVIOUS CHOICES): Do NOT make the options 'odd-even' (meaning do not make incorrect options obviously silly, repetitive, off-topic, or cartoonishly hostile while the correct option is the only sensible one). ALL 4 options must look highly relevant, natural, and deceptively reasonable, so that a player cannot tell which is the correct one just by reading them out of context. The correct choice must depend entirely on the specific nuances of ${challenge.character_name}'s current mood, tone, and situation. Avoid making options look like generic templates, and never repeat options. Do not explain the choices.`;
   }
 
   // Deterministic strip of markdown-style asterisks and wrapping quotation
@@ -562,6 +570,7 @@ Each option must map to one of the following archetypes:
 2. NEUTRAL OPTION: Safe, passive, or exploratory. Keeps the status quo. (Will score 0)
 3. RISK/HOSTILE OPTION: Confrontational, impatient, or overly defensive. Regresses progress. (Will score -1)
 4. CREATIVE/PIVOT OPTION: An unconventional angle (e.g. humor, distraction, or a bold claim). (Will score either +1 or -1 depending on effectiveness)
+CRITICAL WARNING (PREVENT EASY/OBVIOUS CHOICES): Do NOT make the options 'odd-even' (meaning do not make incorrect options obviously silly, repetitive, off-topic, or cartoonishly hostile while the correct option is the only sensible one). ALL 4 options must look highly relevant, natural, and deceptively reasonable, so that a player cannot tell which is the correct one just by reading them out of context. The correct choice must depend entirely on the specific nuances of the opening message and the character's mood/situation. Avoid making options look like generic templates, and never repeat options.
 
 Format requirement: You must return exactly a JSON array of 4 objects, each having "text" (first-person conversational Hinglish string under 15 words) and "score_delta" (integer: -1, 0, or 1).
 Example:
@@ -602,5 +611,87 @@ Return ONLY the raw JSON array. No code fences, no extra text.`;
 
     // fallback options
     return this.getFallbackOptions(challenge);
+  }
+
+  private parseChallengeStructuredContent(
+    displayText: string,
+    primaryCharacterName: string,
+  ): { narration: string; dialogue: { character: string; text: string }[] } {
+    const narrationMatches = [...displayText.matchAll(/\*([^*]+)\*/g)].map(
+      (m) => m[1].trim(),
+    );
+    const narration = narrationMatches.join(' ');
+    const withoutNarration = displayText.replace(/\*([^*]+)\*/g, '').trim();
+    const dialogue: { character: string; text: string }[] = [];
+
+    // Parse dialogue lines (Name: "text" or Name: text)
+    const lineRegex = /^\s*([\p{L}][\p{L}0-9' .-]{0,40}):\s*["“]?([^"”\r\n]+)["”]?\s*$/gmu;
+    let match: RegExpExecArray | null;
+    while ((match = lineRegex.exec(withoutNarration)) !== null) {
+      dialogue.push({
+        character: match[1].trim(),
+        text: match[2].trim(),
+      });
+    }
+
+    if (dialogue.length === 0 && withoutNarration) {
+      dialogue.push({
+        character: primaryCharacterName,
+        text: withoutNarration.replace(/["“”]/g, '').trim(),
+      });
+    }
+
+    return { narration, dialogue };
+  }
+
+  async generateHint(conversationId: string, userId: string): Promise<string> {
+    const conversation = await this.conversationRepo.findOne({
+      where: { id: conversationId, user_id: userId },
+    });
+    if (!conversation) throw new Error('Conversation not found');
+
+    const challenge = await this.challengeRepo.findOne({
+      where: { id: conversation.challenge_id },
+    });
+    if (!challenge) throw new Error('Challenge not found');
+
+    const recentMessages = await this.messageRepo.find({
+      where: { challenge_conversation_id: conversationId },
+      order: { created_at: 'DESC' },
+      take: 12,
+    });
+    recentMessages.reverse();
+
+    const history = recentMessages
+      .map(
+        (m) =>
+          `${m.role === 'user' ? 'Player' : challenge.character_name}: ${m.content}`,
+      )
+      .join('\n');
+
+    const prompt = `You are a helpful game assistant for a Hinglish chat-based roleplay app.
+The player is in a challenge against "${challenge.character_name}".
+OBJECTIVE OF THIS CHALLENGE: ${challenge.objective}
+WORLD SCENARIO CONTEXT: ${challenge.world_context || 'None'}
+CHARACTER PERSONA: ${challenge.character_persona}
+
+CONVERSATION HISTORY SO FAR:
+${history}
+
+CURRENT RUNNING SCORE: ${conversation.score} (Target to win: ${challenge.win_score}, Lose if score drops to: ${challenge.lose_score})
+
+Based on the conversation history and the character's persona, write a brief, tactical, one-sentence hint/clue (in Hinglish) to help the player make progress.
+Do NOT give away the exact dialogue the player should say. Keep it under 20 words, actionable, and encouraging. Use a warm helper tone. Do NOT include any JSON formatting or metadata, return ONLY the raw hint text.`;
+
+    try {
+      const response = await this.llmClient.streamCompletion(
+        prompt,
+        () => {}, // dummy chunk handler
+      );
+      return response.trim().replace(/^["']|["']$/g, ''); // strip any quotes
+    } catch (e) {
+      this.logger.error('Error generating challenge hint:', e);
+      return 'Ek baat thoda normal tarike se soch ke character ko convince karne ki koshish karo!';
+    }
   }
 }

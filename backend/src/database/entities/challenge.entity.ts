@@ -136,6 +136,10 @@ export class ChallengeEntity {
   @Column({ type: 'varchar', length: 16, default: 'everyone' })
   target_gender: string;
 
+  /** Custom vertical background image for the challenge's chat screen. Nullable. */
+  @Column({ type: 'text', nullable: true })
+  chat_background_image_url?: string;
+
   @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
 

@@ -1589,6 +1589,18 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
               </div>
               <div class="hint">Falls back to Landscape if left empty.</div>
             </div>
+            <div class="form-group">
+              <label>Chat Background Image (Vertical, 9:16)</label>
+              <div class="hint" style="margin-bottom:6px;">Custom background for the story's chat screen. Will be rendered at 0.08 opacity. Recommended size: 1080 × 1920px (9:16)</div>
+              <div class="img-upload">
+                <div class="img-upload-preview-wrap" id="storyChatBgImageUrl_previewWrap">
+                  <span class="placeholder">No image</span>
+                </div>
+                <input type="file" accept="image/*" onchange="handleImageUpload(event, 'storyChatBgImageUrl')" />
+                <div class="img-upload-status" id="storyChatBgImageUrl_status"></div>
+                <input type="hidden" id="storyChatBgImageUrl" />
+              </div>
+            </div>
           </div>
           <div class="form-group">
             <label>Story Gallery Images (Story Details page)</label>
@@ -2178,6 +2190,16 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
               <input type="file" accept="image/*" onchange="handleImageUpload(event, 'cmSquareImage')" />
               <div class="img-upload-status" id="cmSquareImage_status"></div>
               <input type="hidden" id="cmSquareImage" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Chat Background Image (9:16)</label>
+            <div class="hint" style="margin-bottom:6px;">Custom background for the challenge's chat screen. Will be rendered at 0.08 opacity. Recommended size: 1080 × 1920px (9:16)</div>
+            <div class="img-upload">
+              <div class="img-upload-preview-wrap" id="cmChatBgImageUrl_previewWrap"><span class="placeholder">No image</span></div>
+              <input type="file" accept="image/*" onchange="handleImageUpload(event, 'cmChatBgImageUrl')" />
+              <div class="img-upload-status" id="cmChatBgImageUrl_status"></div>
+              <input type="hidden" id="cmChatBgImageUrl" />
             </div>
           </div>
         </div>
@@ -3345,7 +3367,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
 
       // Reset image upload state — previews, status text, gallery.
       currentGalleryImages = [];
-      ['storyCoverUrl_status', 'storyVerticalCoverUrl_status', 'storySquareCoverUrl_status', 'storyGallery_status'].forEach(id => {
+      ['storyCoverUrl_status', 'storyVerticalCoverUrl_status', 'storySquareCoverUrl_status', 'storyGallery_status', 'storyChatBgImageUrl_status'].forEach(id => {
         const el = document.getElementById(id);
         if (el) { el.textContent = ''; el.className = 'img-upload-status'; }
       });
@@ -3355,9 +3377,11 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setVal('storyCoverUrl', storyData.cover_url);
         setVal('storyVerticalCoverUrl', storyData.vertical_cover_url);
         setVal('storySquareCoverUrl', storyData.square_cover_url);
+        setVal('storyChatBgImageUrl', storyData.chat_background_image_url || '');
         setImagePreview(document.getElementById('storyCoverUrl_previewWrap'), storyData.cover_url);
         setImagePreview(document.getElementById('storyVerticalCoverUrl_previewWrap'), storyData.vertical_cover_url);
         setImagePreview(document.getElementById('storySquareCoverUrl_previewWrap'), storyData.square_cover_url);
+        setImagePreview(document.getElementById('storyChatBgImageUrl_previewWrap'), storyData.chat_background_image_url);
         currentGalleryImages = Array.isArray(storyData.gallery_image_urls) ? [...storyData.gallery_image_urls] : [];
         renderGalleryGrid();
         setVal('storyAbout', storyData.about);
@@ -3399,13 +3423,16 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         // Load triggers
         (storyData.triggers || []).forEach(t => addTrigger(t));
       } else {
-        // New story — clear any images left over from a previous edit.
+        setVal('storyFormId', '');
+        setVal('storyTitle', '');
         setVal('storyCoverUrl', '');
         setVal('storyVerticalCoverUrl', '');
         setVal('storySquareCoverUrl', '');
+        setVal('storyChatBgImageUrl', '');
         setImagePreview(document.getElementById('storyCoverUrl_previewWrap'), '');
         setImagePreview(document.getElementById('storyVerticalCoverUrl_previewWrap'), '');
         setImagePreview(document.getElementById('storySquareCoverUrl_previewWrap'), '');
+        setImagePreview(document.getElementById('storyChatBgImageUrl_previewWrap'), '');
         renderGalleryGrid();
         // Defaults
         setVal('storyCost', 9);
@@ -3439,6 +3466,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         cover_url: getVal('storyCoverUrl') || null,
         vertical_cover_url: getVal('storyVerticalCoverUrl') || null,
         square_cover_url: getVal('storySquareCoverUrl') || null,
+        chat_background_image_url: getVal('storyChatBgImageUrl') || null,
         gallery_image_urls: collectGalleryImages(),
         about: getVal('storyAbout') || null,
         world_description: getVal('storyWorldDesc') || null,
@@ -3754,6 +3782,8 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setImagePreview(document.getElementById('cmCardImageVertical_previewWrap'), data.card_image_vertical_url);
         setVal('cmSquareImage', data.square_image_url);
         setImagePreview(document.getElementById('cmSquareImage_previewWrap'), data.square_image_url);
+        setVal('cmChatBgImageUrl', data.chat_background_image_url || '');
+        setImagePreview(document.getElementById('cmChatBgImageUrl_previewWrap'), data.chat_background_image_url);
         setVal('cmAbout', data.about);
         setVal('cmWorldContext', data.world_context);
         setVal('cmObjective', data.objective);
@@ -3778,9 +3808,10 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setVal('cmFeaturedOrder', data.featured_order ?? '');
         setVal('cmDisplayPlayCountOverride', (data.play_count !== undefined && data.play_count !== null && data.play_count !== '0') ? data.play_count : '');
       } else {
-        ['cmTitle','cmCardImageVertical','cmSquareImage','cmAbout','cmWorldContext','cmObjective','cmOpeningPrompt','cmCharName','cmCharAvatar','cmCharPersona','cmCharSpeakingStyle','cmCharHardRules','cmScoreIncreaseRules','cmScoreDecreaseRules','cmScoringInstruction','cmFeaturedOrder'].forEach(id => setVal(id, ''));
+        ['cmTitle','cmCardImageVertical','cmSquareImage','cmChatBgImageUrl','cmAbout','cmWorldContext','cmObjective','cmOpeningPrompt','cmCharName','cmCharAvatar','cmCharPersona','cmCharSpeakingStyle','cmCharHardRules','cmScoreIncreaseRules','cmScoreDecreaseRules','cmScoringInstruction','cmFeaturedOrder'].forEach(id => setVal(id, ''));
         setImagePreview(document.getElementById('cmCardImageVertical_previewWrap'), '');
         setImagePreview(document.getElementById('cmSquareImage_previewWrap'), '');
+        setImagePreview(document.getElementById('cmChatBgImageUrl_previewWrap'), '');
         setSelectVal('cmObjectiveCategory', 'persuasion');
         setVal('cmWinScore', 3);
         setVal('cmLoseScore', -5);
@@ -3802,6 +3833,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         target_gender: getSelectVal('cmTargetGender') || 'everyone',
         card_image_vertical_url: getVal('cmCardImageVertical') || null,
         square_image_url: getVal('cmSquareImage') || null,
+        chat_background_image_url: getVal('cmChatBgImageUrl') || null,
         about: getVal('cmAbout') || null,
         world_context: getVal('cmWorldContext') || null,
         objective: getVal('cmObjective'),

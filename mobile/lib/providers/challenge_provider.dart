@@ -38,6 +38,10 @@ class ChallengeProvider with ChangeNotifier {
   String _completionResult = 'active'; // 'active' | 'win' | 'lose'
 
   String? _errorMessage;
+  String? _chatBackgroundImageUrl;
+  int _comboStreak = 0;
+  String? _activeHint;
+  bool _isRequestingHint = false;
 
   List<Map<String, dynamic>> _activeOptions = [];
   List<Map<String, dynamic>> get activeOptions => _activeOptions;
@@ -78,6 +82,20 @@ class ChallengeProvider with ChangeNotifier {
   bool get justCompleted => _justCompleted;
   String get completionResult => _completionResult;
   String? get errorMessage => _errorMessage;
+  String? get chatBackgroundImageUrl => _chatBackgroundImageUrl;
+  int get comboStreak => _comboStreak;
+  String? get activeHint => _activeHint;
+  bool get isRequestingHint => _isRequestingHint;
+
+  String get opponentSentiment {
+    if (_currentChallenge == null) return 'Observant 😐';
+    final range = _currentChallenge!.winScore - _currentChallenge!.loseScore;
+    if (range <= 0) return 'Observant 😐';
+    final progress = (_score - _currentChallenge!.loseScore) / range;
+    if (progress >= 0.75) return 'Cooperative 😊';
+    if (progress <= 0.25) return 'Guarded 😡';
+    return 'Observant 😐';
+  }
 
   void clearCompletion() {
     _justCompleted = false;
@@ -89,6 +107,9 @@ class ChallengeProvider with ChangeNotifier {
     _streamingText = '';
     _isConnecting = true;
     _errorMessage = null;
+    _activeOptions = [];
+    _activeHint = null;
+    _isRequestingHint = false;
     notifyListeners();
 
     _socketService.connect(token);
@@ -102,6 +123,8 @@ class ChallengeProvider with ChangeNotifier {
       _metricLabel = data['metric_label'] ?? 'Points';
       _completionResult = (data['is_completed'] == true) ? (data['result'] ?? 'active') : 'active';
       _activeOptions = List<Map<String, dynamic>>.from(data['current_options'] ?? []);
+      _chatBackgroundImageUrl = data['chat_background_image_url'] ?? challenge.chatBackgroundImageUrl;
+      _comboStreak = 0;
 
       final history = (data['history'] as List<dynamic>? ?? []);
       _messages.clear();
@@ -129,16 +152,25 @@ class ChallengeProvider with ChangeNotifier {
     });
 
     _socketService.onMessageEnd((data) {
+      final scoreDelta = data['score_delta'] != null ? int.tryParse(data['score_delta'].toString()) : null;
       _messages.add(ChallengeChatMessage(
         role: 'assistant',
         content: data['full_text'] ?? _streamingText,
-        scoreDelta: data['score_delta'],
+        scoreDelta: scoreDelta,
       ));
       _streamingText = '';
       _isGenerating = false;
       _score = data['score'] ?? _score;
       _messagesRemaining = data['messages_remaining'] ?? _messagesRemaining;
       _activeOptions = List<Map<String, dynamic>>.from(data['next_options'] ?? []);
+
+      if (scoreDelta != null) {
+        if (scoreDelta > 0) {
+          _comboStreak += 1;
+        } else if (scoreDelta < 0) {
+          _comboStreak = 0;
+        }
+      }
 
       if (data['is_completed'] == true) {
         _justCompleted = true;
@@ -178,6 +210,8 @@ class ChallengeProvider with ChangeNotifier {
     _completionResult = 'active';
     _score = 0;
     _activeOptions = [];
+    _activeHint = null;
+    _isRequestingHint = false;
     notifyListeners();
 
     _socketService.connect(token);
@@ -197,6 +231,26 @@ class ChallengeProvider with ChangeNotifier {
 
   void disconnect() {
     _socketService.disconnect();
+  }
+
+  void requestHint(VoidCallback onDone) {
+    if (_challengeConversationId == null || _isRequestingHint) return;
+    _isRequestingHint = true;
+    notifyListeners();
+
+    _socketService.onHintResponse((data) {
+      _activeHint = data['hint'];
+      _isRequestingHint = false;
+      onDone();
+      notifyListeners();
+    });
+
+    _socketService.requestHint(_challengeConversationId!);
+  }
+
+  void dismissHint() {
+    _activeHint = null;
+    notifyListeners();
   }
 
   @override

@@ -109,7 +109,7 @@ flutter_launcher_icons:
   # mipmap-*/ic_launcher_foreground.png files for the already-generated
   # result; this section only matters if icons are regenerated later.
   adaptive_icon_background: "#000000"
-  adaptive_icon_foreground: "assets/images/app_icon_foreground.png"
+  adaptive_icon_foreground: "assets/images/app_icon.png"
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/assets-and-images/#resolution-aware
