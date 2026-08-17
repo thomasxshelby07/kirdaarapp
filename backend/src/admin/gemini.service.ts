@@ -985,11 +985,11 @@ TITLE / ABOUT / WORLD / OBJECTIVE / SCORING:
 - objective: the measurable goal — "Convince the driver to let you out", "Prove your innocence", etc.
 - objective_category: tag for filtering (e.g. negotiation, escape, persuasion, mystery, trust, argument).
 - opening_prompt: the opening message(s) that start the conversation (e.g. "*Gaadi ek sunsaan gali mein mud jaati hai...*").
-- score_increase_rules: a specific, concrete list of the exact player moves that earn +1 point (e.g. "Staying calm and offering a compromise. Showing genuine empathy for the character's situation. Giving an honest, specific answer instead of a vague one."). Write this as its OWN complete rubric — do not describe what loses points here, only what gains them. Give at least 2-3 concrete in-scenario examples, not vague criteria like "+1 for good answers."
-- score_decrease_rules: a specific, concrete list of the exact player moves that lose -1 point (e.g. "Panicking or raising their voice. Making a wild accusation with no evidence. Threatening the character or lying in a way that's easy to catch."). Write this as its OWN complete rubric, entirely separate from score_increase_rules — do not repeat the positive rules here, only what genuinely costs points. Give at least 2-3 concrete in-scenario examples.
+- score_increase_rules: a specific, detailed rubric of the exact player actions, arguments, or strategic choices that earn +1 point in this challenge. You must specify 3-4 concrete in-scenario examples (e.g. "Staying calm and suggesting a compromise like paying the deposit in parts", "Offering to show receipts or concrete proof of transaction"). Keep it focused strictly on when to award +1, written in clear Hinglish.
+- score_decrease_rules: a specific, detailed rubric of the exact player mistakes, lies, or aggressive tone shifts that deduct -1 point in this challenge. You must specify 3-4 concrete, challenge-specific mistakes (e.g. "Lying about having paid the rent when confronted with bank statements", "Threatening legal action too early or using aggressive language"). Keep it focused strictly on when to deduct -1, written in clear Hinglish.
 - win_score: typical target is 3.
 - lose_score: typical target is -5.
-- progress_metric_label: defaults to "Points".
+- progress_metric_label: Choose a highly specific, challenge-appropriate metric name matching the objective (e.g. "Evidence" for detective work, "Suspicion" for cover-ups/stealth, "Trust" for negotiation/persuasion, "Agreement" for landlord/business disputes, or "Points" as a fallback). Under no circumstances default all challenges to "Trust" or "Points"; make it dynamic and aligned with the scenario.
 - cost_per_message: defaults to 9.
 - max_messages: defaults to 10.
 

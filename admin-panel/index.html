@@ -1912,11 +1912,26 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
             <span id="aiChallengePromptGuideToggleIcon">▾</span>
           </div>
           <div id="aiChallengePromptGuideBody" style="margin-top:10px; font-size:13px; line-height:1.6; color:var(--muted); display: none;">
-            <p style="margin:0 0 8px;"><strong style="color:var(--text);">Include:</strong> the setting (e.g. library, interrogation room, deserted road), who the NPC is (e.g. suspect, driver, witness, shopkeeper), what they are hiding, and the player's core objective (e.g. get them to confess, convince them to help, find the clue).</p>
-            <p style="margin:0 0 8px;"><strong style="color:var(--text);">How detailed:</strong> 2-4 sentences is best. Explain the stakes and the character's general attitude (e.g. defensive, scared, arrogant).</p>
-            <p style="margin:0; padding:10px; background:var(--bg); border-radius:8px; border:1px dashed var(--border);"><strong style="color:var(--text);">Example:</strong> <em id="aiChallengeExamplePromptText">Create a short, intense crime-thriller challenge set inside a deserted college building late at night. The player is interrogating a nervous student who was the last person seen with a missing student. The NPC claims they know nothing, but their story contains contradictions. Player must question them, catch their lies, and find the clue.</em>
-              <button type="button" class="btn btn-secondary btn-sm" style="margin-top:8px;" onclick="useAiChallengeExamplePrompt()">Use this example</button>
-            </p>
+            <p style="margin:0 0 8px;"><strong style="color:var(--text);">Include:</strong> the setting, the NPC(s) (their name, role, background), the stakes, and the specific goal (e.g., convince, escape, interrogate).</p>
+            <p style="margin:0 0 8px;"><strong style="color:var(--text);">Prompting Tip:</strong> Challenge Mode works best when you specify what progress metric is being measured (e.g., Trust, Suspicion, Evidence, Anger, Agreement).</p>
+            
+            <div style="display:flex; flex-direction:column; gap:8px; margin-top:12px; margin-bottom:12px;">
+              <div style="padding:10px; background:var(--bg); border-radius:8px; border:1px dashed var(--border);">
+                <span style="font-size:11px; font-weight:700; color:var(--primary); text-transform:uppercase; display:block; margin-bottom:4px;">1. Interrogation Example (Evidence)</span>
+                <span style="display:block; margin-bottom:6px; font-style:italic;">"Create a tense interrogation with a suspect named Kabir in a dim police room. The player is a detective trying to find a hidden locker key. Kabir is defensive, lies about his alibi, and gets nervous when presented with facts. Metric should track Evidence gathered."</span>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="useAiChallengeExample('kabir')">Use Kabir Example</button>
+              </div>
+              <div style="padding:10px; background:var(--bg); border-radius:8px; border:1px dashed var(--border);">
+                <span style="font-size:11px; font-weight:700; color:var(--primary); text-transform:uppercase; display:block; margin-bottom:4px;">2. Negotiation Example (Agreement)</span>
+                <span style="display:block; margin-bottom:6px; font-style:italic;">"A negotiation with an angry landlord, Mr. Khanna. The player hasn't paid rent for 2 months due to a job loss and needs a 15-day grace period. Mr. Khanna is stubborn, complains about building maintenance, and threatens eviction. Metric should track Agreement progress."</span>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="useAiChallengeExample('khanna')">Use Landlord Example</button>
+              </div>
+              <div style="padding:10px; background:var(--bg); border-radius:8px; border:1px dashed var(--border);">
+                <span style="font-size:11px; font-weight:700; color:var(--primary); text-transform:uppercase; display:block; margin-bottom:4px;">3. Persuasion Example (Trust)</span>
+                <span style="display:block; margin-bottom:6px; font-style:italic;">"A friendly but sensitive chat with Rohan, a colleague who is planning to quit. The player needs to convince Rohan to stay for the upcoming big launch. Rohan is burnt out and doubts the company's future. Metric should track Trust."</span>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="useAiChallengeExample('rohan')">Use Rohan Example</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -3192,8 +3207,14 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       icon.textContent = aiChallengePromptGuideOpen ? '▴' : '▾';
     }
 
-    function useAiChallengeExamplePrompt() {
-      const text = document.getElementById('aiChallengeExamplePromptText').textContent.trim();
+    const aiChallengeExamples = {
+      kabir: "Create a tense interrogation with a suspect named Kabir in a dim police room. The player is a detective trying to find a hidden locker key. Kabir is defensive, lies about his alibi, and gets nervous when presented with facts. Metric should track Evidence gathered.",
+      khanna: "A negotiation with an angry landlord, Mr. Khanna. The player hasn't paid rent for 2 months due to a job loss and needs a 15-day grace period. Mr. Khanna is stubborn, complains about building maintenance, and threatens eviction. Metric should track Agreement progress.",
+      rohan: "A friendly but sensitive chat with Rohan, a colleague who is planning to quit. The player needs to convince Rohan to stay for the upcoming big launch. Rohan is burnt out and doubts the company's future. Metric should track Trust."
+    };
+
+    function useAiChallengeExample(type) {
+      const text = aiChallengeExamples[type] || '';
       document.getElementById('aiChallengePrompt').value = text;
     }
 

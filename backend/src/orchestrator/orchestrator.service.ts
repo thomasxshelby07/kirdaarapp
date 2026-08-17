@@ -118,8 +118,13 @@ const CHAT_LANGUAGE_PROFILES: Record<string, ChatLanguageProfile> = {
   },
 };
 
-function getChatLanguageProfile(language: string | undefined | null): ChatLanguageProfile {
-  return CHAT_LANGUAGE_PROFILES[(language || '').toLowerCase()] || CHAT_LANGUAGE_PROFILES.hinglish;
+function getChatLanguageProfile(
+  language: string | undefined | null,
+): ChatLanguageProfile {
+  return (
+    CHAT_LANGUAGE_PROFILES[(language || '').toLowerCase()] ||
+    CHAT_LANGUAGE_PROFILES.hinglish
+  );
 }
 
 // ─── Structured Response Types ──────────────────────────────────────────────
@@ -184,7 +189,14 @@ export interface TurnResult {
 // ─── Intent Classification ───────────────────────────────────────────────────
 export interface IntentResult {
   resolvedChoice?: Record<string, any>; // matched authored choice
-  intentType: 'choice' | 'hostile' | 'flirty' | 'smalltalk' | 'question' | 'action' | 'free_text';
+  intentType:
+    | 'choice'
+    | 'hostile'
+    | 'flirty'
+    | 'smalltalk'
+    | 'question'
+    | 'action'
+    | 'free_text';
   confidence: number; // 0.0 – 1.0
   requiresLLMClassifier: boolean;
 }
@@ -211,7 +223,12 @@ export class OrchestratorService {
   // FIFO eviction so it can never grow unbounded across many stories/users.
   private readonly staticPromptCache = new Map<
     string,
-    { worldBlock: string; fullCharsBlock: string; rulesBlock: string; outputSchema: string }
+    {
+      worldBlock: string;
+      fullCharsBlock: string;
+      rulesBlock: string;
+      outputSchema: string;
+    }
   >();
   private static readonly STATIC_PROMPT_CACHE_MAX = 500;
 
@@ -261,7 +278,18 @@ export class OrchestratorService {
     signal?: AbortSignal;
   }) {
     try {
-      const { conversationId, userId, userText, isRegenerate, isFastForward, onChunk, onStart, onEnd, onError, signal } = params;
+      const {
+        conversationId,
+        userId,
+        userText,
+        isRegenerate,
+        isFastForward,
+        onChunk,
+        onStart,
+        onEnd,
+        onError,
+        signal,
+      } = params;
 
       // ─── Step 1: Session Load ────────────────────────────────────────────
       // Latency: every await here sits directly in front of the first
@@ -269,7 +297,9 @@ export class OrchestratorService {
       // as sequential round-trips. conversation/user depend only on the
       // incoming params, not on each other's result.
       const [conversation, user] = await Promise.all([
-        this.conversationRepo.findOne({ where: { id: conversationId, user_id: userId } }),
+        this.conversationRepo.findOne({
+          where: { id: conversationId, user_id: userId },
+        }),
         this.userRepo.findOne({ where: { id: userId } }),
       ]);
       if (!conversation) return onError('Conversation not found');
@@ -294,13 +324,17 @@ export class OrchestratorService {
         }),
       ]);
       if (!story) return onError('Story not found');
-      let recentMessages = initialRecentMessages.reverse();
+      const recentMessages = initialRecentMessages.reverse();
 
       // Load all characters for multi-character support
-      const allCharacters = await this.characterRepo.find({ where: { story_id: story.id } });
-      const primaryCharacter = allCharacters.find((c) => c.is_primary) || allCharacters[0];
+      const allCharacters = await this.characterRepo.find({
+        where: { story_id: story.id },
+      });
+      const primaryCharacter =
+        allCharacters.find((c) => c.is_primary) || allCharacters[0];
 
-      if (!primaryCharacter) return onError('No characters found for this story');
+      if (!primaryCharacter)
+        return onError('No characters found for this story');
 
       // Resolved once, here, and threaded through both prompt assembly AND
       // response parsing — previously buildPromptV2 derived this internally
@@ -310,19 +344,28 @@ export class OrchestratorService {
       // instruction the model doesn't always follow (see the dialogue-line
       // filter below, Step 10).
       const playerName =
-        user.display_name || user.username || primaryCharacter.role_of_user || story.player_role_name || 'Player';
+        user.display_name ||
+        user.username ||
+        primaryCharacter.role_of_user ||
+        story.player_role_name ||
+        'Player';
 
       // Check completion
       if (conversation.is_completed || conversation.messages_remaining <= 0) {
-        return onError('This story has concluded. Start a new one from the catalog!');
+        return onError(
+          'This story has concluded. Start a new one from the catalog!',
+        );
       }
 
-      const isChallenge = story.content_type === 'challenge' || story.is_challenge;
+      const isChallenge =
+        story.content_type === 'challenge' || story.is_challenge;
 
       // ─── Step 2: Pre-generation Guards ──────────────────────────────────
       // Coin check
       if (user.coin_balance < story.cost_per_message) {
-        return onError(`Insufficient coins. Requires ${story.cost_per_message} coins per turn.`);
+        return onError(
+          `Insufficient coins. Requires ${story.cost_per_message} coins per turn.`,
+        );
       }
 
       // ─── Step 3: Recent Messages (L1 Memory) ─────────────────────────────
@@ -333,7 +376,10 @@ export class OrchestratorService {
       let triggeringUserMsg: MessageEntity | null = null;
 
       if (isRegenerate) {
-        if (recentMessages.length > 0 && recentMessages[recentMessages.length - 1].role === 'assistant') {
+        if (
+          recentMessages.length > 0 &&
+          recentMessages[recentMessages.length - 1].role === 'assistant'
+        ) {
           const lastMsg = recentMessages.pop();
           if (lastMsg) await this.messageRepo.delete(lastMsg.id);
         }
@@ -359,7 +405,11 @@ export class OrchestratorService {
       // ─── Step 4: Intent Engine (v2) ──────────────────────────────────────
       // Deterministic rule/pattern matching first; LLM classifier only on genuine ambiguity
       const currentSceneData = this.getCurrentSceneData(story, conversation);
-      const intentResult = this.runIntentEngine(userText, currentSceneData, isFastForward);
+      const intentResult = this.runIntentEngine(
+        userText,
+        currentSceneData,
+        isFastForward,
+      );
 
       // ─── Step 5: Pre-turn Rule Engine — Trigger check ────────────────────
       const triggerResult = this.checkTriggers(story, conversation);
@@ -377,7 +427,9 @@ export class OrchestratorService {
 
       if (triggerResult.variableUpdates) {
         const vars = conversation.current_variables || {};
-        for (const [key, delta] of Object.entries(triggerResult.variableUpdates)) {
+        for (const [key, delta] of Object.entries(
+          triggerResult.variableUpdates,
+        )) {
           vars[key] = (vars[key] || 0) + delta;
         }
         conversation.current_variables = vars;
@@ -465,59 +517,78 @@ export class OrchestratorService {
         let chunkStreamedThisAttempt = false;
 
         try {
-          rawResponse = await this.streamLLMResponse(prompt, (chunk) => {
-            if (signal?.aborted) return; // don't bother formatting/forwarding chunks nobody will see
-            chunkStreamedThisAttempt = true;
-            streamBuffer += chunk;
-            if (stateMarkerSeen) return; // rest of the stream is withheld/dropped
+          rawResponse = await this.streamLLMResponse(
+            prompt,
+            (chunk) => {
+              if (signal?.aborted) return; // don't bother formatting/forwarding chunks nobody will see
+              chunkStreamedThisAttempt = true;
+              streamBuffer += chunk;
+              if (stateMarkerSeen) return; // rest of the stream is withheld/dropped
 
-            const markerIdx = streamBuffer.indexOf(this.STATE_MARKER);
-            let displayPartSoFar: string;
-            if (markerIdx === -1) {
-              // Hold back a tail as long as the marker itself, so we never leak
-              // a partially-arrived marker (e.g. "...<<<STA") into parsing.
-              displayPartSoFar = streamBuffer.slice(0, Math.max(0, streamBuffer.length - this.STATE_MARKER.length));
-            } else {
-              stateMarkerSeen = true;
-              displayPartSoFar = streamBuffer.slice(0, markerIdx);
-            }
+              const markerIdx = streamBuffer.indexOf(this.STATE_MARKER);
+              let displayPartSoFar: string;
+              if (markerIdx === -1) {
+                // Hold back a tail as long as the marker itself, so we never leak
+                // a partially-arrived marker (e.g. "...<<<STA") into parsing.
+                displayPartSoFar = streamBuffer.slice(
+                  0,
+                  Math.max(0, streamBuffer.length - this.STATE_MARKER.length),
+                );
+              } else {
+                stateMarkerSeen = true;
+                displayPartSoFar = streamBuffer.slice(0, markerIdx);
+              }
 
-            // Run the raw partial text through the SAME consolidate-and-budget
-            // pipeline the final saved/displayed text uses (formatPartialForDisplay
-            // — this was already built for exactly this purpose but was never
-            // actually wired in here; the live preview was forwarding completely
-            // raw, unformatted, unbudgeted text instead). That mismatch is the
-            // real cause of the "message suddenly shrinks right as it finishes"
-            // report: the raw streamed text has no word/block cap, so it can be
-            // longer or differently shaped than the final text, and the
-            // visible swap from the streaming bubble to the final message
-            // bubble then looks like a sudden shrink. Formatting live means
-            // both are the same shape by construction — the live preview is a
-            // strict prefix of the final text, never a superset of it.
-            const cleanText = this.formatPartialForDisplay(displayPartSoFar, playerName, allCharacters.map((c) => c.name));
-            if (cleanText.length > lastForwardedFormatted.length && cleanText.startsWith(lastForwardedFormatted)) {
-              onChunk(cleanText.slice(lastForwardedFormatted.length));
-              lastForwardedFormatted = cleanText;
-            }
-            // If the freshly-formatted text ISN'T a clean append of what's
-            // already been shown (a rare re-grouping as more context arrives,
-            // e.g. a dialogue block getting merged into an earlier one once a
-            // repeat speaker is recognized), simply hold off forwarding this
-            // tick rather than sending a correction the client can't apply
-            // cleanly — nothing wrong gets shown, and the next tick that IS a
-            // clean extension catches the preview back up. The authoritative
-            // ai_message_end/full_text event still finalizes correctly either way.
-          }, signal);
+              // Run the raw partial text through the SAME consolidate-and-budget
+              // pipeline the final saved/displayed text uses (formatPartialForDisplay
+              // — this was already built for exactly this purpose but was never
+              // actually wired in here; the live preview was forwarding completely
+              // raw, unformatted, unbudgeted text instead). That mismatch is the
+              // real cause of the "message suddenly shrinks right as it finishes"
+              // report: the raw streamed text has no word/block cap, so it can be
+              // longer or differently shaped than the final text, and the
+              // visible swap from the streaming bubble to the final message
+              // bubble then looks like a sudden shrink. Formatting live means
+              // both are the same shape by construction — the live preview is a
+              // strict prefix of the final text, never a superset of it.
+              const cleanText = this.formatPartialForDisplay(
+                displayPartSoFar,
+                playerName,
+                allCharacters.map((c) => c.name),
+              );
+              if (
+                cleanText.length > lastForwardedFormatted.length &&
+                cleanText.startsWith(lastForwardedFormatted)
+              ) {
+                onChunk(cleanText.slice(lastForwardedFormatted.length));
+                lastForwardedFormatted = cleanText;
+              }
+              // If the freshly-formatted text ISN'T a clean append of what's
+              // already been shown (a rare re-grouping as more context arrives,
+              // e.g. a dialogue block getting merged into an earlier one once a
+              // repeat speaker is recognized), simply hold off forwarding this
+              // tick rather than sending a correction the client can't apply
+              // cleanly — nothing wrong gets shown, and the next tick that IS a
+              // clean extension catches the preview back up. The authoritative
+              // ai_message_end/full_text event still finalizes correctly either way.
+            },
+            signal,
+          );
           succeeded = true;
           break;
         } catch (llmError) {
           lastLlmError = llmError;
-          const canRetry = !chunkStreamedThisAttempt && attempt < MAX_LLM_ATTEMPTS && !signal?.aborted;
+          const canRetry =
+            !chunkStreamedThisAttempt &&
+            attempt < MAX_LLM_ATTEMPTS &&
+            !signal?.aborted;
           if (!canRetry) break;
           this.logger.warn(
             `LLM attempt ${attempt} failed before any content streamed for conversation ${conversationId} — retrying once: ${llmError}`,
           );
-          await new Promise((resolve) => setTimeout(resolve, LLM_RETRY_BACKOFF_MS));
+          await new Promise((resolve) =>
+            setTimeout(resolve, LLM_RETRY_BACKOFF_MS),
+          );
         }
       }
 
@@ -537,8 +608,12 @@ export class OrchestratorService {
         // LLM provider configured at all — is handled inside
         // streamLLMResponse itself via the offline simulator, and never
         // reaches this point.)
-        this.logger.warn(`LLM generation failed for conversation ${conversationId} after retry: ${lastLlmError}`);
-        return onError('The story engine had trouble generating a reply. Please try again.');
+        this.logger.warn(
+          `LLM generation failed for conversation ${conversationId} after retry: ${lastLlmError}`,
+        );
+        return onError(
+          'The story engine had trouble generating a reply. Please try again.',
+        );
       }
 
       // ─── Step 10: Output Validation & Parsing ────────────────────────────
@@ -548,14 +623,28 @@ export class OrchestratorService {
       let displayText: string;
 
       try {
-        structuredResponse = this.parseStructuredResponse(rawResponse, primaryCharacter.name, playerName, allCharacters.map(c => c.name));
-        displayText = this.formatStructuredResponseForDisplay(structuredResponse);
+        structuredResponse = this.parseStructuredResponse(
+          rawResponse,
+          primaryCharacter.name,
+          playerName,
+          allCharacters.map((c) => c.name),
+        );
+        displayText =
+          this.formatStructuredResponseForDisplay(structuredResponse);
       } catch {
-        displayText = this.validateAndSanitizeResponse(rawResponse, userText, primaryCharacter.role_of_user);
+        displayText = this.validateAndSanitizeResponse(
+          rawResponse,
+          userText,
+          primaryCharacter.role_of_user,
+        );
         structuredResponse = null;
       }
 
-      displayText = this.validateAndSanitizeResponse(displayText, userText, primaryCharacter.role_of_user);
+      displayText = this.validateAndSanitizeResponse(
+        displayText,
+        userText,
+        primaryCharacter.role_of_user,
+      );
 
       // Deterministic length backstop for the unstructured fallback path —
       // when parseStructuredResponse throws, none of the narration/dialogue
@@ -563,21 +652,27 @@ export class OrchestratorService {
       // the "wall of text" failure mode reported) reaches the player
       // unclamped otherwise. The structured path already caps itself below.
       if (!structuredResponse) {
-        displayText = this.truncateToWordBudget(displayText, this.TOTAL_TURN_WORD_BUDGET);
+        displayText = this.truncateToWordBudget(
+          displayText,
+          this.TOTAL_TURN_WORD_BUDGET,
+        );
       }
 
       // Score delta now travels inside the STATE block (`score_delta`) instead
       // of the old standalone `[SCORE_DELTA: ...]` tag — one parse path, and
       // it never has to wait outside the streamed text to be extracted.
       const rawScoreDelta = structuredResponse?.storySuggestions?.score_delta;
-      const scoreDelta = isChallengeTurn && typeof rawScoreDelta === 'number'
-        ? Math.max(-3, Math.min(3, Math.round(rawScoreDelta)))
-        : 0;
+      const scoreDelta =
+        isChallengeTurn && typeof rawScoreDelta === 'number'
+          ? Math.max(-3, Math.min(3, Math.round(rawScoreDelta)))
+          : 0;
 
       // ─── Step 11: State Commit ────────────────────────────────────────────
       const vars = conversation.current_variables || {};
       const worldState = { ...(conversation.world_state || {}) };
-      const charRuntimeState = { ...(conversation.character_runtime_state || {}) };
+      const charRuntimeState = {
+        ...(conversation.character_runtime_state || {}),
+      };
 
       if (structuredResponse?.storySuggestions) {
         const sugg = structuredResponse.storySuggestions;
@@ -599,7 +694,8 @@ export class OrchestratorService {
               );
             if (varDef) {
               const current = vars[varDef.name] ?? varDef.initial_value ?? 0;
-              const configuredMaxDelta = story.genre_config?.max_delta_per_turn ?? 10;
+              const configuredMaxDelta =
+                story.genre_config?.max_delta_per_turn ?? 10;
               // Defense-in-depth: genre_config.max_delta_per_turn is a single
               // per-story number, but a story can define variables on very
               // different scales (e.g. a 0-100 "trust" alongside a 0-10
@@ -614,8 +710,14 @@ export class OrchestratorService {
               const varRange = (varDef.max ?? 100) - (varDef.min ?? -100);
               const rangeCap = Math.max(1, Math.round(varRange * 0.2));
               const maxDelta = Math.min(configuredMaxDelta, rangeCap);
-              const clampedDelta = Math.max(-maxDelta, Math.min(maxDelta, delta));
-              const newVal = Math.min(varDef.max ?? 100, Math.max(varDef.min ?? -100, current + clampedDelta));
+              const clampedDelta = Math.max(
+                -maxDelta,
+                Math.min(maxDelta, delta),
+              );
+              const newVal = Math.min(
+                varDef.max ?? 100,
+                Math.max(varDef.min ?? -100, current + clampedDelta),
+              );
               vars[varDef.name] = newVal;
             }
           }
@@ -628,16 +730,36 @@ export class OrchestratorService {
 
         // Apply character runtime state updates
         if (sugg.character_state_updates) {
-          for (const [charName, update] of Object.entries(sugg.character_state_updates)) {
-            const existing = charRuntimeState[charName] || { trust: 50, fear: 0, energy: 100 };
+          for (const [charName, update] of Object.entries(
+            sugg.character_state_updates,
+          )) {
+            const existing = charRuntimeState[charName] || {
+              trust: 50,
+              fear: 0,
+              energy: 100,
+            };
             charRuntimeState[charName] = {
               ...existing,
               ...(update.mood ? { mood: update.mood } : {}),
               ...(update.goal ? { goal: update.goal } : {}),
-              ...(update.secrets ? { secrets: [...(existing.secrets || []), ...update.secrets] } : {}),
-              trust: Math.min(100, Math.max(0, (existing.trust ?? 50) + (update.trust_delta ?? 0))),
-              fear: Math.min(100, Math.max(0, (existing.fear ?? 0) + (update.fear_delta ?? 0))),
-              energy: Math.min(100, Math.max(0, (existing.energy ?? 100) + (update.energy_delta ?? 0))),
+              ...(update.secrets
+                ? { secrets: [...(existing.secrets || []), ...update.secrets] }
+                : {}),
+              trust: Math.min(
+                100,
+                Math.max(0, (existing.trust ?? 50) + (update.trust_delta ?? 0)),
+              ),
+              fear: Math.min(
+                100,
+                Math.max(0, (existing.fear ?? 0) + (update.fear_delta ?? 0)),
+              ),
+              energy: Math.min(
+                100,
+                Math.max(
+                  0,
+                  (existing.energy ?? 100) + (update.energy_delta ?? 0),
+                ),
+              ),
             };
           }
         }
@@ -649,7 +771,10 @@ export class OrchestratorService {
               this.memoryFactRepo.create({
                 conversation_id: conversation.id,
                 fact,
-                scene_tags: [conversation.current_scene_id || '', conversation.current_scene || ''].filter(Boolean),
+                scene_tags: [
+                  conversation.current_scene_id || '',
+                  conversation.current_scene || '',
+                ].filter(Boolean),
                 character_key: undefined, // general memory
                 added_at_turn: conversation.message_count,
               }),
@@ -658,7 +783,10 @@ export class OrchestratorService {
             const taggedFacts = conversation.discovered_facts_tagged || [];
             taggedFacts.push({
               fact,
-              scene_tags: [conversation.current_scene_id || '', conversation.current_scene || ''].filter(Boolean),
+              scene_tags: [
+                conversation.current_scene_id || '',
+                conversation.current_scene || '',
+              ].filter(Boolean),
               added_at_turn: conversation.message_count,
             });
             conversation.discovered_facts_tagged = taggedFacts.slice(-50); // keep last 50
@@ -682,7 +810,9 @@ export class OrchestratorService {
         // Handle scene transition suggestion (advisory — validated against exit_conditions)
         if (sugg.scene_transition && !sceneChanged) {
           const targetScene = (story.scenes || []).find(
-            (s) => s.id === sugg.scene_transition || s.name === sugg.scene_transition,
+            (s) =>
+              s.id === sugg.scene_transition ||
+              s.name === sugg.scene_transition,
           );
           // Never honor the model suggesting a scene the player has already
           // completed and left — this is what actually stops a hallucinated
@@ -690,15 +820,24 @@ export class OrchestratorService {
           // Only applies to this LLM-suggested path; a deterministic,
           // admin-authored trigger sending the player back on purpose is
           // left alone below (that's a deliberate design choice, not a bug).
-          const alreadyCompleted = !!targetScene && (conversation.completed_scene_ids || []).includes(targetScene.id);
+          const alreadyCompleted =
+            !!targetScene &&
+            (conversation.completed_scene_ids || []).includes(targetScene.id);
           if (alreadyCompleted) {
             this.logger.warn(
               `Ignored scene_transition to already-completed scene "${sugg.scene_transition}" for conversation ${conversation.id} — staying on current scene.`,
             );
           }
           // Only honor if exit conditions for current scene are met
-          if (targetScene && !alreadyCompleted && this.areExitConditionsMet(currentSceneData, conversation)) {
-            this.markSceneCompleted(conversation, conversation.current_scene_id);
+          if (
+            targetScene &&
+            !alreadyCompleted &&
+            this.areExitConditionsMet(currentSceneData, conversation)
+          ) {
+            this.markSceneCompleted(
+              conversation,
+              conversation.current_scene_id,
+            );
             conversation.current_scene = targetScene.name;
             conversation.current_scene_id = targetScene.id;
             conversation.scene_objective = targetScene.objective;
@@ -740,7 +879,10 @@ export class OrchestratorService {
         }
       } else {
         if (userText && userText.length > 8) {
-          conversation.trust_score = Math.min(100, (conversation.trust_score || 50) + 2);
+          conversation.trust_score = Math.min(
+            100,
+            (conversation.trust_score || 50) + 2,
+          );
         }
       }
 
@@ -787,7 +929,10 @@ export class OrchestratorService {
           role: 'assistant',
           content: displayText,
           structured_content: structuredResponse
-            ? { narration: structuredResponse.narration, dialogue: structuredResponse.dialogue }
+            ? {
+                narration: structuredResponse.narration,
+                dialogue: structuredResponse.dialogue,
+              }
             : undefined,
         }),
       );
@@ -804,10 +949,14 @@ export class OrchestratorService {
         this.markSceneCompleted(conversation, conversation.current_scene_id);
         conversation.current_scene = postTurnTrigger.sceneTransition.name;
         conversation.current_scene_id = postTurnTrigger.sceneTransition.id;
-        conversation.scene_objective = postTurnTrigger.sceneTransition.objective;
+        conversation.scene_objective =
+          postTurnTrigger.sceneTransition.objective;
         sceneChanged = true;
         newSceneName = postTurnTrigger.sceneTransition.name;
-        conversation.fired_trigger_ids = [...(conversation.fired_trigger_ids || []), ...postTurnTrigger.firedTriggerIds];
+        conversation.fired_trigger_ids = [
+          ...(conversation.fired_trigger_ids || []),
+          ...postTurnTrigger.firedTriggerIds,
+        ];
         // A deterministic trigger can land the player on an ending scene
         // just as easily as the LLM-suggested path above — check here too
         // before persisting, so both routes into a finale are covered.
@@ -818,10 +967,18 @@ export class OrchestratorService {
       // ─── Step 13: Adaptive Summarization Trigger ──────────────────────────
       // Async-ish: check if we should summarize after this turn
       // (runs before returning so the summary is ready for the NEXT turn)
-      const shouldSummarize = this.shouldTriggerSummarization(conversation, story, recentMessages);
+      const shouldSummarize = this.shouldTriggerSummarization(
+        conversation,
+        story,
+        recentMessages,
+      );
       if (shouldSummarize) {
         try {
-          await this.performRollingSummarization(conversation, story, recentMessages);
+          await this.performRollingSummarization(
+            conversation,
+            story,
+            recentMessages,
+          );
         } catch (e) {
           this.logger.warn('Summarization failed (non-fatal):', e);
         }
@@ -836,9 +993,11 @@ export class OrchestratorService {
         where: { conversation_id: conversation.id, role: 'user' },
         select: { content: true },
       });
-      const sentTexts = new Set(userMessages.map((m) => m.content.trim().toLowerCase()));
+      const sentTexts = new Set(
+        userMessages.map((m) => m.content.trim().toLowerCase()),
+      );
       const availableChoices = (postTurnSceneData?.choices || []).filter(
-        (c: any) => c.text && !sentTexts.has(c.text.trim().toLowerCase())
+        (c: any) => c.text && !sentTexts.has(c.text.trim().toLowerCase()),
       );
 
       onEnd({
@@ -876,11 +1035,19 @@ export class OrchestratorService {
     isFastForward?: boolean,
   ): IntentResult {
     if (isFastForward) {
-      return { intentType: 'action', confidence: 1.0, requiresLLMClassifier: false };
+      return {
+        intentType: 'action',
+        confidence: 1.0,
+        requiresLLMClassifier: false,
+      };
     }
 
     if (!userText || userText.trim().length === 0) {
-      return { intentType: 'free_text', confidence: 0.5, requiresLLMClassifier: false };
+      return {
+        intentType: 'free_text',
+        confidence: 0.5,
+        requiresLLMClassifier: false,
+      };
     }
 
     const text = userText.trim().toLowerCase();
@@ -890,7 +1057,10 @@ export class OrchestratorService {
     for (const choice of choices) {
       const choiceText = (choice.text || '').toLowerCase();
       const similarity = this.computeStringSimilarity(text, choiceText);
-      if (similarity > 0.75 || text.includes(choiceText.substring(0, Math.min(20, choiceText.length)))) {
+      if (
+        similarity > 0.75 ||
+        text.includes(choiceText.substring(0, Math.min(20, choiceText.length)))
+      ) {
         return {
           resolvedChoice: choice,
           intentType: 'choice',
@@ -919,27 +1089,55 @@ export class OrchestratorService {
     ];
 
     for (const p of hostilePatterns) {
-      if (p.test(text)) return { intentType: 'hostile', confidence: 0.85, requiresLLMClassifier: false };
+      if (p.test(text))
+        return {
+          intentType: 'hostile',
+          confidence: 0.85,
+          requiresLLMClassifier: false,
+        };
     }
     for (const p of flirtyPatterns) {
-      if (p.test(text)) return { intentType: 'flirty', confidence: 0.80, requiresLLMClassifier: false };
+      if (p.test(text))
+        return {
+          intentType: 'flirty',
+          confidence: 0.8,
+          requiresLLMClassifier: false,
+        };
     }
     for (const p of smalltalkPatterns) {
-      if (p.test(text)) return { intentType: 'smalltalk', confidence: 0.85, requiresLLMClassifier: false };
+      if (p.test(text))
+        return {
+          intentType: 'smalltalk',
+          confidence: 0.85,
+          requiresLLMClassifier: false,
+        };
     }
     for (const p of questionPatterns) {
-      if (p.test(text)) return { intentType: 'question', confidence: 0.80, requiresLLMClassifier: false };
+      if (p.test(text))
+        return {
+          intentType: 'question',
+          confidence: 0.8,
+          requiresLLMClassifier: false,
+        };
     }
 
     // 3. Check if message is very short (single word / exclamation) — almost always rule-resolvable
     const words = text.split(/\s+/).filter(Boolean);
     if (words.length <= 2) {
-      return { intentType: 'action', confidence: 0.70, requiresLLMClassifier: false };
+      return {
+        intentType: 'action',
+        confidence: 0.7,
+        requiresLLMClassifier: false,
+      };
     }
 
     // 4. Long/complex message or no clear match — escalate
     // (In production: call cheap LLM classifier with short output)
-    return { intentType: 'free_text', confidence: 0.5, requiresLLMClassifier: words.length > 15 };
+    return {
+      intentType: 'free_text',
+      confidence: 0.5,
+      requiresLLMClassifier: words.length > 15,
+    };
   }
 
   private computeStringSimilarity(a: string, b: string): number {
@@ -948,7 +1146,9 @@ export class OrchestratorService {
     const longer = a.length > b.length ? a : b;
     const shorter = a.length > b.length ? b : a;
     if (longer.includes(shorter)) return shorter.length / longer.length;
-    const commonChars = shorter.split('').filter((c) => longer.includes(c)).length;
+    const commonChars = shorter
+      .split('')
+      .filter((c) => longer.includes(c)).length;
     return commonChars / longer.length;
   }
 
@@ -960,7 +1160,12 @@ export class OrchestratorService {
   // one entry of the newer multi-condition `conditions` array — same shape,
   // evaluated the same way either way.
   private evaluateTriggerCondition(
-    cond: { condition_type?: string; variable?: string; threshold?: number; event_id?: string },
+    cond: {
+      condition_type?: string;
+      variable?: string;
+      threshold?: number;
+      event_id?: string;
+    },
     vars: Record<string, number>,
     conversation: ConversationEntity,
   ): boolean {
@@ -975,24 +1180,37 @@ export class OrchestratorService {
     switch (cond.condition_type) {
       case 'variable_gte':
       case 'variable_lte': {
-        if (!cond.variable || typeof cond.threshold !== 'number' || Number.isNaN(cond.threshold)) {
+        if (
+          !cond.variable ||
+          typeof cond.threshold !== 'number' ||
+          Number.isNaN(cond.threshold)
+        ) {
           this.logger.warn(
             `Trigger condition '${cond.condition_type}' has an invalid/missing variable or threshold — skipping (treated as not met).`,
           );
           return false;
         }
         const value = vars[cond.variable] ?? 0;
-        return cond.condition_type === 'variable_gte' ? value >= cond.threshold : value <= cond.threshold;
+        return cond.condition_type === 'variable_gte'
+          ? value >= cond.threshold
+          : value <= cond.threshold;
       }
       case 'message_count_gte':
-        if (typeof cond.threshold !== 'number' || Number.isNaN(cond.threshold)) {
-          this.logger.warn(`Trigger condition 'message_count_gte' has an invalid/missing threshold — skipping.`);
+        if (
+          typeof cond.threshold !== 'number' ||
+          Number.isNaN(cond.threshold)
+        ) {
+          this.logger.warn(
+            `Trigger condition 'message_count_gte' has an invalid/missing threshold — skipping.`,
+          );
           return false;
         }
         return conversation.message_count >= cond.threshold;
       case 'event_unlocked':
         if (!cond.event_id) {
-          this.logger.warn(`Trigger condition 'event_unlocked' is missing event_id — skipping.`);
+          this.logger.warn(
+            `Trigger condition 'event_unlocked' is missing event_id — skipping.`,
+          );
           return false;
         }
         return (conversation.unlocked_events || []).includes(cond.event_id);
@@ -1005,7 +1223,12 @@ export class OrchestratorService {
     story: StoryEntity,
     conversation: ConversationEntity,
   ): {
-    sceneTransition?: { id: string; name: string; objective: string; location: string };
+    sceneTransition?: {
+      id: string;
+      name: string;
+      objective: string;
+      location: string;
+    };
     variableUpdates?: Record<string, number>;
     firedTriggerIds: string[];
   } {
@@ -1013,7 +1236,9 @@ export class OrchestratorService {
     const vars = conversation.current_variables || {};
     const fired = conversation.fired_trigger_ids || [];
     const firedNow: string[] = [];
-    const minMessagesFloor = story.min_messages_before_ending ?? this.DEFAULT_MIN_MESSAGES_BEFORE_ENDING;
+    const minMessagesFloor =
+      story.min_messages_before_ending ??
+      this.DEFAULT_MIN_MESSAGES_BEFORE_ENDING;
 
     // Multiple triggers could theoretically match the same turn (e.g. a
     // "win" ending and a "lose" ending both conditionally true at once) —
@@ -1030,7 +1255,12 @@ export class OrchestratorService {
       // otherwise fall back to the trigger's own single condition_type/
       // variable/threshold/event_id fields (fully backward compatible with
       // every trigger authored before this existed).
-      const conditions: Array<{ condition_type?: string; variable?: string; threshold?: number; event_id?: string }> =
+      const conditions: Array<{
+        condition_type?: string;
+        variable?: string;
+        threshold?: number;
+        event_id?: string;
+      }> =
         Array.isArray(trigger.conditions) && trigger.conditions.length > 0
           ? trigger.conditions
           : [
@@ -1042,17 +1272,25 @@ export class OrchestratorService {
               },
             ];
 
-      const conditionMet = conditions.every((c) => this.evaluateTriggerCondition(c, vars, conversation));
+      const conditionMet = conditions.every((c) =>
+        this.evaluateTriggerCondition(c, vars, conversation),
+      );
       if (!conditionMet) continue;
 
       if (trigger.action_type === 'scene_transition') {
         if (!trigger.action_value) {
-          this.logger.warn(`Trigger ${trigger.id} has action_type 'scene_transition' but no action_value (target scene id) — skipping rather than producing a broken transition.`);
+          this.logger.warn(
+            `Trigger ${trigger.id} has action_type 'scene_transition' but no action_value (target scene id) — skipping rather than producing a broken transition.`,
+          );
           continue;
         }
-        const targetScene = (story.scenes || []).find((s) => s.id === trigger.action_value);
+        const targetScene = (story.scenes || []).find(
+          (s) => s.id === trigger.action_value,
+        );
         if (!targetScene) {
-          this.logger.warn(`Trigger ${trigger.id} points scene_transition at '${trigger.action_value}', which doesn't match any scene id in this story — skipping.`);
+          this.logger.warn(
+            `Trigger ${trigger.id} points scene_transition at '${trigger.action_value}', which doesn't match any scene id in this story — skipping.`,
+          );
           continue;
         }
 
@@ -1062,10 +1300,15 @@ export class OrchestratorService {
         // "fired", so a `once` trigger stays available) rather than ending
         // the story early — no matter how fast its variable conditions were
         // satisfied.
-        if (targetScene.is_ending && conversation.message_count < minMessagesFloor) continue;
+        if (
+          targetScene.is_ending &&
+          conversation.message_count < minMessagesFloor
+        )
+          continue;
 
         firedNow.push(trigger.id);
-        const priority = typeof trigger.priority === 'number' ? trigger.priority : 0;
+        const priority =
+          typeof trigger.priority === 'number' ? trigger.priority : 0;
         if (!bestSceneTransition || priority > bestSceneTransition.priority) {
           bestSceneTransition = { scene: targetScene, priority };
         }
@@ -1077,7 +1320,11 @@ export class OrchestratorService {
         // NaN compares false to everything). Skip the trigger's effect
         // instead — safer to have one trigger quietly do nothing than to
         // corrupt conversation state for the rest of the story.
-        if (!trigger.action_variable || typeof trigger.action_delta !== 'number' || Number.isNaN(trigger.action_delta)) {
+        if (
+          !trigger.action_variable ||
+          typeof trigger.action_delta !== 'number' ||
+          Number.isNaN(trigger.action_delta)
+        ) {
           this.logger.warn(
             `Trigger ${trigger.id} has action_type 'variable_update' but an invalid/missing action_variable or action_delta — skipping.`,
           );
@@ -1090,7 +1337,8 @@ export class OrchestratorService {
 
     return {
       sceneTransition: bestSceneTransition?.scene,
-      variableUpdates: Object.keys(variableUpdates).length > 0 ? variableUpdates : undefined,
+      variableUpdates:
+        Object.keys(variableUpdates).length > 0 ? variableUpdates : undefined,
       firedTriggerIds: firedNow,
     };
   }
@@ -1104,7 +1352,10 @@ export class OrchestratorService {
   // deterministic trigger) got them there. Never overwrites an
   // already-resolved conversation (e.g. a Challenge that just won/lost this
   // same turn) — win/lose always takes priority over a generic ending.
-  private applySceneEndingIfNeeded(story: StoryEntity, conversation: ConversationEntity): void {
+  private applySceneEndingIfNeeded(
+    story: StoryEntity,
+    conversation: ConversationEntity,
+  ): void {
     if (conversation.is_completed) return;
     const scene = this.getCurrentSceneData(story, conversation);
     if (scene?.is_ending) {
@@ -1115,7 +1366,9 @@ export class OrchestratorService {
       // already gated it. The scene transition itself still stands (the
       // narrative can sit in the ending scene); it just doesn't get to close
       // out the conversation until the floor is reached.
-      const minMessagesFloor = story.min_messages_before_ending ?? this.DEFAULT_MIN_MESSAGES_BEFORE_ENDING;
+      const minMessagesFloor =
+        story.min_messages_before_ending ??
+        this.DEFAULT_MIN_MESSAGES_BEFORE_ENDING;
       if (conversation.message_count < minMessagesFloor) return;
 
       conversation.is_completed = true;
@@ -1146,7 +1399,10 @@ export class OrchestratorService {
   // they've already been, so nothing could previously tell a fresh
   // scene_transition suggestion apart from one that would walk the player
   // backward into a scene the story already resolved.
-  private markSceneCompleted(conversation: ConversationEntity, sceneId: string | undefined | null): void {
+  private markSceneCompleted(
+    conversation: ConversationEntity,
+    sceneId: string | undefined | null,
+  ): void {
     if (!sceneId) return;
     const done = conversation.completed_scene_ids || [];
     if (!done.includes(sceneId)) {
@@ -1154,18 +1410,27 @@ export class OrchestratorService {
     }
   }
 
-  private areExitConditionsMet(sceneData: Record<string, any> | null, conversation: ConversationEntity): boolean {
-    if (!sceneData || !sceneData.exit_conditions || sceneData.exit_conditions.length === 0) {
+  private areExitConditionsMet(
+    sceneData: Record<string, any> | null,
+    conversation: ConversationEntity,
+  ): boolean {
+    if (
+      !sceneData ||
+      !sceneData.exit_conditions ||
+      sceneData.exit_conditions.length === 0
+    ) {
       return true; // No conditions = always allowed
     }
     const vars = conversation.current_variables || {};
     for (const condition of sceneData.exit_conditions) {
       switch (condition.type) {
         case 'variable_gte':
-          if ((vars[condition.variable] || 0) < condition.threshold) return false;
+          if ((vars[condition.variable] || 0) < condition.threshold)
+            return false;
           break;
         case 'variable_lte':
-          if ((vars[condition.variable] || 0) > condition.threshold) return false;
+          if ((vars[condition.variable] || 0) > condition.threshold)
+            return false;
           break;
         case 'flag_set':
           if (!(conversation.hidden_flags || {})[condition.flag]) return false;
@@ -1197,18 +1462,25 @@ export class OrchestratorService {
 
       switch (consequence.trigger_type) {
         case 'turn_number':
-          shouldFire = conversation.message_count >= (consequence.trigger_value?.turn ?? Infinity);
+          shouldFire =
+            conversation.message_count >=
+            (consequence.trigger_value?.turn ?? Infinity);
           break;
         case 'scene_entered':
           shouldFire =
-            conversation.current_scene_id === consequence.trigger_value?.scene_key ||
+            conversation.current_scene_id ===
+              consequence.trigger_value?.scene_key ||
             conversation.current_scene === consequence.trigger_value?.scene_key;
           break;
         case 'stat_threshold':
           if (consequence.trigger_value?.lte !== undefined) {
-            shouldFire = (vars[consequence.trigger_value.stat] ?? 0) <= consequence.trigger_value.lte;
+            shouldFire =
+              (vars[consequence.trigger_value.stat] ?? 0) <=
+              consequence.trigger_value.lte;
           } else if (consequence.trigger_value?.gte !== undefined) {
-            shouldFire = (vars[consequence.trigger_value.stat] ?? 0) >= consequence.trigger_value.gte;
+            shouldFire =
+              (vars[consequence.trigger_value.stat] ?? 0) >=
+              consequence.trigger_value.gte;
           }
           break;
       }
@@ -1238,9 +1510,14 @@ export class OrchestratorService {
   // STEP 7: Context Builder — only what's relevant for this scene/turn
   // ═══════════════════════════════════════════════════════════════════════════
 
-  private getCurrentSceneData(story: StoryEntity, conversation: ConversationEntity): Record<string, any> | null {
+  private getCurrentSceneData(
+    story: StoryEntity,
+    conversation: ConversationEntity,
+  ): Record<string, any> | null {
     if (!story.scenes || !conversation.current_scene_id) return null;
-    return story.scenes.find((s) => s.id === conversation.current_scene_id) || null;
+    return (
+      story.scenes.find((s) => s.id === conversation.current_scene_id) || null
+    );
   }
 
   private buildContext(params: {
@@ -1259,14 +1536,28 @@ export class OrchestratorService {
     firedConsequences: Record<string, any>[];
     currentSceneData: Record<string, any> | null;
   } {
-    const { story, conversation, allCharacters, recentMessages, k, firedConsequences } = params;
+    const {
+      story,
+      conversation,
+      allCharacters,
+      recentMessages,
+      k,
+      firedConsequences,
+    } = params;
     const currentSceneData = this.getCurrentSceneData(story, conversation);
 
     // Filter characters to those active in the current scene
     let sceneCharacters = allCharacters;
-    if (currentSceneData?.active_character_ids && currentSceneData.active_character_ids.length > 0) {
-      const activeIds = new Set(currentSceneData.active_character_ids.map(String));
-      sceneCharacters = allCharacters.filter((c) => activeIds.has(String(c.id)));
+    if (
+      currentSceneData?.active_character_ids &&
+      currentSceneData.active_character_ids.length > 0
+    ) {
+      const activeIds = new Set(
+        currentSceneData.active_character_ids.map(String),
+      );
+      sceneCharacters = allCharacters.filter((c) =>
+        activeIds.has(String(c.id)),
+      );
       // Always include primary character
       const primary = allCharacters.find((c) => c.is_primary);
       if (primary && !sceneCharacters.find((c) => c.id === primary.id)) {
@@ -1275,7 +1566,8 @@ export class OrchestratorService {
     }
 
     // World state: only keys relevant to current scene
-    const relevantWorldKeys: string[] = currentSceneData?.relevant_world_keys || [];
+    const relevantWorldKeys: string[] =
+      currentSceneData?.relevant_world_keys || [];
     let sceneWorldState: Record<string, any> = {};
     const worldState = conversation.world_state || {};
     if (relevantWorldKeys.length > 0) {
@@ -1289,22 +1581,34 @@ export class OrchestratorService {
 
     // L3 facts: filter by scene tags matching current scene
     const allTaggedFacts = conversation.discovered_facts_tagged || [];
-    const currentSceneTags = new Set([
-      conversation.current_scene_id || '',
-      conversation.current_scene || '',
-    ].filter(Boolean));
+    const currentSceneTags = new Set(
+      [
+        conversation.current_scene_id || '',
+        conversation.current_scene || '',
+      ].filter(Boolean),
+    );
 
-    const sceneTaggedFacts = allTaggedFacts.filter((fact) => {
-      if (!fact.scene_tags || fact.scene_tags.length === 0) return true; // no tag = always inject
-      return (fact.scene_tags as string[]).some((tag) => currentSceneTags.has(tag));
-    }).slice(-15); // Keep at most 15 relevant facts
+    const sceneTaggedFacts = allTaggedFacts
+      .filter((fact) => {
+        if (!fact.scene_tags || fact.scene_tags.length === 0) return true; // no tag = always inject
+        return (fact.scene_tags as string[]).some((tag) =>
+          currentSceneTags.has(tag),
+        );
+      })
+      .slice(-15); // Keep at most 15 relevant facts
 
     // L4 character memories: per-character facts for characters present in this scene
-    const sceneCharNames = new Set(sceneCharacters.map((c) => c.name.toLowerCase()));
+    const sceneCharNames = new Set(
+      sceneCharacters.map((c) => c.name.toLowerCase()),
+    );
     const l4CharacterMemories: Record<string, string[]> = {};
     for (const fact of allTaggedFacts) {
-      if (fact.character_key && sceneCharNames.has(fact.character_key.toLowerCase())) {
-        if (!l4CharacterMemories[fact.character_key]) l4CharacterMemories[fact.character_key] = [];
+      if (
+        fact.character_key &&
+        sceneCharNames.has(fact.character_key.toLowerCase())
+      ) {
+        if (!l4CharacterMemories[fact.character_key])
+          l4CharacterMemories[fact.character_key] = [];
         l4CharacterMemories[fact.character_key].push(fact.fact);
       }
     }
@@ -1347,9 +1651,16 @@ export class OrchestratorService {
     currentSceneId: string | undefined,
     activeCharNames: string,
     playerGender: string,
-  ): { worldBlock: string; fullCharsBlock: string; rulesBlock: string; outputSchema: string } {
+  ): {
+    worldBlock: string;
+    fullCharsBlock: string;
+    rulesBlock: string;
+    outputSchema: string;
+  } {
     const chatLang = getChatLanguageProfile(story.language);
-    const storyVersion = story.updated_at ? new Date(story.updated_at).getTime() : 0;
+    const storyVersion = story.updated_at
+      ? new Date(story.updated_at).getTime()
+      : 0;
     const charIdsKey = sceneCharacters.map((c) => c.id).join(',');
     // story.language is included explicitly (not just relying on
     // storyVersion/updated_at) so this stays correct even in the unlikely
@@ -1360,7 +1671,9 @@ export class OrchestratorService {
     if (cached) return cached;
 
     // World & Setting
-    const worldBlock = story.world_description ? `WORLD & SETTING:\n${story.world_description}\n` : '';
+    const worldBlock = story.world_description
+      ? `WORLD & SETTING:\n${story.world_description}\n`
+      : '';
 
     // Full character roster for the current scene's participants
     const fullCharsBlock = sceneCharacters
@@ -1399,7 +1712,7 @@ export class OrchestratorService {
       `SCENE PROGRESSION: check the CURRENT SCENE's objective (below) every turn against what has genuinely happened in the conversation so far — not what's implied, not just because several turns passed. The moment it has been clearly and honestly achieved, include "scene_transition" in your STATE JSON set to the id of the next appropriate scene, chosen from SCENE ROADMAP below (usually the next one in sequence, occasionally a different one later in the roadmap if the story clearly calls for it — never one earlier, never one not listed there). If the objective has not been achieved yet, leave scene_transition out entirely and keep developing the current scene — do not stall for many turns past genuine completion, and do not transition early just to keep things moving.`,
       `INVOLVE ${playerName}: ${playerName} is the protagonist, not a spectator. Almost every turn should end in a way that pulls them in — a direct question, a reaction that clearly awaits their input, an object handed to them, a choice put in front of them. Do not end a turn with NPCs having simply finished talking to each other; the last beat should point back at ${playerName}.`,
       chatLang.vulgarityNote,
-      `NEVER REPEAT DIALOGUE OR SCENES: Do NOT copy, repeat, or paraphrase dialogue lines, narration sentences, jokes, or physical actions that have ALREADY occurred in the chat history. Every response must move the story forward and introduce fresh banter. Do not repeat the opening scene or characters' initial introductions.`,
+      `NEVER REPEAT DIALOGUE, SCENES, OR ACTIONS: Do NOT copy, repeat, or paraphrase dialogue lines, narration sentences, jokes, physical movements, or reactions that have ALREADY occurred in the chat history. Every response MUST introduce fresh elements, move the story forward, and maintain a progressive narrative flow. If the last few turns contain similar exchanges, break the pattern immediately by shifting focus, introducing an action, or driving the scene to a conclusion.`,
       `PERSONALITY CONSISTENCY: every character's tone, values, and way of speaking must stay recognizably the same as their Persona/Style/Hard Rules above, turn after turn. A shy character does not suddenly become bold, a guarded character does not suddenly overshare, a hostile character does not suddenly warm up — unless something concrete just happened in THIS conversation (an event, a revelation, a promise) that would believably cause that shift. If a character's behavior visibly changes, it should be traceable to something the player or another character actually did, not a random turn-to-turn mood swing.`,
       `CAUSE AND EFFECT: treat what just happened in the last 1-2 turns as the direct cause of this turn's reactions — a character's mood, what they bring up, what they're willing to say, should visibly follow from what was just said or done, not reset to a neutral default each turn. Reference or build on STORY SO FAR / KNOWN FACTS / character memories below where relevant instead of re-establishing things from scratch.`,
       ...(story.story_rules || []),
@@ -1448,7 +1761,9 @@ Leave out memories, world_state_updates, and scene_transition entirely when ther
 
     const built = { worldBlock, fullCharsBlock, rulesBlock, outputSchema };
 
-    if (this.staticPromptCache.size >= OrchestratorService.STATIC_PROMPT_CACHE_MAX) {
+    if (
+      this.staticPromptCache.size >= OrchestratorService.STATIC_PROMPT_CACHE_MAX
+    ) {
       const oldestKey = this.staticPromptCache.keys().next().value;
       if (oldestKey !== undefined) this.staticPromptCache.delete(oldestKey);
     }
@@ -1470,8 +1785,28 @@ Leave out memories, world_state_updates, and scene_transition entirely when ther
     isChallenge: boolean;
     playerName: string;
   }): string {
-    const { story, user, contextData, primaryCharacter, conversation, isFastForward, isFirstTurn, userText, intentResult, isChallenge, playerName } = params;
-    const { sceneCharacters, sceneWorldState, sceneTaggedFacts, l4CharacterMemories, recentK, firedConsequences, currentSceneData } = contextData;
+    const {
+      story,
+      user,
+      contextData,
+      primaryCharacter,
+      conversation,
+      isFastForward,
+      isFirstTurn,
+      userText,
+      intentResult,
+      isChallenge,
+      playerName,
+    } = params;
+    const {
+      sceneCharacters,
+      sceneWorldState,
+      sceneTaggedFacts,
+      l4CharacterMemories,
+      recentK,
+      firedConsequences,
+      currentSceneData,
+    } = contextData;
 
     const vars = conversation.current_variables || {};
 
@@ -1486,16 +1821,20 @@ Leave out memories, world_state_updates, and scene_transition entirely when ther
     // haven't set this, so the model isn't told a wrong gender with false
     // confidence — see the PLAYER GENDER GRAMMAR rule's wording, which
     // already handles "unspecified" by not forcing gendered forms.
-    const playerGender = user.gender === 'male' || user.gender === 'female' ? user.gender : 'unspecified — use gender-neutral phrasing where Hindi grammar allows, and lean on context rather than guessing';
-    const { worldBlock, fullCharsBlock, rulesBlock, outputSchema } = this.getStaticPromptBlocks(
-      story,
-      sceneCharacters,
-      playerName,
-      isChallenge,
-      currentSceneData?.id,
-      activeCharNames,
-      playerGender,
-    );
+    const playerGender =
+      user.gender === 'male' || user.gender === 'female'
+        ? user.gender
+        : 'unspecified — use gender-neutral phrasing where Hindi grammar allows, and lean on context rather than guessing';
+    const { worldBlock, fullCharsBlock, rulesBlock, outputSchema } =
+      this.getStaticPromptBlocks(
+        story,
+        sceneCharacters,
+        playerName,
+        isChallenge,
+        currentSceneData?.id,
+        activeCharNames,
+        playerGender,
+      );
 
     // ═══════════ DYNAMIC TAIL (rebuilt every turn) ═══════════
 
@@ -1506,7 +1845,10 @@ SCENE OBJECTIVE: ${currentSceneData.objective || conversation.scene_objective ||
 SCENE LOCATION: ${currentSceneData.location || conversation.current_location || 'Unknown'}
 AVAILABLE CHOICES (player may use or ignore):${
           (currentSceneData.choices || []).length > 0
-            ? '\n' + (currentSceneData.choices as any[]).map((ch: any, i: number) => `  ${i + 1}. ${ch.text}`).join('\n')
+            ? '\n' +
+              (currentSceneData.choices as any[])
+                .map((ch: any, i: number) => `  ${i + 1}. ${ch.text}`)
+                .join('\n')
             : ' None authored — respond to free text naturally'
         }`
       : `CURRENT SCENE: ${conversation.current_scene || 'Opening'}
@@ -1519,7 +1861,9 @@ SCENE OBJECTIVE: ${conversation.scene_objective || story.about}`;
     // suggestions were effectively guesswork. This lists every scene in
     // order so the model can name a real, valid id.
     const allScenesForRoadmap = story.scenes || [];
-    const roadmapCurrentIdx = allScenesForRoadmap.findIndex((s) => s.id === conversation.current_scene_id);
+    const roadmapCurrentIdx = allScenesForRoadmap.findIndex(
+      (s) => s.id === conversation.current_scene_id,
+    );
     const completedSceneIds = new Set(conversation.completed_scene_ids || []);
     // scene_type is an optional admin-authored field ('main' | 'side',
     // defaulting to 'main' when absent so existing stories with no concept
@@ -1528,7 +1872,9 @@ SCENE OBJECTIVE: ${conversation.scene_objective || story.about}`;
     // unset, back to whichever main scene was current right before the
     // detour started) rather than continuing forward through the main
     // sequence as if it were just the next required beat.
-    const hasSideScenes = allScenesForRoadmap.some((s) => s.scene_type === 'side');
+    const hasSideScenes = allScenesForRoadmap.some(
+      (s) => s.scene_type === 'side',
+    );
     const sceneRoadmapBlock =
       allScenesForRoadmap.length > 1
         ? `SCENE ROADMAP (the full sequence of scenes in this story, in order — scene_transition must use one of these exact ids, never an invented one):\n${allScenesForRoadmap
@@ -1544,7 +1890,9 @@ SCENE OBJECTIVE: ${conversation.scene_objective || story.about}`;
                   : '';
               return `  ${i + 1}. [${s.id}] ${s.name}${i === roadmapCurrentIdx ? ' ← YOU ARE HERE NOW' : ''}${s.is_ending ? ' (ENDING SCENE)' : ''}${typeTag} — objective: ${s.objective || 'n/a'}${returnTag}`;
             })
-            .join('\n')}\nNEVER suggest scene_transition to a scene marked ALREADY COMPLETED above — the engine will reject it, and the player experiences it as the story repeating itself. For MAIN scenes, always move forward to the next uncompleted main scene in the roadmap.${hasSideScenes ? ' For SIDE scenes: they are optional and do not block main-story progress — a side scene is not required before the story can continue, and finishing one returns the story to the main scene it branched from (see the "once finished" note above), never straight on to whatever is next in this numbered list.' : ''}\n`
+            .join(
+              '\n',
+            )}\nNEVER suggest scene_transition to a scene marked ALREADY COMPLETED above — the engine will reject it, and the player experiences it as the story repeating itself. For MAIN scenes, always move forward to the next uncompleted main scene in the roadmap.${hasSideScenes ? ' For SIDE scenes: they are optional and do not block main-story progress — a side scene is not required before the story can continue, and finishing one returns the story to the main scene it branched from (see the "once finished" note above), never straight on to whatever is next in this numbered list.' : ''}\n`
         : '';
 
     // Per-turn pacing signal — moved here (dynamic tail) rather than the
@@ -1552,7 +1900,8 @@ SCENE OBJECTIVE: ${conversation.scene_objective || story.about}`;
     // the static block is now memoized per story/scene/player and would
     // otherwise serve a stale message count from whichever turn first
     // populated the cache entry.
-    const pacingTargetArc = story.target_message_count || story.min_messages_before_ending || 60;
+    const pacingTargetArc =
+      story.target_message_count || story.min_messages_before_ending || 60;
     const pacingBlock = `STORY PACING: you are currently at message ${conversation.message_count} of a story designed to unfold over roughly ${pacingTargetArc} player messages before reaching a natural ending — pace scenes, relationships, and revelations accordingly, never rushing toward a conclusion just because a number is climbing.`;
 
     // Variable display
@@ -1582,7 +1931,9 @@ SCENE OBJECTIVE: ${conversation.scene_objective || story.about}`;
     // World state (scene-relevant only)
     const worldStateBlock =
       Object.keys(sceneWorldState).length > 0
-        ? `WORLD STATE:\n${Object.entries(sceneWorldState).map(([k, v]) => `- ${k}: ${JSON.stringify(v)}`).join('\n')}\n`
+        ? `WORLD STATE:\n${Object.entries(sceneWorldState)
+            .map(([k, v]) => `- ${k}: ${JSON.stringify(v)}`)
+            .join('\n')}\n`
         : '';
 
     // Character runtime state (only characters in this scene)
@@ -1592,10 +1943,13 @@ SCENE OBJECTIVE: ${conversation.scene_objective || story.about}`;
         if (!state) return null;
         const parts = [`${c.name} current state:`];
         if (state.mood) parts.push(`  Mood: ${state.mood}`);
-        if (state.trust !== undefined) parts.push(`  Trust in player: ${state.trust}/100`);
-        if (state.fear !== undefined && state.fear > 0) parts.push(`  Fear: ${state.fear}/100`);
+        if (state.trust !== undefined)
+          parts.push(`  Trust in player: ${state.trust}/100`);
+        if (state.fear !== undefined && state.fear > 0)
+          parts.push(`  Fear: ${state.fear}/100`);
         if (state.goal) parts.push(`  Current goal: ${state.goal}`);
-        if (state.secrets && state.secrets.length > 0) parts.push(`  Secrets known: ${state.secrets.join(', ')}`);
+        if (state.secrets && state.secrets.length > 0)
+          parts.push(`  Secrets known: ${state.secrets.join(', ')}`);
         return parts.join('\n');
       })
       .filter(Boolean)
@@ -1614,7 +1968,10 @@ SCENE OBJECTIVE: ${conversation.scene_objective || story.about}`;
 
     // L4 Character-specific memories (for characters in scene)
     const l4Block = Object.entries(l4CharacterMemories)
-      .map(([charName, memories]) => `${charName}'s notable memories with player:\n${memories.map((m) => `  - ${m}`).join('\n')}`)
+      .map(
+        ([charName, memories]) =>
+          `${charName}'s notable memories with player:\n${memories.map((m) => `  - ${m}`).join('\n')}`,
+      )
       .join('\n');
 
     // Fired consequences (inject as "just revealed" facts)
@@ -1660,21 +2017,35 @@ SCORING: ${story.scoring_instruction || 'Evaluate user dialogue confidence.'}`;
       const openingNote = story.opening_narrator_prompt
         ? `Opening scene context: ${story.opening_narrator_prompt}`
         : '';
-      const initialCtx = story.initial_context ? `\nInitial context: ${story.initial_context}` : '';
+      const initialCtx = story.initial_context
+        ? `\nInitial context: ${story.initial_context}`
+        : '';
       turnInstruction = `EVENT: Story begins. ${openingNote}${initialCtx}
 Start the opening scene in character. React to the environment and speak naturally to open the story.`;
     } else if (isFastForward) {
       const ffRules = story.fast_forward_rules || '';
-      turnInstruction = `EVENT: FAST FORWARD — No player input. Advance the story naturally. Characters continue their activities, conversations evolve, and time passes. Narrate what happens next without player involvement.${ffRules ? '\n' + ffRules : ''}`;
+      turnInstruction = `EVENT: FAST FORWARD (CRITICAL INSTRUCTION) — The player has requested to fast-forward the story. There is no player input this turn.
+1. You MUST advance the scene, time, and plot forward. Do NOT stay in the same place repeating the exact same exchange or loop.
+2. Introduce a new event, character action, dialogue shift, or logical progression in the story.
+3. NEVER repeat or duplicate sentences, narration, or dialogue that already occurred in the RECENT HISTORY.
+4. Ensure the characters transition their focus or activities to the next natural step in the scene objective.${ffRules ? '\nCustom fast-forward rules to follow: ' + ffRules : ''}`;
     } else {
       // Enrich instruction with intent if detected
       let intentHint = '';
-      if (intentResult.intentType === 'hostile') intentHint = ' [Detected tone: confrontational]';
-      if (intentResult.intentType === 'flirty') intentHint = ' [Detected tone: flirtatious]';
-      if (intentResult.intentType === 'question') intentHint = ' [Player is asking a question — answer naturally in character]';
+      if (intentResult.intentType === 'hostile')
+        intentHint = ' [Detected tone: confrontational]';
+      if (intentResult.intentType === 'flirty')
+        intentHint = ' [Detected tone: flirtatious]';
+      if (intentResult.intentType === 'question')
+        intentHint =
+          ' [Player is asking a question — answer naturally in character]';
       if (intentResult.resolvedChoice) {
         const choice = intentResult.resolvedChoice;
-        const effects = choice.stat_effects ? Object.entries(choice.stat_effects).map(([k, v]) => `${k} ${Number(v) >= 0 ? '+' : ''}${v}`).join(', ') : '';
+        const effects = choice.stat_effects
+          ? Object.entries(choice.stat_effects)
+              .map(([k, v]) => `${k} ${Number(v) >= 0 ? '+' : ''}${v}`)
+              .join(', ')
+          : '';
         intentHint = ` [Authored choice selected — effects: ${effects || 'none'}]`;
       }
       turnInstruction = `${playerName} says: "${userText || '(continues the scene)'}"${intentHint}
@@ -1727,7 +2098,10 @@ ${turnInstruction}`;
     const maxContextTokens = story.max_context_tokens || 4000;
 
     // Rough token estimate: ~1.3 tokens per character for English/Hinglish
-    const estimatedTokens = recentMessages.reduce((sum, m) => sum + Math.ceil((m.content?.length || 0) * 1.3 / 4), 0);
+    const estimatedTokens = recentMessages.reduce(
+      (sum, m) => sum + Math.ceil(((m.content?.length || 0) * 1.3) / 4),
+      0,
+    );
 
     return (
       conversation.turns_since_last_summary >= turnCeiling ||
@@ -1843,7 +2217,10 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     return sliced.replace(/[,;:]+$/, '').trim() + '…';
   }
 
-  private matchAndNormalizeSpeaker(parsedName: string, validNames: string[]): string {
+  private matchAndNormalizeSpeaker(
+    parsedName: string,
+    validNames: string[],
+  ): string {
     const normalizedParsed = parsedName.trim().toLowerCase();
     // First pass: exact match
     for (const validName of validNames) {
@@ -1875,7 +2252,9 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     validCharacterNames: string[] = [],
   ): StructuredStoryResponse {
     const stateIdx = raw.indexOf(this.STATE_MARKER);
-    const displayPart = (stateIdx === -1 ? raw : raw.substring(0, stateIdx)).trim();
+    const displayPart = (
+      stateIdx === -1 ? raw : raw.substring(0, stateIdx)
+    ).trim();
 
     let storySuggestions: StorySuggestions | undefined;
     if (stateIdx !== -1) {
@@ -1898,9 +2277,13 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
           // and contributing to the story appearing to "forget" things.
           storySuggestions = this.recoverPartialState(statePart);
           if (storySuggestions) {
-            this.logger.warn(`STATE JSON failed to parse but partially recovered via regex fallback: ${statePart.slice(0, 200)}`);
+            this.logger.warn(
+              `STATE JSON failed to parse but partially recovered via regex fallback: ${statePart.slice(0, 200)}`,
+            );
           } else {
-            this.logger.warn(`STATE JSON failed to parse even after repair attempts: ${statePart.slice(0, 200)}`);
+            this.logger.warn(
+              `STATE JSON failed to parse even after repair attempts: ${statePart.slice(0, 200)}`,
+            );
           }
         }
       }
@@ -1911,17 +2294,23 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     // Narration: any *italicized* segment(s), usually just one at the top.
     // Truncation happens inside consolidateAndBudget below, together with
     // dialogue, not here — same function the live-streaming preview uses.
-    const narrationMatches = [...displayPart.matchAll(/\*([^*]+)\*/g)].map((m) => m[1].trim());
+    const narrationMatches = [...displayPart.matchAll(/\*([^*]+)\*/g)].map(
+      (m) => m[1].trim(),
+    );
     const rawNarration = narrationMatches.join(' ');
     const withoutNarration = displayPart.replace(/\*([^*]+)\*/g, '').trim();
 
     // Dialogue: lines shaped like `Name: "text"` (also tolerates smart quotes).
     const dialogue: DialogueLine[] = [];
-    const lineRegex = /^\s*([\p{L}][\p{L}0-9' .-]{0,40}):\s*["“]([^"”]+)["”]\s*$/gmu;
+    const lineRegex =
+      /^\s*([\p{L}][\p{L}0-9' .-]{0,40}):\s*["“]([^"”]+)["”]\s*$/gmu;
     let match: RegExpExecArray | null;
     while ((match = lineRegex.exec(withoutNarration)) !== null) {
       const rawName = this.normalizeSpeakerName(match[1]);
-      const normalizedName = this.matchAndNormalizeSpeaker(rawName, validCharacterNames);
+      const normalizedName = this.matchAndNormalizeSpeaker(
+        rawName,
+        validCharacterNames,
+      );
       dialogue.push({ character: normalizedName, text: match[2].trim() });
     }
 
@@ -1937,22 +2326,36 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     // quoting, as long as the name labels themselves are intact.
     if (dialogue.length === 0 && withoutNarration) {
       const markerRegex = /([\p{L}][\p{L}0-9' .-]{0,40}):\s*["“]/gu;
-      const markers: { name: string; contentStart: number; labelStart: number }[] = [];
+      const markers: {
+        name: string;
+        contentStart: number;
+        labelStart: number;
+      }[] = [];
       let m: RegExpExecArray | null;
       while ((m = markerRegex.exec(withoutNarration)) !== null) {
-        markers.push({ name: this.normalizeSpeakerName(m[1]), contentStart: m.index + m[0].length, labelStart: m.index });
+        markers.push({
+          name: this.normalizeSpeakerName(m[1]),
+          contentStart: m.index + m[0].length,
+          labelStart: m.index,
+        });
       }
       if (markers.length >= 2) {
         for (let i = 0; i < markers.length; i++) {
           const start = markers[i].contentStart;
-          const end = i + 1 < markers.length ? markers[i + 1].labelStart : withoutNarration.length;
+          const end =
+            i + 1 < markers.length
+              ? markers[i + 1].labelStart
+              : withoutNarration.length;
           const text = withoutNarration
             .slice(start, end)
             .trim()
             .replace(/["“”]+$/g, '') // trailing stray quote(s) left from the malformed structure
             .trim();
           if (text) {
-            const normalizedName = this.matchAndNormalizeSpeaker(markers[i].name, validCharacterNames);
+            const normalizedName = this.matchAndNormalizeSpeaker(
+              markers[i].name,
+              validCharacterNames,
+            );
             dialogue.push({ character: normalizedName, text });
           }
         }
@@ -1965,11 +2368,19 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
       let parsedLinesCount = 0;
       for (const line of lines) {
         if (!line.trim()) continue;
-        const lineMatch = line.match(/^\s*([\p{L}][\p{L}0-9' .-]{0,40})\s*:\s*(.*)$/u);
+        const lineMatch = line.match(
+          /^\s*([\p{L}][\p{L}0-9' .-]{0,40})\s*:\s*(.*)$/u,
+        );
         if (lineMatch) {
           const rawName = this.normalizeSpeakerName(lineMatch[1]);
-          const normalizedName = this.matchAndNormalizeSpeaker(rawName, validCharacterNames);
-          const text = lineMatch[2].trim().replace(/^["“'’]|["”'’]$/g, '').trim();
+          const normalizedName = this.matchAndNormalizeSpeaker(
+            rawName,
+            validCharacterNames,
+          );
+          const text = lineMatch[2]
+            .trim()
+            .replace(/^["“'’]|["”'’]$/g, '')
+            .trim();
           dialogue.push({ character: normalizedName, text });
           parsedLinesCount++;
         }
@@ -1977,11 +2388,19 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
 
       if (parsedLinesCount === 0) {
         // Fall back to matching the whole block as one single speaker dialogue if no distinct lines matched name:prefix
-        const prefixMatch = withoutNarration.match(/^\s*([\p{L}][\p{L}0-9' .-]{0,40})\s*:\s*(.*)$/su);
+        const prefixMatch = withoutNarration.match(
+          /^\s*([\p{L}][\p{L}0-9' .-]{0,40})\s*:\s*(.*)$/su,
+        );
         if (prefixMatch) {
           const rawName = this.normalizeSpeakerName(prefixMatch[1]);
-          const normalizedName = this.matchAndNormalizeSpeaker(rawName, validCharacterNames);
-          const text = prefixMatch[2].trim().replace(/^["“'’]|["”'’]$/g, '').trim();
+          const normalizedName = this.matchAndNormalizeSpeaker(
+            rawName,
+            validCharacterNames,
+          );
+          const text = prefixMatch[2]
+            .trim()
+            .replace(/^["“'’]|["”'’]$/g, '')
+            .trim();
           dialogue.push({ character: normalizedName, text });
         } else {
           dialogue.push({
@@ -2010,7 +2429,10 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     // MAX_DIALOGUE_BLOCKS) + word-budget trimming, via the shared helper
     // that formatPartialForDisplay (live streaming preview) also uses —
     // one function, one set of rules, so the two can never disagree.
-    const { narration, dialogue: budgetedDialogue } = this.consolidateAndBudget(rawNarration, filteredDialogue);
+    const { narration, dialogue: budgetedDialogue } = this.consolidateAndBudget(
+      rawNarration,
+      filteredDialogue,
+    );
 
     return { narration, dialogue: budgetedDialogue, storySuggestions };
   }
@@ -2028,13 +2450,51 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
   // the captured name here, before either the player-voicing check or
   // rendering ever sees it, fixes both at the source.
   private static readonly REPORTING_VERBS = new Set([
-    'says', 'say', 'said', 'asks', 'ask', 'asked', 'replies', 'reply', 'replied',
-    'shouts', 'shout', 'shouted', 'whispers', 'whisper', 'whispered',
-    'exclaims', 'exclaim', 'exclaimed', 'adds', 'add', 'added',
-    'continues', 'continue', 'continued', 'mutters', 'mutter', 'muttered',
-    'responds', 'respond', 'responded', 'yells', 'yell', 'yelled',
-    'snaps', 'snap', 'snapped', 'interrupts', 'interrupt', 'interrupted',
-    'sighs', 'sigh', 'sighed', 'laughs', 'laugh', 'laughed',
+    'says',
+    'say',
+    'said',
+    'asks',
+    'ask',
+    'asked',
+    'replies',
+    'reply',
+    'replied',
+    'shouts',
+    'shout',
+    'shouted',
+    'whispers',
+    'whisper',
+    'whispered',
+    'exclaims',
+    'exclaim',
+    'exclaimed',
+    'adds',
+    'add',
+    'added',
+    'continues',
+    'continue',
+    'continued',
+    'mutters',
+    'mutter',
+    'muttered',
+    'responds',
+    'respond',
+    'responded',
+    'yells',
+    'yell',
+    'yelled',
+    'snaps',
+    'snap',
+    'snapped',
+    'interrupts',
+    'interrupt',
+    'interrupted',
+    'sighs',
+    'sigh',
+    'sighed',
+    'laughs',
+    'laugh',
+    'laughed',
   ]);
 
   /**
@@ -2047,7 +2507,9 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     const trimmed = rawName.trim();
     const words = trimmed.split(/\s+/);
     if (words.length < 2) return trimmed;
-    const lastWord = words[words.length - 1].toLowerCase().replace(/[.,!?]+$/, '');
+    const lastWord = words[words.length - 1]
+      .toLowerCase()
+      .replace(/[.,!?]+$/, '');
     if (OrchestratorService.REPORTING_VERBS.has(lastWord)) {
       const withoutVerb = words.slice(0, -1).join(' ').trim();
       // Never return an empty name — if stripping the verb leaves nothing
@@ -2065,11 +2527,19 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
    * partial preview so a player-voiced line can never sneak through via one
    * path and not the other.
    */
-  private stripPlayerVoicedLines(dialogue: DialogueLine[], playerName?: string): DialogueLine[] {
+  private stripPlayerVoicedLines(
+    dialogue: DialogueLine[],
+    playerName?: string,
+  ): DialogueLine[] {
     const normalizedPlayer = playerName?.trim().toLowerCase();
     if (!normalizedPlayer) return dialogue;
-    const filtered = dialogue.filter((line) => line.character.trim().toLowerCase() !== normalizedPlayer);
-    const escapedPlayer = normalizedPlayer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const filtered = dialogue.filter(
+      (line) => line.character.trim().toLowerCase() !== normalizedPlayer,
+    );
+    const escapedPlayer = normalizedPlayer.replace(
+      /[.*+?^${}()|[\]\\]/g,
+      '\\$&',
+    );
     const playerPattern = new RegExp(`\\b${escapedPlayer}\\s*:\\s*.*$`, 'i');
     for (const line of filtered) {
       line.text = line.text.replace(playerPattern, '').trim();
@@ -2113,9 +2583,15 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     // "same sentence repeated 5-7 times in one message" bug seen in
     // production screenshots/logs.
     const cleanedRawNarration = this.collapseRepeatedPhrases(rawNarration);
-    const cleanedRawDialogue = rawDialogue.map((line) => ({ ...line, text: this.collapseRepeatedPhrases(line.text) }));
+    const cleanedRawDialogue = rawDialogue.map((line) => ({
+      ...line,
+      text: this.collapseRepeatedPhrases(line.text),
+    }));
 
-    const narration = this.truncateToWordBudget(cleanedRawNarration, this.NARRATION_WORD_BUDGET);
+    const narration = this.truncateToWordBudget(
+      cleanedRawNarration,
+      this.NARRATION_WORD_BUDGET,
+    );
 
     // Group by speaker (case-insensitive), keyed on each character's FIRST
     // appearance so speaking order in the final output matches when they
@@ -2150,7 +2626,10 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
 
     const budgetedDialogue = trimmedDialogue.map((line) => ({
       ...line,
-      text: this.truncateToWordBudget(line.text, this.DIALOGUE_LINE_WORD_BUDGET),
+      text: this.truncateToWordBudget(
+        line.text,
+        this.DIALOGUE_LINE_WORD_BUDGET,
+      ),
     }));
     // Dropping trailing blocks to fit the total budget is a real content
     // decision that belongs in the FINAL saved/displayed text (enforced
@@ -2173,10 +2652,16 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     // enforced via this same function's default (enforceTotalBudget: true)
     // once the turn is complete, so final message length/quality is
     // completely unaffected.
-    const countWords = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
-    let totalWords = countWords(narration) + budgetedDialogue.reduce((sum, l) => sum + countWords(l.text), 0);
+    const countWords = (s: string) =>
+      s.trim() ? s.trim().split(/\s+/).length : 0;
+    let totalWords =
+      countWords(narration) +
+      budgetedDialogue.reduce((sum, l) => sum + countWords(l.text), 0);
     if (enforceTotalBudget) {
-      while (totalWords > this.TOTAL_TURN_WORD_BUDGET && budgetedDialogue.length > 1) {
+      while (
+        totalWords > this.TOTAL_TURN_WORD_BUDGET &&
+        budgetedDialogue.length > 1
+      ) {
         const dropped = budgetedDialogue.pop()!;
         totalWords -= countWords(dropped.text);
       }
@@ -2198,7 +2683,9 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
    */
   private collapseRepeatedPhrases(text: string): string {
     if (!text) return text;
-    const parts = (text.match(/[^.!?]+[.!?]*/g) || [text]).map((s) => s.trim()).filter(Boolean);
+    const parts = (text.match(/[^.!?]+[.!?]*/g) || [text])
+      .map((s) => s.trim())
+      .filter(Boolean);
     if (parts.length <= 2) return text.trim();
     const normalized = parts.map((p) => p.toLowerCase().replace(/\s+/g, ' '));
     const keep: boolean[] = new Array(parts.length).fill(true);
@@ -2237,7 +2724,10 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
       }
     }
 
-    const collapsed = parts.filter((_, idx) => keep[idx]).join(' ').trim();
+    const collapsed = parts
+      .filter((_, idx) => keep[idx])
+      .join(' ')
+      .trim();
     return collapsed || text.trim();
   }
 
@@ -2254,10 +2744,16 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
    * consolidateAndBudget() the final parser uses, so the live preview is
    * mathematically a strict prefix of the eventual final text.
    */
-  private formatPartialForDisplay(buffer: string, playerName?: string, validCharacterNames: string[] = []): string {
+  private formatPartialForDisplay(
+    buffer: string,
+    playerName?: string,
+    validCharacterNames: string[] = [],
+  ): string {
     // Find all closed narration segments
-    const narrationMatches = [...buffer.matchAll(/\*([^*]+)\*/g)].map((m) => m[1].trim());
-    
+    const narrationMatches = [...buffer.matchAll(/\*([^*]+)\*/g)].map((m) =>
+      m[1].trim(),
+    );
+
     // Check if there is an unclosed narration at the end of the buffer
     let unclosedNarration = '';
     let isNarrationUnclosed = false;
@@ -2271,20 +2767,30 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
         isNarrationUnclosed = true;
       }
     }
-    
-    const rawNarration = [...narrationMatches, unclosedNarration].filter(Boolean).join(' ');
+
+    const rawNarration = [...narrationMatches, unclosedNarration]
+      .filter(Boolean)
+      .join(' ');
     withoutNarration = withoutNarration.replace(/\*([^*]+)\*/g, '');
 
     const dialogue: DialogueLine[] = [];
     // Allow matching trailing unclosed dialogue lines at the end of the string
     // Capture closed vs unclosed trailing quotes
-    const lineRegex = /([\p{L}][\p{L}0-9' .-]{0,40}):\s*["“]([^"”]*?)(["”]|(?=$))/gu;
+    const lineRegex =
+      /([\p{L}][\p{L}0-9' .-]{0,40}):\s*["“]([^"”]*?)(["”]|(?=$))/gu;
     let match: RegExpExecArray | null;
     while ((match = lineRegex.exec(withoutNarration)) !== null) {
       const rawName = this.normalizeSpeakerName(match[1]);
-      const normalizedName = this.matchAndNormalizeSpeaker(rawName, validCharacterNames);
+      const normalizedName = this.matchAndNormalizeSpeaker(
+        rawName,
+        validCharacterNames,
+      );
       const isUnclosed = !match[3];
-      dialogue.push({ character: normalizedName, text: match[2].trim(), isUnclosed });
+      dialogue.push({
+        character: normalizedName,
+        text: match[2].trim(),
+        isUnclosed,
+      });
     }
 
     const filteredDialogue = this.stripPlayerVoicedLines(dialogue, playerName);
@@ -2297,11 +2803,15 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     // FINAL saved text (parseStructuredResponse's call, a few hundred
     // lines up, left at the default true) needs the total-length cap
     // actually enforced.
-    const { narration, dialogue: budgetedDialogue } = this.consolidateAndBudget(rawNarration, filteredDialogue, false);
+    const { narration, dialogue: budgetedDialogue } = this.consolidateAndBudget(
+      rawNarration,
+      filteredDialogue,
+      false,
+    );
     return this.formatStructuredResponseForDisplay({
       narration,
       dialogue: budgetedDialogue,
-      isNarrationUnclosed
+      isNarrationUnclosed,
     });
   }
 
@@ -2352,7 +2862,9 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
       partial = partial.replace(/,\s*$/g, '');
       const opens = (partial.match(/[{[]/g) || []).length;
       const closes = (partial.match(/[}\]]/g) || []).length;
-      const closer = [...partial].filter((c) => c === '{' || c === '[').reverse();
+      const closer = [...partial]
+        .filter((c) => c === '{' || c === '[')
+        .reverse();
       let patched = partial;
       for (let i = 0; i < opens - closes; i++) {
         patched += closer[i] === '{' ? '}' : ']';
@@ -2384,7 +2896,9 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     const varMatch = raw.match(/"variable_updates"\s*:\s*\{([^}]*)\}/);
     if (varMatch) {
       const updates: Record<string, number> = {};
-      for (const m of varMatch[1].matchAll(/"([^"]+)"\s*:\s*(-?\d+(?:\.\d+)?)/g)) {
+      for (const m of varMatch[1].matchAll(
+        /"([^"]+)"\s*:\s*(-?\d+(?:\.\d+)?)/g,
+      )) {
         updates[m[1]] = Number(m[2]);
       }
       if (Object.keys(updates).length > 0) {
@@ -2423,7 +2937,9 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     // never attempt to guess-repair a broken one.
     const memoriesMatch = raw.match(/"memories"\s*:\s*\[([\s\S]*?)\]/);
     if (memoriesMatch) {
-      const items = [...memoriesMatch[1].matchAll(/"([^"]*)"/g)].map((m) => m[1]).filter(Boolean);
+      const items = [...memoriesMatch[1].matchAll(/"([^"]*)"/g)]
+        .map((m) => m[1])
+        .filter(Boolean);
       if (items.length > 0) {
         result.memories = items.slice(0, 2);
         recoveredAnything = true;
@@ -2433,7 +2949,9 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     return recoveredAnything ? result : undefined;
   }
 
-  private formatStructuredResponseForDisplay(structured: StructuredStoryResponse): string {
+  private formatStructuredResponseForDisplay(
+    structured: StructuredStoryResponse,
+  ): string {
     const parts: string[] = [];
 
     if (structured.narration && structured.narration.trim()) {
@@ -2467,11 +2985,21 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
    * guaranteed short) and tops up with LLM-generated options when there
    * aren't enough authored choices to fill 2-3 slots.
    */
-  async generateHint(conversationId: string, userId: string): Promise<string[]> {
-    const conversation = await this.conversationRepo.findOne({ where: { id: conversationId, user_id: userId } });
-    if (!conversation) return ['Dekho aage kya hota hai — apne character ke hisaab se react karo.'];
+  async generateHint(
+    conversationId: string,
+    userId: string,
+  ): Promise<string[]> {
+    const conversation = await this.conversationRepo.findOne({
+      where: { id: conversationId, user_id: userId },
+    });
+    if (!conversation)
+      return [
+        'Dekho aage kya hota hai — apne character ke hisaab se react karo.',
+      ];
 
-    const story = await this.storyRepo.findOne({ where: { id: conversation.story_id } });
+    const story = await this.storyRepo.findOne({
+      where: { id: conversation.story_id },
+    });
     if (!story) return ['Story ko naturally follow karo.'];
 
     const currentSceneData = this.getCurrentSceneData(story, conversation);
@@ -2481,7 +3009,9 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
       where: { conversation_id: conversation.id, role: 'user' },
       select: { content: true },
     });
-    const sentTexts = new Set(userMessages.map((m) => m.content.trim().toLowerCase()));
+    const sentTexts = new Set(
+      userMessages.map((m) => m.content.trim().toLowerCase()),
+    );
 
     const availableChoices = ((currentSceneData?.choices || []) as any[])
       .map((c) => c.text)
@@ -2515,14 +3045,14 @@ ${historyStr}
 Hint Rules: ${story.hint_rules}
 ${hints.length > 0 ? `Already offering these options, do not repeat them: ${hints.join(' | ')}` : ''}
 
-CRITICAL INSTRUCTION: Generate ${3 - hints.length} short, distinct dialog/message options (first-person messages) that the player could directly type and send as their next turn. 
-Each option must:
-1. Be a direct dialogue option written in first-person (e.g. "Mujhe lagta hai Rathore sir ko sach bata dena chahiye" or "Kya aapne student records check kiye?").
-2. NOT be general advice or abstract instructions (like "Rathore sir se poocho" or "Investigate scooter").
-3. NOT be a description, narrator beat, or NPC dialogue.
-4. Be written in natural conversational ${getChatLanguageProfile(story.language).narrationLangPhrase}.
+CRITICAL INSTRUCTION: Generate ${3 - hints.length} short, distinct guidance tips, ideas, or dialogue suggestions (e.g., "Ask Bunty what he saw on the fire escape" or "Try to press Meera about her timeline") that guide the player on what they could say or ask in their next turn.
+Each suggestion must:
+1. Be a guiding prompt or suggestion for what to say/do next, NOT a direct first-person message.
+2. Be written in natural conversational ${getChatLanguageProfile(story.language).narrationLangPhrase}.
+3. Be extremely short and concise (under 12 words).
+4. Be a subtle, helpful nudge that guides the player's thinking without giving away the full mystery, secret, or exact answer. Keep the story's suspense intact.
 
-Output ONLY the raw dialogue option(s), one per line, no bullet points, no numbering, no quotes, no extra commentary.`;
+Output ONLY the raw suggestion(s), one per line, no bullet points, no numbering, no quotes, no extra commentary.`;
 
       try {
         const raw = await this.streamLLMResponse(hintPrompt, () => {});
@@ -2537,7 +3067,9 @@ Output ONLY the raw dialogue option(s), one per line, no bullet points, no numbe
     }
 
     if (hints.length === 0) {
-      hints.push(`Sochiye — ${story.about?.split('.')[0] || 'ab aage kya hoga'}? Apna character naturally kaise react karega?`);
+      hints.push(
+        `Sochiye — ${story.about?.split('.')[0] || 'ab aage kya hoga'}? Apna character naturally kaise react karega?`,
+      );
     }
 
     return hints.slice(0, 3);
@@ -2548,10 +3080,14 @@ Output ONLY the raw dialogue option(s), one per line, no bullet points, no numbe
   // ═══════════════════════════════════════════════════════════════════════════
 
   async initializeSessionVariables(conversationId: string): Promise<void> {
-    const conversation = await this.conversationRepo.findOne({ where: { id: conversationId } });
+    const conversation = await this.conversationRepo.findOne({
+      where: { id: conversationId },
+    });
     if (!conversation) return;
 
-    const story = await this.storyRepo.findOne({ where: { id: conversation.story_id } });
+    const story = await this.storyRepo.findOne({
+      where: { id: conversation.story_id },
+    });
     if (!story) return;
 
     const vars: Record<string, number> = {};
@@ -2576,7 +3112,8 @@ Output ONLY the raw dialogue option(s), one per line, no bullet points, no numbe
       scheduled_consequences: [],
       discovered_facts_tagged: [],
       turns_since_last_summary: 0,
-      current_scene: initialScene?.name || story.about?.split('.')[0] || 'Opening',
+      current_scene:
+        initialScene?.name || story.about?.split('.')[0] || 'Opening',
       current_scene_id: initialScene?.id,
       scene_objective: initialScene?.objective || story.mission_goal,
       current_location: initialScene?.location,
@@ -2597,17 +3134,27 @@ Output ONLY the raw dialogue option(s), one per line, no bullet points, no numbe
     return rawText.replace(/\[SCORE_DELTA:\s*[+-]?\d+\]/gi, '').trim();
   }
 
-  private validateAndSanitizeResponse(rawText: string, userText?: string, userRole?: string): string {
+  private validateAndSanitizeResponse(
+    rawText: string,
+    userText?: string,
+    userRole?: string,
+  ): string {
     let clean = this.stripScoreDeltaTag(rawText);
 
     if (userRole) {
-      const userRolePattern = new RegExp(`^(\\*?${userRole}[^*]*\\*?\\n?)+`, 'i');
+      const userRolePattern = new RegExp(
+        `^(\\*?${userRole}[^*]*\\*?\\n?)+`,
+        'i',
+      );
       clean = clean.replace(userRolePattern, '').trim();
     }
 
     if (userText && userText.length > 5) {
       const lines = clean.split('\n');
-      if (lines.length > 0 && lines[0].toLowerCase().includes(userText.toLowerCase())) {
+      if (
+        lines.length > 0 &&
+        lines[0].toLowerCase().includes(userText.toLowerCase())
+      ) {
         clean = lines.slice(1).join('\n').trim();
       }
     }
@@ -2626,7 +3173,11 @@ Output ONLY the raw dialogue option(s), one per line, no bullet points, no numbe
   // offline fallback on top.
   // ═══════════════════════════════════════════════════════════════════════════
 
-  private async streamLLMResponse(prompt: string, onChunk: (chunk: string) => void, signal?: AbortSignal): Promise<string> {
+  private async streamLLMResponse(
+    prompt: string,
+    onChunk: (chunk: string) => void,
+    signal?: AbortSignal,
+  ): Promise<string> {
     // The offline simulator is a genuine local-dev convenience for running
     // this backend with zero API keys configured — it must NEVER be used to
     // silently paper over a real provider failure once a key IS configured.
@@ -2641,7 +3192,9 @@ Output ONLY the raw dialogue option(s), one per line, no bullet points, no numbe
     // which surfaces an honest, retryable error to the player instead.
     const hasConfiguredProvider = await this.llmClient.hasConfiguredProvider();
     if (!hasConfiguredProvider) {
-      this.logger.warn('No LLM provider configured (OPENROUTER_API_KEY/OPENAI_API_KEY unset) — using offline simulation.');
+      this.logger.warn(
+        'No LLM provider configured (OPENROUTER_API_KEY/OPENAI_API_KEY unset) — using offline simulation.',
+      );
       return await this.simulateRoleplayStream(prompt, onChunk);
     }
     // Diagnostic only — prompt size is the single biggest lever on
@@ -2652,7 +3205,9 @@ Output ONLY the raw dialogue option(s), one per line, no bullet points, no numbe
     // instead of a guess — if the same conversation ID keeps showing a
     // much larger prompt than normal turns, that's the actual lead.
     if (prompt.length > 16000) {
-      this.logger.warn(`Unusually large prompt (${prompt.length} chars, ~${Math.round(prompt.length / 4)} tokens) being sent to the LLM — this raises stall/timeout risk.`);
+      this.logger.warn(
+        `Unusually large prompt (${prompt.length} chars, ~${Math.round(prompt.length / 4)} tokens) being sent to the LLM — this raises stall/timeout risk.`,
+      );
     }
     return await this.llmClient.streamCompletion(prompt, onChunk, signal);
   }
@@ -2663,7 +3218,10 @@ Output ONLY the raw dialogue option(s), one per line, no bullet points, no numbe
    * without an API key still demonstrates genuine live streaming instead of
    * masking the old all-at-once behavior.
    */
-  private async simulateRoleplayStream(prompt: string, onChunk: (chunk: string) => void): Promise<string> {
+  private async simulateRoleplayStream(
+    prompt: string,
+    onChunk: (chunk: string) => void,
+  ): Promise<string> {
     let mockOutput = '';
 
     if (prompt.includes('Fast Forward') || prompt.includes('FAST FORWARD')) {
@@ -2675,7 +3233,9 @@ Output ONLY the raw dialogue option(s), one per line, no bullet points, no numbe
           JSON.stringify({
             memories: ['Player spent time with Jannat after lunch.'],
             variable_updates: { love: 2, trust: 1 },
-            character_state_updates: { Jannat: { mood: 'curious', trust_delta: 2 } },
+            character_state_updates: {
+              Jannat: { mood: 'curious', trust_delta: 2 },
+            },
           }) +
           this.END_MARKER,
       ].join('\n');
@@ -2687,7 +3247,9 @@ Output ONLY the raw dialogue option(s), one per line, no bullet points, no numbe
         this.STATE_MARKER +
           JSON.stringify({
             memories: ['First meeting at the cafeteria.'],
-            character_state_updates: { Character: { mood: 'nervous', trust_delta: 0 } },
+            character_state_updates: {
+              Character: { mood: 'nervous', trust_delta: 0 },
+            },
           }) +
           this.END_MARKER,
       ].join('\n');
@@ -2696,7 +3258,9 @@ Output ONLY the raw dialogue option(s), one per line, no bullet points, no numbe
         '*Woh tumhari taraf dekhti hai, ek warm muskaan ke saath.*',
         '',
         'Character: "Haan? Kuch kehna tha?"',
-        this.STATE_MARKER + JSON.stringify({ variable_updates: { trust: 1 } }) + this.END_MARKER,
+        this.STATE_MARKER +
+          JSON.stringify({ variable_updates: { trust: 1 } }) +
+          this.END_MARKER,
       ].join('\n');
     }
 

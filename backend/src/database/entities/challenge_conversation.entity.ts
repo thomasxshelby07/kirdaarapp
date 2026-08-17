@@ -47,6 +47,9 @@ export class ChallengeConversationEntity {
   @Column({ type: 'boolean', default: false })
   is_completed: boolean;
 
+  @Column({ type: 'simple-json', nullable: true })
+  current_options?: { text: string; score_delta: number }[];
+
   @CreateDateColumn({ type: 'timestamptz' })
   started_at: Date;
 

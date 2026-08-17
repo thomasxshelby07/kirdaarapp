@@ -1559,11 +1559,11 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        hasChoices ? 'Select an option to continue' : 'Tap one to send it',
+                        hasChoices ? 'Select an option to continue' : 'Story hints & suggestions (for guidance only):',
                         style: const TextStyle(color: Colors.white38, fontSize: 11),
                       ),
                       const SizedBox(height: 10),
-                      // 2-3 tap-to-send options
+                      // Guidance options / hints
                       Column(
                         children: hasChoices
                             ? chat.pendingChoices.map((choice) {
@@ -1595,25 +1595,36 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
                             : chat.activeHints.map((hint) {
                                 return Padding(
                                   padding: const EdgeInsets.only(bottom: 8),
-                                  child: PressableScale(
-                                    pressedScale: 0.97,
-                                    onTap: () {
-                                      _dismissHint(chat);
-                                      chat.selectHint(hint);
-                                      _scrollToBottom();
-                                    },
-                                    child: Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 14),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white.withOpacity(0.05),
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(color: AppTheme.primary.withOpacity(0.25)),
-                                      ),
-                                      child: Text(
-                                        hint,
-                                        style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.4),
-                                      ),
+                                  child: Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withOpacity(0.04),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(color: AppTheme.primary.withOpacity(0.15)),
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        const Padding(
+                                          padding: EdgeInsets.only(top: 2, right: 10),
+                                          child: Icon(
+                                            Icons.arrow_right_rounded,
+                                            color: AppTheme.primary,
+                                            size: 18,
+                                          ),
+                                        ),
+                                        Expanded(
+                                          child: Text(
+                                            hint,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 13.5,
+                                              height: 1.4,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 );
@@ -1690,19 +1701,43 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
           Container(
             margin: const EdgeInsets.only(bottom: 1),
             decoration: BoxDecoration(
-              color: AppTheme.primary.withOpacity(0.1),
+              gradient: RadialGradient(
+                colors: [
+                  AppTheme.primary.withOpacity(0.2),
+                  AppTheme.primary.withOpacity(0.0),
+                ],
+                radius: 0.8,
+              ),
               shape: BoxShape.circle,
               border: Border.all(
-                color: AppTheme.primary.withOpacity(0.25),
-                width: 1.0,
+                color: AppTheme.primary.withOpacity(0.45),
+                width: 1.5,
               ),
+              boxShadow: [
+                BoxShadow(
+                  color: AppTheme.primary.withOpacity(0.15),
+                  blurRadius: 8,
+                  spreadRadius: 1,
+                ),
+              ],
             ),
             child: IconButton(
-              icon: const Icon(Icons.lightbulb_rounded, color: AppTheme.primary, size: 20),
+              icon: ShaderMask(
+                shaderCallback: (bounds) => const LinearGradient(
+                  colors: [AppTheme.primaryLight, AppTheme.secondary],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ).createShader(bounds),
+                child: const Icon(
+                  Icons.lightbulb_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
               onPressed: hasEnded ? null : () => _showHint(chat),
               tooltip: 'Get a Hint',
               padding: const EdgeInsets.all(8),
-              constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+              constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
             ),
           ),
           const SizedBox(width: 8),

@@ -243,7 +243,7 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> {
                   ? _buildReChallengeBar(context, provider)
                   : provider.isSpamLocked
                       ? _buildSpamLockBar(provider)
-                      : _InputBar(controller: _inputController, onSend: _send, isGenerating: provider.isGenerating),
+                      : _OptionsBar(provider: provider, onSend: _scrollToBottom),
             ],
           ),
           if (_showScrollToBottom)
@@ -368,7 +368,7 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> {
                     });
                   },
                   child: const Text(
-                    'RE-CHALLENGE',
+                    'RETRY CHALLENGE',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11.5, letterSpacing: 0.6),
@@ -616,7 +616,7 @@ class _ChallengeBubble extends StatelessWidget {
               color: isUser ? AppTheme.primary.withOpacity(0.15) : AppTheme.userBubble,
               borderRadius: BorderRadius.circular(16),
             ),
-            child: MarkdownText(message.content, style: const TextStyle(color: AppTheme.textHigh, fontSize: 14, height: 1.4)),
+            child: MarkdownText(message.content, style: const TextStyle(color: AppTheme.textHigh, fontSize: 13.5, height: 1.4)),
           ),
           pip,
         ],
@@ -640,7 +640,7 @@ class _StreamingBubble extends StatelessWidget {
         decoration: BoxDecoration(color: AppTheme.userBubble, borderRadius: BorderRadius.circular(16)),
         child: text.isEmpty
             ? const _TypingDots()
-            : MarkdownText(text, style: const TextStyle(color: AppTheme.textHigh, fontSize: 14, height: 1.4)),
+            : MarkdownText(text, style: const TextStyle(color: AppTheme.textHigh, fontSize: 13.5, height: 1.4)),
       ),
     );
   }
@@ -690,53 +690,101 @@ class _TypingDotsState extends State<_TypingDots> with SingleTickerProviderState
   }
 }
 
-class _InputBar extends StatelessWidget {
-  final TextEditingController controller;
+class _OptionsBar extends StatelessWidget {
+  final ChallengeProvider provider;
   final VoidCallback onSend;
-  final bool isGenerating;
 
-  const _InputBar({required this.controller, required this.onSend, required this.isGenerating});
+  const _OptionsBar({required this.provider, required this.onSend});
 
   @override
   Widget build(BuildContext context) {
+    final options = provider.activeOptions;
+    if (options.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: Container(
-                decoration: BoxDecoration(color: AppTheme.surfaceElevated, borderRadius: BorderRadius.circular(24)),
-                child: TextField(
-                  controller: controller,
-                  style: const TextStyle(color: AppTheme.textHigh, fontSize: 14),
-                  decoration: const InputDecoration(
-                    hintText: 'Type your message',
-                    hintStyle: TextStyle(color: AppTheme.textFaint),
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: List.generate(options.length, (idx) {
+            final option = options[idx];
+            final text = option['text']?.toString() ?? '';
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: PressableScale(
+                pressedScale: 0.98,
+                onTap: provider.isGenerating
+                    ? null
+                    : () {
+                        provider.sendMessage(text);
+                        onSend();
+                      },
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: AppTheme.cardBg.withOpacity(0.65),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: AppTheme.primary.withOpacity(0.2),
+                      width: 1.2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.25),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
                   ),
-                  onSubmitted: (_) => onSend(),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          color: AppTheme.primary.withOpacity(0.12),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppTheme.primary.withOpacity(0.35)),
+                        ),
+                        child: Center(
+                          child: Text(
+                            '${idx + 1}',
+                            style: const TextStyle(
+                              color: AppTheme.primary,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          text,
+                          style: const TextStyle(
+                            color: AppTheme.textHigh,
+                            fontSize: 13,
+                            height: 1.4,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppTheme.textFaint,
+                        size: 18,
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            PressableScale(
-              pressedScale: 0.90,
-              onTap: isGenerating ? null : onSend,
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: isGenerating ? null : AppTheme.goldGradient,
-                  color: isGenerating ? AppTheme.surface : null,
-                ),
-                child: Icon(Icons.send_rounded, color: isGenerating ? AppTheme.textFaint : Colors.black, size: 20),
-              ),
-            ),
-          ],
+            );
+          }),
         ),
       ),
     );

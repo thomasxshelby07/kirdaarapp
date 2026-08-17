@@ -97,7 +97,7 @@ class StoryMessageBubble extends StatelessWidget {
             ),
             child: Text(
               item.userText ?? '',
-              style: const TextStyle(color: AppTheme.textHigh, fontSize: 14.5, height: 1.45),
+              style: const TextStyle(color: AppTheme.textHigh, fontSize: 13.5, height: 1.4),
             ),
           ),
 
@@ -234,12 +234,12 @@ class StoryTurnCard extends StatelessWidget {
       child: Text(
         turn.narration,
         textAlign: TextAlign.start,
-        style: const TextStyle(
-          color: AppTheme.narrationText,
+        style: TextStyle(
+          color: AppTheme.textHigh.withOpacity(0.65),
           fontStyle: FontStyle.italic,
-          fontSize: 13.5,
-          height: 1.6,
-          letterSpacing: 0.1,
+          fontSize: 12.5,
+          height: 1.5,
+          letterSpacing: 0.2,
         ),
       ),
     );
@@ -249,7 +249,7 @@ class StoryTurnCard extends StatelessWidget {
 
   Widget _buildDialogueLine(DialogueLine line) {
     final color = _colorForCharacter(line.character);
-    const dialogueStyle = TextStyle(color: AppTheme.textHigh, fontSize: 14.5, height: 1.5, fontWeight: FontWeight.w400);
+    const dialogueStyle = TextStyle(color: AppTheme.textHigh, fontSize: 13.5, height: 1.5, fontWeight: FontWeight.w400);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: RichText(
@@ -258,7 +258,7 @@ class StoryTurnCard extends StatelessWidget {
             TextSpan(
               text: '${line.character}: ',
               style: TextStyle(
-                  color: color, fontWeight: FontWeight.w800, fontSize: 14.5, height: 1.5, letterSpacing: 0.15),
+                  color: color, fontWeight: FontWeight.w800, fontSize: 13.5, height: 1.5, letterSpacing: 0.15),
             ),
             // No wrapping quotes — reads like a real chat message, not a
             // script transcript. The name + colon prefix already makes

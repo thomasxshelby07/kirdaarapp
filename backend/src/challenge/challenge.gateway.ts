@@ -175,6 +175,24 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
       });
       const history = recentDesc.reverse();
 
+      let currentOptions = conversation.current_options || [];
+
+      // First-ever join: post the opening line as the first assistant
+      // message so the transcript reads naturally, same as Story mode's
+      // opening_narrator_prompt turn, and generate initial options.
+      if (totalCount === 0 && challenge.opening_prompt) {
+        await this.messageRepo.save(
+          this.messageRepo.create({
+            challenge_conversation_id: conversation.id,
+            role: 'assistant',
+            content: challenge.opening_prompt,
+          }),
+        );
+        currentOptions = await this.challengeEngine.generateInitialOptions(challenge);
+        conversation.current_options = currentOptions;
+        await this.conversationRepo.save(conversation);
+      }
+
       client.emit('challenge_intro', {
         type: 'challenge_intro',
         challenge_conversation_id: conversation.id,
@@ -192,21 +210,9 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
         character_avatar_url: challenge.character_avatar_url,
         is_completed: conversation.is_completed,
         result: conversation.result,
+        current_options: currentOptions,
         history,
       });
-
-      // First-ever join: post the opening line as the first assistant
-      // message so the transcript reads naturally, same as Story mode's
-      // opening_narrator_prompt turn.
-      if (totalCount === 0 && challenge.opening_prompt) {
-        await this.messageRepo.save(
-          this.messageRepo.create({
-            challenge_conversation_id: conversation.id,
-            role: 'assistant',
-            content: challenge.opening_prompt,
-          }),
-        );
-      }
     } catch (e) {
       this.logger.error('join_challenge failed: ' + e);
       client.emit('error', { message: 'Could not load this challenge right now. Please retry.' });
@@ -298,6 +304,7 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
           updated_coins: result.updatedCoins,
           is_completed: result.isCompleted,
           result: result.result,
+          next_options: result.nextOptions || [],
         });
       },
       onError: (errMessage) => {

@@ -39,6 +39,9 @@ class ChallengeProvider with ChangeNotifier {
 
   String? _errorMessage;
 
+  List<Map<String, dynamic>> _activeOptions = [];
+  List<Map<String, dynamic>> get activeOptions => _activeOptions;
+
   // Mirrors ChatProvider's spam-lock handling (see that file for the full
   // rationale) — server is authoritative via the 'spam_lock' event, this
   // Timer is purely a local 1s countdown for the UI.
@@ -98,6 +101,7 @@ class ChallengeProvider with ChangeNotifier {
       _messagesRemaining = data['messages_remaining'] ?? 10;
       _metricLabel = data['metric_label'] ?? 'Points';
       _completionResult = (data['is_completed'] == true) ? (data['result'] ?? 'active') : 'active';
+      _activeOptions = List<Map<String, dynamic>>.from(data['current_options'] ?? []);
 
       final history = (data['history'] as List<dynamic>? ?? []);
       _messages.clear();
@@ -134,6 +138,7 @@ class ChallengeProvider with ChangeNotifier {
       _isGenerating = false;
       _score = data['score'] ?? _score;
       _messagesRemaining = data['messages_remaining'] ?? _messagesRemaining;
+      _activeOptions = List<Map<String, dynamic>>.from(data['next_options'] ?? []);
 
       if (data['is_completed'] == true) {
         _justCompleted = true;
@@ -172,6 +177,7 @@ class ChallengeProvider with ChangeNotifier {
     _justCompleted = false;
     _completionResult = 'active';
     _score = 0;
+    _activeOptions = [];
     notifyListeners();
 
     _socketService.connect(token);
@@ -184,6 +190,7 @@ class ChallengeProvider with ChangeNotifier {
     _isGenerating = true;
     _streamingText = '';
     _errorMessage = null;
+    _activeOptions = [];
     notifyListeners();
     _socketService.sendMessage(_challengeConversationId!, text);
   }
