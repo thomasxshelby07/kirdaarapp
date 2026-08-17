@@ -286,7 +286,7 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> with SingleTi
                           children: [
                             _AboutChallengeCard(challenge: challenge),
                             const SizedBox(height: 10),
-                            ...provider.messages.map((m) => _ChallengeBubble(message: m)),
+                            ...provider.messages.map((m) => _ChallengeBubble(message: m, progressMetricLabel: challenge.progressMetricLabel)),
                             if (provider.isGenerating)
                               _StreamingBubble(text: provider.streamingText),
                             if (provider.errorMessage != null)
@@ -294,6 +294,8 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> with SingleTi
                                 padding: const EdgeInsets.symmetric(vertical: 8),
                                 child: Text(provider.errorMessage!, style: const TextStyle(color: AppTheme.danger, fontSize: 12)),
                               ),
+                            if (provider.completionResult == 'active' && !provider.isSpamLocked && !provider.isGenerating)
+                              _InlineOptionsCard(provider: provider, onSend: _scrollToBottom),
                           ],
                         ),
                 ),
@@ -301,7 +303,7 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> with SingleTi
                     ? _buildReChallengeBar(context, provider)
                     : provider.isSpamLocked
                         ? _buildSpamLockBar(provider)
-                        : _OptionsBar(provider: provider, onSend: _scrollToBottom),
+                        : const SizedBox.shrink(),
               ],
             ),
           ),
@@ -515,7 +517,7 @@ class _ScoreBar extends StatelessWidget {
                       Icon(Icons.emoji_events_outlined, size: 14, color: color),
                       const SizedBox(width: 6),
                       Text(
-                        '${metricLabel.toUpperCase()}: ',
+                        '${(metricLabel == '%' ? 'Progress' : metricLabel).toUpperCase()}: ',
                         style: const TextStyle(
                           color: AppTheme.textMuted,
                           fontSize: 10.5,
@@ -524,7 +526,7 @@ class _ScoreBar extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '$score/$winScore',
+                        metricLabel == '%' ? '$score%' : '$score/$winScore',
                         style: TextStyle(
                           color: color,
                           fontSize: 14,
@@ -675,7 +677,7 @@ class _AboutChallengeCardState extends State<_AboutChallengeCard> {
                         child: _MiniStat(
                           icon: Icons.emoji_events_rounded,
                           color: AppTheme.primary,
-                          label: 'Win at ${challenge.winScore} ${challenge.progressMetricLabel.toLowerCase()}',
+                          label: challenge.progressMetricLabel == '%' ? 'Win at ${challenge.winScore}%' : 'Win at ${challenge.winScore} ${challenge.progressMetricLabel.toLowerCase()}',
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -737,7 +739,8 @@ class _MiniStat extends StatelessWidget {
 
 class _ChallengeBubble extends StatelessWidget {
   final ChallengeChatMessage message;
-  const _ChallengeBubble({required this.message});
+  final String progressMetricLabel;
+  const _ChallengeBubble({required this.message, required this.progressMetricLabel});
 
   @override
   Widget build(BuildContext context) {
@@ -751,7 +754,7 @@ class _ChallengeBubble extends StatelessWidget {
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
-              '${message.scoreDelta! > 0 ? '+' : ''}${message.scoreDelta} Point',
+              '${message.scoreDelta! > 0 ? '+' : ''}${message.scoreDelta}${progressMetricLabel == '%' ? '%' : ' ${progressMetricLabel}'}',
               style: TextStyle(color: message.scoreDelta! > 0 ? AppTheme.success : AppTheme.danger, fontSize: 10, fontWeight: FontWeight.w700),
             ),
           )
@@ -871,17 +874,17 @@ class _TypingDotsState extends State<_TypingDots> with SingleTickerProviderState
   }
 }
 
-class _OptionsBar extends StatefulWidget {
+class _InlineOptionsCard extends StatefulWidget {
   final ChallengeProvider provider;
   final VoidCallback onSend;
 
-  const _OptionsBar({required this.provider, required this.onSend});
+  const _InlineOptionsCard({required this.provider, required this.onSend});
 
   @override
-  State<_OptionsBar> createState() => _OptionsBarState();
+  State<_InlineOptionsCard> createState() => _InlineOptionsCardState();
 }
 
-class _OptionsBarState extends State<_OptionsBar> {
+class _InlineOptionsCardState extends State<_InlineOptionsCard> {
   Timer? _timer;
   int _timeLeft = 60;
   List<Map<String, dynamic>> _lastOptions = [];
@@ -893,7 +896,7 @@ class _OptionsBarState extends State<_OptionsBar> {
   }
 
   @override
-  void didUpdateWidget(covariant _OptionsBar oldWidget) {
+  void didUpdateWidget(covariant _InlineOptionsCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     _startTimerIfNeeded();
   }
@@ -955,216 +958,190 @@ class _OptionsBarState extends State<_OptionsBar> {
   @override
   Widget build(BuildContext context) {
     final options = widget.provider.activeOptions;
+    if (options.isEmpty || widget.provider.isGenerating) {
+      return const SizedBox.shrink();
+    }
 
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 300),
-      switchInCurve: Curves.easeInOutCubic,
-      switchOutCurve: Curves.easeInOutCubic,
-      transitionBuilder: (child, animation) {
-        return FadeTransition(
-          opacity: animation,
-          child: SizeTransition(
-            sizeFactor: animation,
-            axis: Axis.vertical,
-            axisAlignment: -1.0,
-            child: child,
-          ),
-        );
-      },
-      child: options.isEmpty
-          ? const SizedBox(key: ValueKey('empty_options'), height: 0)
-          : SafeArea(
-              key: const ValueKey('options_list'),
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.of(context).size.height * 0.38,
-                  ),
-                  child: SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    child: Column(
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Timer and Hint Row
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10, left: 4, right: 4),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.alarm_rounded,
+                      size: 14,
+                      color: _timeLeft <= 10 ? AppTheme.danger : AppTheme.primary,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      '${_timeLeft}s remaining',
+                      style: TextStyle(
+                        color: _timeLeft <= 10 ? AppTheme.danger : AppTheme.textMuted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                PressableScale(
+                  onTap: widget.provider.isRequestingHint
+                      ? null
+                      : () {
+                          widget.provider.requestHint(() {
+                            if (widget.provider.activeHint != null) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    widget.provider.activeHint!,
+                                    style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.white),
+                                  ),
+                                  backgroundColor: AppTheme.primary,
+                                  duration: const Duration(seconds: 5),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            }
+                          });
+                        },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primary.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppTheme.primary.withOpacity(0.3)),
+                    ),
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Timer and Hint Row
-                        if (options.isNotEmpty && !widget.provider.isGenerating)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 8, left: 2, right: 2),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Row(
-                                  children: [
-                                    Icon(
-                                      Icons.alarm_rounded,
-                                      size: 14,
-                                      color: _timeLeft <= 10 ? AppTheme.danger : AppTheme.primary,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      '${_timeLeft}s remaining',
-                                      style: TextStyle(
-                                        color: _timeLeft <= 10 ? AppTheme.danger : AppTheme.textMuted,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                PressableScale(
-                                  onTap: widget.provider.isRequestingHint
-                                      ? null
-                                      : () {
-                                          widget.provider.requestHint(() {
-                                            if (widget.provider.activeHint != null) {
-                                              ScaffoldMessenger.of(context).showSnackBar(
-                                                SnackBar(
-                                                  content: Text(
-                                                    widget.provider.activeHint!,
-                                                    style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.white),
-                                                  ),
-                                                  backgroundColor: AppTheme.primary,
-                                                  duration: const Duration(seconds: 5),
-                                                  behavior: SnackBarBehavior.floating,
-                                                ),
-                                              );
-                                            }
-                                          });
-                                        },
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.primary.withOpacity(0.12),
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(color: AppTheme.primary.withOpacity(0.3)),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        if (widget.provider.isRequestingHint)
-                                          const SizedBox(
-                                            width: 10,
-                                            height: 10,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              valueColor: AlwaysStoppedAnimation(AppTheme.primary),
-                                            ),
-                                          )
-                                        else
-                                          const Icon(Icons.lightbulb_outline_rounded, size: 13, color: AppTheme.primary),
-                                        const SizedBox(width: 4),
-                                        const Text(
-                                          'Get Hint',
-                                          style: TextStyle(
-                                            color: AppTheme.primary,
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
+                        if (widget.provider.isRequestingHint)
+                          const SizedBox(
+                            width: 10,
+                            height: 10,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              valueColor: AlwaysStoppedAnimation(AppTheme.primary),
                             ),
-                          ),
-                        ...List.generate(options.length, (idx) {
-                          final option = options[idx];
-                          final text = option['text']?.toString() ?? '';
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 6),
-                            child: PressableScale(
-                              pressedScale: 0.98,
-                              onTap: widget.provider.isGenerating
-                                  ? null
-                                  : () {
-                                      widget.provider.sendMessage(text);
-                                      widget.onSend();
-                                    },
-                               child: ClipRRect(
-                                borderRadius: BorderRadius.circular(14),
-                                child: BackdropFilter(
-                                  filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                                  child: Container(
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withOpacity(0.12),
-                                      borderRadius: BorderRadius.circular(14),
-                                      border: Border.all(
-                                        color: AppTheme.primary.withOpacity(0.25),
-                                        width: 1.2,
-                                      ),
-                                      gradient: LinearGradient(
-                                        colors: [
-                                          AppTheme.primary.withOpacity(0.08),
-                                          Colors.white.withOpacity(0.02),
-                                        ],
-                                        begin: Alignment.topLeft,
-                                        end: Alignment.bottomRight,
-                                      ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black.withOpacity(0.25),
-                                          blurRadius: 10,
-                                          offset: const Offset(0, 3),
-                                        ),
-                                      ],
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Container(
-                                          width: 20,
-                                          height: 20,
-                                          decoration: BoxDecoration(
-                                            color: AppTheme.primary.withOpacity(0.16),
-                                            shape: BoxShape.circle,
-                                            border: Border.all(color: AppTheme.primary.withOpacity(0.4)),
-                                          ),
-                                          child: Center(
-                                            child: Text(
-                                              '${idx + 1}',
-                                              style: const TextStyle(
-                                                color: AppTheme.primary,
-                                                fontSize: 9,
-                                                fontWeight: FontWeight.w900,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        text,
-                                        style: const TextStyle(
-                                          color: AppTheme.textHigh,
-                                          fontSize: 12,
-                                          height: 1.35,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    const Icon(
-                                      Icons.chevron_right_rounded,
-                                      color: AppTheme.textFaint,
-                                      size: 16,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          )
+                        else
+                          const Icon(Icons.lightbulb_outline_rounded, size: 13, color: AppTheme.primary),
+                        const SizedBox(width: 4),
+                        const Text(
+                          'Get Hint',
+                          style: TextStyle(
+                            color: AppTheme.primary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
-                      );
-                        }),
                       ],
                     ),
                   ),
                 ),
-              ),
+              ],
             ),
+          ),
+          // Vertical Options List
+          ...List.generate(options.length, (idx) {
+            final option = options[idx];
+            final text = option['text']?.toString() ?? '';
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: PressableScale(
+                pressedScale: 0.98,
+                onTap: widget.provider.isGenerating
+                    ? null
+                    : () {
+                        widget.provider.sendMessage(text);
+                        widget.onSend();
+                      },
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.03),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: AppTheme.primary.withOpacity(0.2),
+                          width: 1.2,
+                        ),
+                        gradient: LinearGradient(
+                          colors: [
+                            AppTheme.primary.withOpacity(0.08),
+                            Colors.white.withOpacity(0.01),
+                          ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.25),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 20,
+                            height: 20,
+                            decoration: BoxDecoration(
+                              color: AppTheme.primary.withOpacity(0.16),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: AppTheme.primary.withOpacity(0.4)),
+                            ),
+                            child: Center(
+                              child: Text(
+                                '${idx + 1}',
+                                style: const TextStyle(
+                                  color: AppTheme.primary,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              text,
+                              style: const TextStyle(
+                                color: AppTheme.textHigh,
+                                fontSize: 12,
+                                height: 1.35,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            color: AppTheme.textFaint,
+                            size: 16,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }),
+        ],
+      ),
     );
   }
 }

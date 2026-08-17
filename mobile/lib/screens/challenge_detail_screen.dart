@@ -265,7 +265,7 @@ class ChallengeDetailScreen extends StatelessWidget {
                           const SizedBox(height: 8),
                           _HowItWorksLine(
                             number: '3',
-                            text: 'Reach ${challenge.winScore} ${challenge.progressMetricLabel.toLowerCase()} to win. Drop to ${challenge.loseScore} and it\'s over early.',
+                            text: challenge.progressMetricLabel == '%' ? 'Reach ${challenge.winScore}% to win. Drop to ${challenge.loseScore}% and it\'s over early.' : 'Reach ${challenge.winScore} ${challenge.progressMetricLabel.toLowerCase()} to win. Drop to ${challenge.loseScore} and it\'s over early.',
                           ),
                         ],
                       ),

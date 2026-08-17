@@ -165,7 +165,7 @@ class ChallengeModeResultScreen extends StatelessWidget {
                                       ),
                                     ),
                                     Text(
-                                      ' / ${challenge.winScore} ${challenge.progressMetricLabel}',
+                                      challenge.progressMetricLabel == '%' ? '/ ${challenge.winScore}%' : ' / ${challenge.winScore} ${challenge.progressMetricLabel}',
                                       style: const TextStyle(
                                         color: AppTheme.textMuted,
                                         fontSize: 14,

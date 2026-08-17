@@ -294,15 +294,20 @@ export class ChallengeEngineService implements OnModuleInit {
         challenge.character_name,
       );
 
-      // Clamp to the +1 / -1 / 0 scoring model — regardless of what the
-      // model proposed, the same defensive pattern the Story Engine uses
-      // for its own wider variable-delta range.
+      // Clamp logic: Support both legacy points [-1, 1] and percentage [-25, 25] dynamically.
+      const isPercentageScale = challenge.win_score > 10;
+      const minDelta = isPercentageScale ? -25 : -1;
+      const maxDelta = isPercentageScale ? 25 : 1;
+
       const clampedDelta =
         determinedDelta !== null
           ? determinedDelta
-          : Math.max(-1, Math.min(1, Math.round(scoreDelta)));
+          : Math.max(minDelta, Math.min(maxDelta, Math.round(scoreDelta)));
 
-      conversation.score += clampedDelta;
+      conversation.score = Math.max(
+        challenge.lose_score,
+        Math.min(challenge.win_score, conversation.score + clampedDelta),
+      );
       conversation.messages_remaining = Math.max(
         0,
         conversation.messages_remaining - 1,
@@ -311,8 +316,9 @@ export class ChallengeEngineService implements OnModuleInit {
       conversation.last_active = new Date();
       conversation.current_options = nextOptions || [];
 
-      const isObjectiveAchieved = objectiveAchieved === true;
-      if (conversation.score >= challenge.win_score && isObjectiveAchieved) {
+      // A win is achieved when the score reaches the win score.
+      // The score is the single authoritative source of truth for the game completion state.
+      if (conversation.score >= challenge.win_score) {
         conversation.is_completed = true;
         conversation.result = 'win';
       } else if (
@@ -375,6 +381,10 @@ export class ChallengeEngineService implements OnModuleInit {
     conversation: ChallengeConversationEntity,
     recentMessages: ChallengeMessageEntity[],
   ): string {
+    const isPercentageScale = challenge.win_score > 10;
+    const maxDelta = isPercentageScale ? 25 : 1;
+    const minDelta = isPercentageScale ? -25 : -1;
+
     const history = recentMessages
       .map((m) => {
         if (m.role === 'user') {
@@ -383,12 +393,19 @@ export class ChallengeEngineService implements OnModuleInit {
           // Re-serialize the state block for history representation so the model always sees it in context.
           // This avoids the model "forgetting" the marker when history grows.
           const scoreDelta = m.score_delta ?? 0;
-          const dummyOptions = [
-            { text: "Dummy Hinglish option 1", score_delta: 1 },
-            { text: "Dummy Hinglish option 2", score_delta: 0 },
-            { text: "Dummy Hinglish option 3", score_delta: -1 },
-            { text: "Dummy Hinglish option 4", score_delta: 0 }
-          ];
+          const dummyOptions = isPercentageScale
+            ? [
+                { text: "Dummy Hinglish option 1", score_delta: 15 },
+                { text: "Dummy Hinglish option 2", score_delta: 0 },
+                { text: "Dummy Hinglish option 3", score_delta: -15 },
+                { text: "Dummy Hinglish option 4", score_delta: -10 }
+              ]
+            : [
+                { text: "Dummy Hinglish option 1", score_delta: 1 },
+                { text: "Dummy Hinglish option 2", score_delta: 0 },
+                { text: "Dummy Hinglish option 3", score_delta: -1 },
+                { text: "Dummy Hinglish option 4", score_delta: 0 }
+              ];
           const stateJson = JSON.stringify({
             score_delta: scoreDelta,
             objective_achieved: false,
@@ -418,12 +435,22 @@ export class ChallengeEngineService implements OnModuleInit {
     const scoreProgress =
       (conversation.score - challenge.lose_score) / scoreRange; // 0 = at lose edge, 1 = at win edge
     let momentumNote: string;
-    if (scoreProgress >= 0.75) {
-      momentumNote = `The player is close to winning you over — let ${challenge.character_name} feel genuinely closer to convinced/won-over than a few turns ago, without caving completely before the score actually crosses the win line.`;
-    } else if (scoreProgress <= 0.25) {
-      momentumNote = `The player is close to losing this — let ${challenge.character_name} feel more guarded, skeptical, or impatient than a few turns ago, without shutting the conversation down before the score actually crosses the lose line.`;
+    if (isPercentageScale) {
+      if (scoreProgress >= 0.75) {
+        momentumNote = `The player's progress is very high (currently ${conversation.score}%). ${challenge.character_name} should feel genuinely close to being fully convinced, cooperative, or yielding, but still requires one final convincing argument before hitting 100%.`;
+      } else if (scoreProgress <= 0.25) {
+        momentumNote = `The player's progress is dangerously low (currently ${conversation.score}%). ${challenge.character_name} should feel extremely guarded, defensive, impatient, or angry, and is on the verge of shutting down the chat entirely.`;
+      } else {
+        momentumNote = `The player's progress is moderate (currently ${conversation.score}%). ${challenge.character_name} is cautious but actively listening, weighing the facts.`;
+      }
     } else {
-      momentumNote = `The outcome is still genuinely undecided — ${challenge.character_name} should feel neither convinced nor closed off, actively weighing what the player says.`;
+      if (scoreProgress >= 0.75) {
+        momentumNote = `The player is close to winning you over — let ${challenge.character_name} feel genuinely closer to convinced/won-over than a few turns ago, without caving completely before the score actually crosses the win line.`;
+      } else if (scoreProgress <= 0.25) {
+        momentumNote = `The player is close to losing this — let ${challenge.character_name} feel more guarded, skeptical, or impatient than a few turns ago, without shutting the conversation down before the score actually crosses the lose line.`;
+      } else {
+        momentumNote = `The outcome is still genuinely undecided — ${challenge.character_name} should feel neither convinced nor closed off, actively weighing what the player says.`;
+      }
     }
 
     const messagesLeft = conversation.messages_remaining;
@@ -440,12 +467,33 @@ export class ChallengeEngineService implements OnModuleInit {
     // model has to mentally split itself every turn. Falls back to the
     // legacy single scoring_instruction field for challenges created before
     // this split existed and never re-edited since.
-    const scoringRubricBlock =
-      challenge.score_increase_rules || challenge.score_decrease_rules
+    const scoringRubricBlock = isPercentageScale
+      ? `WHEN TO AWARD POSITIVE PROGRESS (score_delta > 0): ${challenge.score_increase_rules || 'The player makes clear, good-faith progress toward the objective, offering solid arguments or proof.'}
+WHEN TO AWARD NEGATIVE PROGRESS (score_delta < 0): ${challenge.score_decrease_rules || 'The player acts defensive, hostile, lies, goes off-topic, or fails to address the question.'}
+WHEN TO AWARD NO PROGRESS (score_delta = 0): neutral, standard questions or exploratory turns.`
+      : (challenge.score_increase_rules || challenge.score_decrease_rules
         ? `WHEN TO AWARD +1 (score_delta = 1): ${challenge.score_increase_rules || 'The player makes clear, good-faith progress toward the objective.'}
 WHEN TO AWARD -1 (score_delta = -1): ${challenge.score_decrease_rules || 'The player is hostile, dishonest, panicked, or actively works against the objective.'}
 WHEN TO AWARD 0 (score_delta = 0): neither of the above — a neutral, filler, or exploratory message that doesn't clearly move the needle either way.`
-        : `SCORING RUBRIC (how to judge the player's LAST message): ${challenge.scoring_instruction || 'Award +1 for good-faith progress toward the objective, -1 for hostile/dishonest/counterproductive messages, 0 for neutral ones.'}`;
+        : `SCORING RUBRIC (how to judge the player's LAST message): ${challenge.scoring_instruction || 'Award +1 for good-faith progress toward the objective, -1 for hostile/dishonest/counterproductive messages, 0 for neutral ones.'}`);
+
+    const scoringDisciplineBlock = isPercentageScale
+      ? `SCORING DISCIPLINE (STRICT PACING):
+- You must evaluate the player's LAST message objectively based on the SCORING RUBRIC above.
+- Progress is earned SLOWLY. Award 0 delta for normal, safe, or exploratory statements.
+- Award positive delta (+10 to +20) ONLY when the player choice successfully extracts a key fact or forces the character to disclose details.
+- Award negative delta (-10 to -20) ONLY when the player choice makes a clear error, acts hostile, or takes a major risk.
+- The player will win immediately once the score reaches 100%. The suspect must keep the secret guarded, revealing only minor clues at 30-70 progress, and the FULL revelation of the truth ONLY when progress reaches 100%.`
+      : `SCORING DISCIPLINE:
+- Evaluate the player's LAST message objectively based on the SCORING RUBRIC above.
+- Award 0 for standard turns. Do not award points on every turn.
+- Award +1 ONLY if the player's last message makes a genuinely strong, convincing, or strategic move.
+- Award -1 ONLY if the player makes a clear mistake, shows hostility, or takes a major risk.
+- The challenge is won when the score reaches ${challenge.win_score}. The character must keep the secret guarded, and ONLY reveal the full truth when the score actually reaches ${challenge.win_score}.`;
+
+    const optionDeltasExample = isPercentageScale
+      ? `{"text": "Option 1 (Best)", "score_delta": 15}, {"text": "Option 2 (Neutral)", "score_delta": 0}, {"text": "Option 3 (Risk)", "score_delta": -15}, {"text": "Option 4 (Secondary)", "score_delta": -10}`
+      : `{"text": "Option 1 (Best)", "score_delta": 1}, {"text": "Option 2 (Neutral)", "score_delta": 0}, {"text": "Option 3 (Risk)", "score_delta": -1}, {"text": "Option 4 (Secondary)", "score_delta": 0}`;
 
     const isMultiple = challenge.character_name.includes('&') || 
                        challenge.character_name.toLowerCase().includes(' and ') || 
@@ -481,24 +529,20 @@ MOMENTUM: ${momentumNote}${pressureNote ? `\nPACING: ${pressureNote}` : ''}
 CONVERSATION SO FAR:
 ${history}
 
-SCORING DISCIPLINE: Evaluate the player's LAST message objectively based on the SCORING RUBRIC above:
-- Award 0 for most standard turns. Scoring should be balanced and disciplined; do not award points on every single turn. For all ordinary, conversational, or exploratory statements/questions, award 0.
-- Award +1 ONLY if the player's last message makes a genuinely strong, convincing, empathetic, or highly strategic move that directly advances their goal.
-- Award -1 ONLY if the player's last message makes a clear mistake, shows hostility, acts counterproductively, or takes a major risk.
-
-OBJECTIVE RESOLUTION: You must track whether the player has actually resolved, discovered, or achieved the target objective of the challenge (e.g., getting the license plate number, extracting the secret confession, etc.). The challenge is won ONLY if they reach the winning score AND fully resolve this core objective. If they are close or friendly but haven't actually completed the core task, do NOT set objective_achieved to true.
+${scoringDisciplineBlock}
 
 MANDATORY — every single reply, with no exceptions, must end with this exact block on its own new line, after your in-character reply and nothing else after it:
-${this.STATE_MARKER}{"score_delta": <integer, -1, 0, or 1 based on the player's last message>, "objective_achieved": <boolean, true if the player has fully achieved the core objective of the challenge by now, false otherwise>, "next_options": [{"text": "first-person Hinglish option under 15 words", "score_delta": <integer, -1, 0, or 1>}]}${this.END_MARKER}
+${this.STATE_MARKER}{"score_delta": <integer, score delta based on the player's last message>, "objective_achieved": <boolean, true if progress reaches ${challenge.win_score}, false otherwise>, "next_options": [{"text": "first-person Hinglish option under 15 words", "score_delta": <integer>}]}${this.END_MARKER}
 
 Example of a valid assistant response:
 "Bhai, tum sach keh rahe ho toh yahan khade hokar behas kyun kar rahe ho? Mujhe poora yakeen hai ki tum mujhe phasane ki koshish kar rahe ho.
-${this.STATE_MARKER}{\"score_delta\": 0, \"objective_achieved\": false, \"next_options\": [{\"text\": \"Main sach keh raha hoon, tum meri baat mano.\", \"score_delta\": 1}, {\"text\": \"Accha, toh tum abhi bhi jhooth bologe?\", \"score_delta\": -1}, {\"text\": \"Hum yahan tumhari madad karne aaye hain.\", \"score_delta\": 0}, {\"text\": \"Agar main phasana chahta, toh abhi tak arrest kar chuka hota.\", \"score_delta\": 1}]}${this.END_MARKER}"
+${this.STATE_MARKER}{\"score_delta\": 0, \"objective_achieved\": false, \"next_options\": [${optionDeltasExample}]}${this.END_MARKER}"
+
 The "next_options" array MUST contain exactly 4 options. Make sure the options are realistic, highly confusing, and subtle (the "correct" choice isn't immediately obvious, making it a true mind game). Each option must represent one of these archetypes in Hinglish:
-1. Best Option (+1 score_delta): Empathetic, logical, or highly strategic. Directly advances the objective.
-2. Neutral Option (0 score_delta): Safe, passive, or exploratory. Keeps the status quo.
-3. Risk / Hostile Option (-1 score_delta): Confrontational, impatient, or overly defensive. Regresses progress.
-4. Creative / Pivot Option (0 or +1 or -1 score_delta): An unconventional angle (e.g., humor, distraction, or a bold claim).
+1. Best Option: Empathetic, logical, or highly strategic. Directly advances the objective.
+2. Neutral Option: Safe, passive, or exploratory. Keeps the status quo.
+3. Risk / Hostile Option: Confrontational, impatient, or overly defensive. Regresses progress.
+4. Creative / Pivot Option: An unconventional angle (e.g., humor, distraction, or a bold claim).
 CRITICAL WARNING (PREVENT EASY/OBVIOUS CHOICES): Do NOT make the options 'odd-even' (meaning do not make incorrect options obviously silly, repetitive, off-topic, or cartoonishly hostile while the correct option is the only sensible one). ALL 4 options must look highly relevant, natural, and deceptively reasonable, so that a player cannot tell which is the correct one just by reading them out of context. The correct choice must depend entirely on the specific nuances of ${challenge.character_name}'s current mood, tone, and situation. Avoid making options look like generic templates, and never repeat options. Do not explain the choices.
 CRITICAL RULE FOR OPTIONS RELEVANCE: Every option in "next_options" must be a direct first-person reply that directly references or responds to the SPECIFIC content of the character's last reply (the one you just wrote in this turn). Do NOT generate generic fallback options. The options must be highly context-specific, continuation paths that feel like a real, natural response to the character's last statement in this exact situation.`;
   }

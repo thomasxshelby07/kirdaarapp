@@ -1214,11 +1214,11 @@ TITLE / ABOUT / WORLD / OBJECTIVE / SCORING:
 - objective: the measurable goal — "Convince the driver to let you out", "Prove your innocence", etc.
 - objective_category: tag for filtering (e.g. negotiation, escape, persuasion, mystery, trust, argument).
 - opening_prompt: the opening message(s) that start the conversation (e.g. "*Gaadi ek sunsaan gali mein mud jaati hai...*").
-- score_increase_rules: a specific, detailed rubric of the exact player actions, arguments, or strategic choices that earn +1 point in this challenge. You must specify 3-4 concrete in-scenario examples (e.g. "Staying calm and suggesting a compromise like paying the deposit in parts", "Offering to show receipts or concrete proof of transaction"). Keep it focused strictly on when to award +1, written in clear Hinglish.
-- score_decrease_rules: a specific, detailed rubric of the exact player mistakes, lies, or aggressive tone shifts that deduct -1 point in this challenge. You must specify 3-4 concrete, challenge-specific mistakes (e.g. "Lying about having paid the rent when confronted with bank statements", "Threatening legal action too early or using aggressive language"). Keep it focused strictly on when to deduct -1, written in clear Hinglish.
-- win_score: typical target is 3.
-- lose_score: typical target is -5.
-- progress_metric_label: Choose a highly specific, challenge-appropriate metric name matching the objective (e.g. "Evidence" for detective work, "Suspicion" for cover-ups/stealth, "Trust" for negotiation/persuasion, "Agreement" for landlord/business disputes, or "Points" as a fallback). Under no circumstances default all challenges to "Trust" or "Points"; make it dynamic and aligned with the scenario.
+- score_increase_rules: a specific, detailed rubric of the exact player actions, arguments, or strategic choices that earn positive progress (typically +15% or +20%) in this challenge. You must specify 3-4 concrete in-scenario examples (e.g. "Staying calm and suggesting a compromise like paying the deposit in parts", "Offering to show receipts or concrete proof of transaction"). Written in clear Hinglish.
+- score_decrease_rules: a specific, detailed rubric of the exact player mistakes, lies, or aggressive tone shifts that cause negative progress (typically -10% or -15%) in this challenge. You must specify 3-4 concrete, challenge-specific mistakes (e.g. "Lying about having paid the rent when confronted with bank statements", "Threatening legal action too early or using aggressive language"). Written in clear Hinglish.
+- win_score: must be exactly 100 (representing 100% cooperation or progress toward the goal).
+- lose_score: must be exactly 0 (representing 0% cooperation, causing early failure).
+- progress_metric_label: must be exactly "%" (the percent symbol), which binds the challenge to a premium 0-100% progress gauge in the UI.
 - cost_per_message: defaults to 9.
 - max_messages: defaults to 10.
 
