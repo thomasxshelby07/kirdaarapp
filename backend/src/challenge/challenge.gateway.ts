@@ -241,7 +241,7 @@ export class ChallengeGateway
         score: conversation.score,
         win_score: challenge.win_score,
         lose_score: challenge.lose_score,
-        turn_timer_seconds: challenge.turn_timer_seconds || 30,
+        turn_timer_seconds: challenge.turn_timer_seconds || 60,
         metric_label: challenge.progress_metric_label || 'Points',
         messages_remaining: conversation.messages_remaining,
         character_name: challenge.character_name,
@@ -382,6 +382,34 @@ export class ChallengeGateway
       this.logger.error('request_hint failed: ' + e);
       client.emit('error', {
         message: 'Could not get hint right now. Please retry.',
+      });
+    }
+  }
+
+  @SubscribeMessage('challenge_timeout')
+  async handleChallengeTimeout(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { challenge_conversation_id: string },
+  ) {
+    const userId = client.data.userId;
+    if (!userId) return;
+
+    try {
+      const result = await this.challengeEngine.handleTimeout(
+        data.challenge_conversation_id,
+        userId,
+      );
+      client.emit('challenge_timeout_response', {
+        challenge_conversation_id: data.challenge_conversation_id,
+        messages_remaining: result.messagesRemaining,
+        is_completed: result.isCompleted,
+        result: result.result,
+        next_options: result.nextOptions || [],
+      });
+    } catch (e) {
+      this.logger.error('challenge_timeout failed: ' + e);
+      client.emit('error', {
+        message: 'Could not handle timeout right now. Please retry.',
       });
     }
   }

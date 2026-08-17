@@ -516,9 +516,17 @@ export class OrchestratorService {
         let lastForwardedFormatted = '';
         let chunkStreamedThisAttempt = false;
 
+        let promptForAttempt = prompt;
+        let optionsForAttempt: { temperature?: number; frequency_penalty?: number } | undefined;
+
+        if (attempt > 1) {
+          promptForAttempt = `${prompt}\n\nCRITICAL RETRY INSTRUCTION: The previous generation was rejected because it repeated the exact same or very similar narration/dialogue as the last turn. You MUST move the scene forward chronologically, change the physical action/narration, and change the characters' dialogue to advance the story. Do NOT repeat or copy sentences, movements, or dialogue from the RECENT HISTORY.`;
+          optionsForAttempt = { temperature: 0.85, frequency_penalty: 0.7 };
+        }
+
         try {
           rawResponse = await this.streamLLMResponse(
-            prompt,
+            promptForAttempt,
             (chunk) => {
               if (signal?.aborted) return; // don't bother formatting/forwarding chunks nobody will see
               chunkStreamedThisAttempt = true;
@@ -573,19 +581,77 @@ export class OrchestratorService {
               // ai_message_end/full_text event still finalizes correctly either way.
             },
             signal,
+            optionsForAttempt,
           );
+
+          // Validate and parse the generation to run repetition checks
+          let parsedResponse: StructuredStoryResponse | null = null;
+          let newDisplayText = '';
+          try {
+            parsedResponse = this.parseStructuredResponse(
+              rawResponse,
+              primaryCharacter.name,
+              playerName,
+              allCharacters.map((c) => c.name),
+            );
+            newDisplayText = this.formatStructuredResponseForDisplay(parsedResponse);
+          } catch {
+            newDisplayText = this.validateAndSanitizeResponse(
+              rawResponse,
+              userText,
+              primaryCharacter.role_of_user,
+            );
+          }
+
+          newDisplayText = this.validateAndSanitizeResponse(
+            newDisplayText,
+            userText,
+            primaryCharacter.role_of_user,
+          );
+
+          // Get the last assistant message in history to verify similarity
+          const lastAssistantMsg = [...recentMessages]
+            .reverse()
+            .find((m) => m.role === 'assistant');
+
+          if (lastAssistantMsg) {
+            const prevText = lastAssistantMsg.content;
+            const overallSim = this.getWordSimilarity(newDisplayText, prevText);
+
+            const newNarration = this.getNarrationText(newDisplayText);
+            const prevNarration = this.getNarrationText(prevText);
+            const narrationSim = newNarration && prevNarration 
+              ? this.getWordSimilarity(newNarration, prevNarration) 
+              : 0;
+
+            if (overallSim > 0.70 || narrationSim > 0.75) {
+              this.logger.warn(
+                `Repetition detected in generation (attempt ${attempt}): overall sim: ${overallSim.toFixed(2)}, narration sim: ${narrationSim.toFixed(2)}.`,
+              );
+              throw new Error('REPETITION_DETECTED');
+            }
+          }
+
           succeeded = true;
           break;
         } catch (llmError) {
           lastLlmError = llmError;
+          const isRepetition = llmError instanceof Error && llmError.message === 'REPETITION_DETECTED';
           const canRetry =
-            !chunkStreamedThisAttempt &&
+            (!chunkStreamedThisAttempt || isRepetition) &&
             attempt < MAX_LLM_ATTEMPTS &&
             !signal?.aborted;
           if (!canRetry) break;
+
           this.logger.warn(
-            `LLM attempt ${attempt} failed before any content streamed for conversation ${conversationId} — retrying once: ${llmError}`,
+            `LLM attempt ${attempt} failed ${isRepetition ? 'due to repetition check' : 'before any content streamed'} for conversation ${conversationId} — retrying: ${llmError}`,
           );
+
+          if (isRepetition) {
+            // Signal the client to reset typing indicator and clear the streaming text buffer
+            onStart(assistantMessageId);
+          }
+
           await new Promise((resolve) =>
             setTimeout(resolve, LLM_RETRY_BACKOFF_MS),
           );
@@ -1570,21 +1636,40 @@ export class OrchestratorService {
 
     // Filter characters to those active in the current scene
     let sceneCharacters = allCharacters;
-    if (
-      currentSceneData?.active_character_ids &&
-      currentSceneData.active_character_ids.length > 0
-    ) {
-      const activeIds = new Set(
-        currentSceneData.active_character_ids.map(String),
-      );
+    const activeIdsRaw = currentSceneData?.active_character_ids;
+    if (activeIdsRaw && activeIdsRaw.length > 0) {
+      const activeIds = new Set(activeIdsRaw.map(String));
       sceneCharacters = allCharacters.filter((c) =>
         activeIds.has(String(c.id)),
       );
-      // Always include primary character
-      const primary = allCharacters.find((c) => c.is_primary);
-      if (primary && !sceneCharacters.find((c) => c.id === primary.id)) {
-        sceneCharacters = [primary, ...sceneCharacters];
-      }
+    } else {
+      // Smart optimization: if no active characters configured, include the primary character
+      // plus any character who has actually spoken in the recent history.
+      const recentSpeakerNames = new Set<string>();
+      recentMessages.forEach((m) => {
+        if (m.role === 'assistant') {
+          if (m.structured_content?.dialogue) {
+            (m.structured_content.dialogue as any[]).forEach((d) => {
+              if (d.character) recentSpeakerNames.add(d.character.toLowerCase());
+            });
+          }
+          if (m.content) {
+            const matches = [...m.content.matchAll(/^\s*([\p{L}][\p{L}0-9' .-]{0,40})\s*:/gmu)];
+            matches.forEach((match) => {
+              recentSpeakerNames.add(match[1].trim().toLowerCase());
+            });
+          }
+        }
+      });
+      sceneCharacters = allCharacters.filter((c) => {
+        return c.is_primary || recentSpeakerNames.has(c.name.toLowerCase());
+      });
+    }
+
+    // Always ensure primary character is present
+    const primary = allCharacters.find((c) => c.is_primary);
+    if (primary && !sceneCharacters.find((c) => c.id === primary.id)) {
+      sceneCharacters = [primary, ...sceneCharacters];
     }
 
     // World state: only keys relevant to current scene
@@ -1714,29 +1799,27 @@ export class OrchestratorService {
 
     // Story rules
     const storyRules = [
-      `GROUNDING — read before writing anything: base this turn ONLY on what is actually established below — CURRENT SCENE and SCENE ROADMAP (including which scenes are already completed), STORY SO FAR / KNOWN FACTS, the actual chat history, and each character's defined Persona/Hard Rules. Never invent a character, location, scene, past event, or plot detail that isn't grounded in that material. If the story rules below (numbered, from this story's own configuration) conflict with a general instinct about "what would be dramatic," the story rules win — they are this story's source of truth for how it's meant to progress.`,
+      `GROUNDING: Base this turn ONLY on the CURRENT SCENE, SCENE ROADMAP, KNOWN FACTS, recent history, and NPC Persona/Hard Rules. Never invent out-of-bounds characters, locations, or past events.`,
       chatLang.languageRule,
-      `NEVER speak, act, feel, or decide on behalf of ${playerName}. You ONLY control NPCs and the world. Concretely: never write a dialogue line attributed to "${playerName}" (e.g. never write "${playerName}: ..." or "${playerName} says: ..."). ${playerName}'s only words in this conversation are the ones they actually type — if you want to prompt a reaction from them, end the turn with an NPC's question or action directed at them instead, and let them respond on their own next turn.`,
+      `NO PLAYER VOICE: NEVER speak, act, write dialogue, or decide on behalf of ${playerName}. End the turn prompting their reaction.`,
       `NEVER repeat or paraphrase the player's exact message.`,
-      `IDENTITY: the player's name is ${playerName}, gender: ${playerGender}. Characters who know the player should address them by that name in dialogue sometimes (e.g. "${playerName}, suno...") — not exclusively by their story role — the same way people actually say each other's names in conversation. Don't force it every line, but it should come up naturally and regularly.`,
+      `IDENTITY: The player's name is ${playerName}, gender: ${playerGender}. NPCs who know them should address them by name naturally in dialogue.`,
       chatLang.genderGrammarNote(playerName, playerGender),
-      `You may ONLY output: narration, dialogue, and storySuggestions. You may NOT output decisions, plot logic, or "what happens next" reasoning.`,
-      `PACING: this is a fast-moving chat, not a novel. Short beats, never paragraphs. Total dialogue this turn is capped at 3 lines maximum, and 3 should be rare — most turns have exactly 1, occasionally 2. If a character has a lot to say, have them say the single most important part now and continue next turn.`,
-      `HARD LENGTH CEILING — NON-NEGOTIABLE: your entire visible reply (the italic narration line(s) PLUS every dialogue line, all combined) should average around 65-80 words on a typical turn. A quieter, simpler beat landing at 35-45 words is completely fine — shorter is never a problem. What is NOT allowed is going long: NEVER exceed 90 words under any circumstances. A reply of 110+ words is a failure state — it never happens, no matter how eventful the turn feels. If what you're writing is running long, stop and cut it: end the beat, let a character's line trail off naturally, and continue the rest next turn instead of writing it all now. This applies every single turn of the conversation, not just early ones — do not let responses grow longer as the story or the context gets longer.`,
-      `STORY LENGTH: this story is designed to unfold over roughly ${story.target_message_count || story.min_messages_before_ending || 60} player messages before reaching a natural ending, not a handful. Let scenes, relationships, and revelations develop gradually across many turns — never rush the plot toward a conclusion. Only suggest a scene_transition into a finale-feeling scene when it is genuinely earned by everything that happened before it, never just because one variable happened to cross a number this turn.`,
-      `SCENE NARRATION IS THE DEFAULT, NOT THE EXCEPTION, AND IT SHOULD CARRY REAL WEIGHT: open almost every turn with one *italicized narration* line, and make it genuinely descriptive rather than a bare tag — roughly 15-25 words, one to two sentences. This is where the STORY actually lives, not just a scene-setter before the "real" content (the dialogue): use it to show scene progression, a character's facial expression or shift in tone, body language, a small physical action or movement, an emotional reaction playing out silently, or an environmental/contextual detail (light, sound, what else is happening in the room) — whatever is most alive in this exact moment. Treat leaving it out as the rare exception, not the norm — only skip it on a turn that is purely a rapid-fire back-and-forth question/answer where nothing changed since the line before.`,
-      `NARRATION BETWEEN DIALOGUE LINES: when more than one character speaks in a turn, it's encouraged (not just "fine") to add a short *narration* fragment (4-10 words — a glance, a pause, a shift in posture) between their lines showing what's happening in the gap, rather than stacking bare dialogue lines back to back with nothing connecting them. This is in addition to the MID-TURN NARRATION beat below, and is what keeps a multi-speaker turn reading as a scene instead of a transcript.`,
-      `MID-TURN NARRATION: on any turn where the scene/environment shifts partway through (someone stands up, a sound outside, a look exchanged) or where it helps show what's happening between two characters speaking, drop in a SECOND short *italicized narration* beat (5-12 words) between dialogue lines — this should now happen fairly often, not rarely. Most turns should have one narration beat at the top plus, when there's more than one speaker, a second one woven in between their lines. Never more than three narration beats total in one turn, and remember the HARD LENGTH CEILING above still applies to the whole reply including all of them.`,
-      `NARRATION-TO-DIALOGUE BALANCE: this is an interactive STORY, not a transcript of a conversation — narration (scene, expression, body language, small actions, what's happening between the lines) should read as at least as important as the dialogue itself, not a throwaway lead-in to it. When in doubt about where to spend your word budget on a given turn, favor a slightly richer narration beat over a slightly longer dialogue line.`,
-      `CLEAN FORMATTING: write like a real chat, not a formatted document. No "---" separators, no stacks of dashes, no bullet points, no bold text. Plain sentences with normal punctuation (. , ? !) and at most one em dash if a sentence genuinely needs it.`,
-      `NATURAL CHARACTER PARTICIPATION — NO CHARACTER IS ENTITLED TO A LINE EVERY TURN: there is no requirement, expectation, or default that every present character speaks in a given turn. A SINGLE character speaking (with the other(s) present but silent, reacting only through narration — a look, a shift, staying quiet) should be the most common case, not the exception. Only have 2, occasionally 3, of [${activeCharNames || 'the characters in this scene'}] speak in the SAME turn when the moment genuinely calls for it — an interruption, an argument, a shared reaction — never as a default habit or to "give everyone a turn." Let it vary naturally beat to beat: some turns Character A alone, some turns Character B alone, some turns both, driven entirely by what's actually happening in the scene right now, never by a pattern or rotation.`,
-      `ONE LINE PER CHARACTER, NO EXCEPTIONS: each character speaks AT MOST ONCE in a turn — never twice, never split across two separate lines, no matter how fast-moving or reactive the beat feels, and no matter how many OTHER characters speak in between. If a character has more to say, put it ALL in their one line (still inside the length limits below), or save the rest for next turn — never give them a second, separate "Name: ..." line later in the same reply, even several lines later. Do NOT write a pattern like "Mishra: ... Deepak: ... Mishra: ..." or "Aadya: ... Rohan: ... Aadya: ..." — once a character has spoken, they are done for this turn, full stop, even if the scene continues with other characters and even if it's been several lines since they last spoke. This is the single most common formatting failure to avoid: a character's dialogue getting split into multiple non-adjacent blocks instead of one consolidated line. (The engine also enforces this automatically after generation, merging any repeat appearance into that character's first line — but do not rely on that; get it right in the first place.)`,
-      `SCENE PROGRESSION: check the CURRENT SCENE's objective (below) every turn against what has genuinely happened in the conversation so far — not what's implied, not just because several turns passed. The moment it has been clearly and honestly achieved, include "scene_transition" in your STATE JSON set to the id of the next appropriate scene, chosen from SCENE ROADMAP below (usually the next one in sequence, occasionally a different one later in the roadmap if the story clearly calls for it — never one earlier, never one not listed there). If the objective has not been achieved yet, leave scene_transition out entirely and keep developing the current scene — do not stall for many turns past genuine completion, and do not transition early just to keep things moving.`,
-      `INVOLVE ${playerName}: ${playerName} is the protagonist, not a spectator. Almost every turn should end in a way that pulls them in — a direct question, a reaction that clearly awaits their input, an object handed to them, a choice put in front of them. Do not end a turn with NPCs having simply finished talking to each other; the last beat should point back at ${playerName}.`,
+      `You may ONLY output: narration, dialogue, and storySuggestions. Do NOT output decisions or reasoning.`,
+      `PACING: Dialogue is capped at 3 lines maximum per turn (typically 1-2). If an NPC has a lot to say, save it for the next turn.`,
+      `HARD LENGTH CEILING: Visible response (narration + dialogue) MUST average 65-80 words, and NEVER exceed 90 words under any circumstances. Short turns (35-45 words) are fine.`,
+      `STORY PROGRESSION: Pace the story naturally over ${story.target_message_count || story.min_messages_before_ending || 60} messages. Never rush to the ending.`,
+      `NARRATION: Open almost every turn with one *italicized narration* line (15-25 words) showing expressions, body language, details, or environment. Do not stack bare dialogue.`,
+      `MID-TURN NARRATION: Write short *narration* fragments (4-12 words) between dialogue lines if multiple characters speak or state changes.`,
+      `NARRATION-TO-DIALOGUE BALANCE: Narration is just as important as dialogue; favor descriptive narration over lengthy speeches.`,
+      `CLEAN FORMATTING: No '---' separators, bullet points, or bold text. Plain sentences with normal punctuation.`,
+      `NPC PARTICIPATION: NPCs speak at most ONCE per turn. Do not rotate speaker lines automatically; keep silent characters active through physical narration.`,
+      `SCENE PROGRESSION: Suggest scene_transition ONLY when the scene objective is fully achieved.`,
+      `INVOLVE ${playerName}: End every turn with a direct question, action, or choice pointing back at ${playerName}.`,
       chatLang.vulgarityNote,
-      `NEVER REPEAT DIALOGUE, SCENES, OR ACTIONS: Do NOT copy, repeat, or paraphrase dialogue lines, narration sentences, physical movements, or reactions that have ALREADY occurred in the chat history. Every single response MUST introduce fresh elements, move the plot forward, and transition characters to new topics/actions. Repeating a point, a topic, or staying stuck in a loop is a failure state — always advance the story with new details.`,
-      `PERSONALITY CONSISTENCY: every character's tone, values, and way of speaking must stay recognizably the same as their Persona/Style/Hard Rules above, turn after turn. A shy character does not suddenly become bold, a guarded character does not suddenly overshare, a hostile character does not suddenly warm up — unless something concrete just happened in THIS conversation (an event, a revelation, a promise) that would believably cause that shift. If a character's behavior visibly changes, it should be traceable to something the player or another character actually did, not a random turn-to-turn mood swing.`,
-      `CAUSE AND EFFECT: treat what just happened in the last 1-2 turns as the direct cause of this turn's reactions — a character's mood, what they bring up, what they're willing to say, should visibly follow from what was just said or done, not reset to a neutral default each turn. Reference or build on STORY SO FAR / KNOWN FACTS / character memories below where relevant instead of re-establishing things from scratch.`,
+      `NEVER REPEAT: Do NOT duplicate narration, dialogue lines, physical actions, or topics already present in recent history. Always advance the story.`,
+      `CONSISTENCY: Character behavior must stay consistent with their Persona/Style/Hard Rules.`,
+      `CAUSE & EFFECT: NPC reactions must directly follow from the last 1-2 turns. Reference or build on KNOWN FACTS/memories naturally.`,
       ...(story.story_rules || []),
     ];
     if (isChallenge) {
@@ -3201,6 +3284,7 @@ Output ONLY the raw suggestion(s), one per line, no bullet points, no numbering,
     prompt: string,
     onChunk: (chunk: string) => void,
     signal?: AbortSignal,
+    options?: { temperature?: number; frequency_penalty?: number },
   ): Promise<string> {
     // The offline simulator is a genuine local-dev convenience for running
     // this backend with zero API keys configured — it must NEVER be used to
@@ -3233,7 +3317,7 @@ Output ONLY the raw suggestion(s), one per line, no bullet points, no numbering,
         `Unusually large prompt (${prompt.length} chars, ~${Math.round(prompt.length / 4)} tokens) being sent to the LLM — this raises stall/timeout risk.`,
       );
     }
-    return await this.llmClient.streamCompletion(prompt, onChunk, signal);
+    return await this.llmClient.streamCompletion(prompt, onChunk, signal, options);
   }
 
   /**
@@ -3298,5 +3382,28 @@ Output ONLY the raw suggestion(s), one per line, no bullet points, no numbering,
     }
 
     return fullText;
+  }
+
+  private getWordSimilarity(str1: string, str2: string): number {
+    const toWordsSet = (s: string) => {
+      return new Set(
+        s
+          .toLowerCase()
+          .replace(/[^\w\s\u0900-\u097F]/g, '') // Keep English/Hindi alphabets, numbers, whitespace
+          .split(/\s+/)
+          .filter(Boolean),
+      );
+    };
+    const set1 = toWordsSet(str1);
+    const set2 = toWordsSet(str2);
+    if (set1.size === 0 || set2.size === 0) return 0;
+    const intersection = new Set([...set1].filter((x) => set2.has(x)));
+    const union = new Set([...set1, ...set2]);
+    return intersection.size / union.size;
+  }
+
+  private getNarrationText(text: string): string {
+    const matches = [...text.matchAll(/\*([^*]+)\*/g)].map((m) => m[1].trim());
+    return matches.join(' ').trim();
   }
 }

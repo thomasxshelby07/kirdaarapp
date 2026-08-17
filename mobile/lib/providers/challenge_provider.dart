@@ -42,7 +42,7 @@ class ChallengeProvider with ChangeNotifier {
   int _comboStreak = 0;
   String? _activeHint;
   bool _isRequestingHint = false;
-  int _turnTimerSeconds = 30;
+  int _turnTimerSeconds = 60;
   int get turnTimerSeconds => _turnTimerSeconds;
 
   List<Map<String, dynamic>> _activeOptions = [];
@@ -200,6 +200,19 @@ class ChallengeProvider with ChangeNotifier {
       notifyListeners();
     });
 
+    _socketService.onTimeoutResponse((data) {
+      _messagesRemaining = data['messages_remaining'] ?? _messagesRemaining;
+      _activeOptions = List<Map<String, dynamic>>.from(data['next_options'] ?? []);
+      _isGenerating = false;
+
+      if (data['is_completed'] == true) {
+        _justCompleted = true;
+        _completionResult = data['result'] ?? 'active';
+      }
+
+      notifyListeners();
+    });
+
     _socketService.joinChallenge(challenge.id);
   }
 
@@ -230,6 +243,15 @@ class ChallengeProvider with ChangeNotifier {
     _activeOptions = [];
     notifyListeners();
     _socketService.sendMessage(_challengeConversationId!, text);
+  }
+
+  void sendTimeout() {
+    if (_challengeConversationId == null || _isGenerating) return;
+    _isGenerating = true;
+    _errorMessage = null;
+    _activeOptions = [];
+    notifyListeners();
+    _socketService.sendTimeout(_challengeConversationId!);
   }
 
   void disconnect() {

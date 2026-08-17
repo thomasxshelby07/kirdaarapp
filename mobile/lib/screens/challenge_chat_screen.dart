@@ -28,7 +28,6 @@ class ChallengeChatScreen extends StatefulWidget {
 }
 
 class _ChallengeChatScreenState extends State<ChallengeChatScreen> with SingleTickerProviderStateMixin {
-  final TextEditingController _inputController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   bool _joined = false;
   bool _showScrollToBottom = false;
@@ -39,6 +38,7 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> with SingleTi
   late Animation<double> _shakeAnimation;
   bool _showLossFlash = false;
   int? _lastScore;
+  int? _lastOptionsCount;
 
   void _scrollListener() {
     if (!_scrollController.hasClients) return;
@@ -83,7 +83,6 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> with SingleTi
   @override
   void dispose() {
     _scrollController.removeListener(_scrollListener);
-    _inputController.dispose();
     _scrollController.dispose();
     _shakeController.dispose();
     super.dispose();
@@ -101,16 +100,6 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> with SingleTi
         }
       });
     });
-  }
-
-  void _send() {
-    final provider = context.read<ChallengeProvider>();
-    if (provider.isGenerating || provider.isSpamLocked) return;
-    final text = _inputController.text.trim();
-    if (text.isEmpty) return;
-    provider.sendMessage(text);
-    _inputController.clear();
-    _scrollToBottom();
   }
 
   @override
@@ -139,19 +128,23 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> with SingleTi
     }
     _lastScore = score;
 
-    // Auto-scroll on new messages or when generation starts
+    // Auto-scroll on new messages, when generation starts, options change, or keyboard toggles
     final currentCount = provider.messages.length;
     final isGen = provider.isGenerating;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final optionsCount = provider.activeOptions.length;
     
-    if (bottomInset > 0 && bottomInset != _lastBottomInset) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scrollController.hasClients) {
-          _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
-        }
-      });
+    if (bottomInset != _lastBottomInset) {
+      _lastBottomInset = bottomInset;
+      _scrollToBottom();
     }
-    _lastBottomInset = bottomInset;
+
+    if (_lastOptionsCount == null) {
+      _lastOptionsCount = optionsCount;
+    } else if (optionsCount != _lastOptionsCount) {
+      _lastOptionsCount = optionsCount;
+      _scrollToBottom();
+    }
 
     if (_lastItemCount == null) {
       _lastItemCount = currentCount;
@@ -188,7 +181,7 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> with SingleTi
     return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
-        backgroundColor: AppTheme.surface.withOpacity(0.82),
+        backgroundColor: AppTheme.surface.withOpacity(0.15),
         elevation: 0,
         titleSpacing: 0,
         flexibleSpace: ClipRect(
@@ -497,120 +490,109 @@ class _ScoreBar extends StatelessWidget {
     final combo = provider.comboStreak;
     final sentiment = provider.opponentSentiment;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.04),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white.withOpacity(0.08)),
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.black.withOpacity(0.12),
+            border: Border(
+              bottom: BorderSide(color: Colors.white.withOpacity(0.08), width: 1),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          metricLabel.toUpperCase(),
-                          style: const TextStyle(
-                            color: AppTheme.textMuted,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.2,
-                          ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  // Metric Label & Score
+                  Row(
+                    children: [
+                      Icon(Icons.emoji_events_outlined, size: 14, color: color),
+                      const SizedBox(width: 6),
+                      Text(
+                        '${metricLabel.toUpperCase()}: ',
+                        style: const TextStyle(
+                          color: AppTheme.textMuted,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.6,
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '$score / $winScore',
-                          style: TextStyle(
-                            color: color,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.5,
-                          ),
+                      ),
+                      Text(
+                        '$score/$winScore',
+                        style: TextStyle(
+                          color: color,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
                         ),
-                      ],
-                    ),
-                    Row(
-                      children: [
-                        if (combo > 1) ...[
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [Colors.orange, Colors.redAccent],
-                              ),
-                              borderRadius: BorderRadius.circular(20),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.redAccent.withOpacity(0.4),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'Combo x$combo 🔥',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                        ],
+                      ),
+                    ],
+                  ),
+                  // Combo and Mood
+                  Row(
+                    children: [
+                      if (combo > 1) ...[
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.08),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: Colors.white.withOpacity(0.12)),
+                            gradient: const LinearGradient(
+                              colors: [Colors.orange, Colors.redAccent],
+                            ),
+                            borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
-                            'Mood: $sentiment',
+                            'x$combo 🔥',
                             style: const TextStyle(
-                              color: AppTheme.textHigh,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w900,
                             ),
                           ),
                         ),
+                        const SizedBox(width: 6),
                       ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: progress),
-                    duration: const Duration(milliseconds: 400),
-                    curve: Curves.easeOut,
-                    builder: (context, value, _) => LinearProgressIndicator(
-                      value: value,
-                      minHeight: 8,
-                      backgroundColor: Colors.white.withOpacity(0.08),
-                      valueColor: AlwaysStoppedAnimation(color),
-                    ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.06),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.white.withOpacity(0.12)),
+                        ),
+                        child: Text(
+                          'Mood: $sentiment',
+                          style: const TextStyle(
+                            color: AppTheme.textHigh,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              // Slim progress bar
+              ClipRRect(
+                borderRadius: BorderRadius.circular(2),
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: progress),
+                  duration: const Duration(milliseconds: 400),
+                  curve: Curves.easeOut,
+                  builder: (context, value, _) => LinearProgressIndicator(
+                    value: value,
+                    minHeight: 4,
+                    backgroundColor: Colors.white.withOpacity(0.08),
+                    valueColor: AlwaysStoppedAnimation(color),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -790,14 +772,14 @@ class _ChallengeBubble extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
                   decoration: BoxDecoration(
-                    color: isUser ? AppTheme.primary.withOpacity(0.18) : AppTheme.userBubble.withOpacity(0.55),
+                    color: isUser ? AppTheme.primary.withOpacity(0.15) : AppTheme.userBubble.withOpacity(0.35),
                     border: Border.all(
                       color: Colors.white.withOpacity(isUser ? 0.12 : 0.06),
                       width: 1,
                     ),
                     borderRadius: BorderRadius.circular(16),
                   ),
-                  child: MarkdownText(message.content, style: const TextStyle(color: AppTheme.textHigh, fontSize: 13.5, height: 1.4)),
+                  child: MarkdownText(message.content, style: const TextStyle(color: AppTheme.textHigh, fontSize: 11.5, height: 1.4)),
                 ),
               ),
             ),
@@ -827,7 +809,7 @@ class _StreamingBubble extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
               decoration: BoxDecoration(
-                color: AppTheme.userBubble.withOpacity(0.55),
+                color: AppTheme.userBubble.withOpacity(0.35),
                 border: Border.all(
                   color: Colors.white.withOpacity(0.06),
                   width: 1,
@@ -836,7 +818,7 @@ class _StreamingBubble extends StatelessWidget {
               ),
               child: text.isEmpty
                   ? const _TypingDots()
-                  : MarkdownText(text, style: const TextStyle(color: AppTheme.textHigh, fontSize: 13.5, height: 1.4)),
+                  : MarkdownText(text, style: const TextStyle(color: AppTheme.textHigh, fontSize: 11.5, height: 1.4)),
             ),
           ),
         ),
@@ -901,7 +883,7 @@ class _OptionsBar extends StatefulWidget {
 
 class _OptionsBarState extends State<_OptionsBar> {
   Timer? _timer;
-  int _timeLeft = 30;
+  int _timeLeft = 60;
   List<Map<String, dynamic>> _lastOptions = [];
 
   @override
@@ -957,22 +939,16 @@ class _OptionsBarState extends State<_OptionsBar> {
           } else {
             _timer?.cancel();
             _timer = null;
-            _autoSubmit();
+            _handleTimeout();
           }
         });
       });
     }
   }
 
-  void _autoSubmit() {
-    final options = widget.provider.activeOptions;
-    if (options.isNotEmpty && !widget.provider.isGenerating) {
-      // Auto-submit the second option (usually neutral) instead of the first
-      // to avoid automatically rewarding the player with the best choice
-      final targetIndex = options.length > 1 ? 1 : 0;
-      final text = options[targetIndex]['text']?.toString() ?? '';
-      widget.provider.sendMessage(text);
-      widget.onSend();
+  void _handleTimeout() {
+    if (!widget.provider.isGenerating) {
+      widget.provider.sendTimeout();
     }
   }
 
@@ -1106,46 +1082,58 @@ class _OptionsBarState extends State<_OptionsBar> {
                                       widget.provider.sendMessage(text);
                                       widget.onSend();
                                     },
-                              child: Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.cardBg.withOpacity(0.65),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: AppTheme.primary.withOpacity(0.2),
-                                    width: 1.2,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withOpacity(0.25),
-                                      blurRadius: 10,
-                                      offset: const Offset(0, 3),
-                                    ),
-                                  ],
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 20,
-                                      height: 20,
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.primary.withOpacity(0.12),
-                                        shape: BoxShape.circle,
-                                        border: Border.all(color: AppTheme.primary.withOpacity(0.35)),
+                               child: ClipRRect(
+                                borderRadius: BorderRadius.circular(14),
+                                child: BackdropFilter(
+                                  filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                                  child: Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withOpacity(0.12),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: AppTheme.primary.withOpacity(0.25),
+                                        width: 1.2,
                                       ),
-                                      child: Center(
-                                        child: Text(
-                                          '${idx + 1}',
-                                          style: const TextStyle(
-                                            color: AppTheme.primary,
-                                            fontSize: 9.5,
-                                            fontWeight: FontWeight.w900,
+                                      gradient: LinearGradient(
+                                        colors: [
+                                          AppTheme.primary.withOpacity(0.08),
+                                          Colors.white.withOpacity(0.02),
+                                        ],
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withOpacity(0.25),
+                                          blurRadius: 10,
+                                          offset: const Offset(0, 3),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 20,
+                                          height: 20,
+                                          decoration: BoxDecoration(
+                                            color: AppTheme.primary.withOpacity(0.16),
+                                            shape: BoxShape.circle,
+                                            border: Border.all(color: AppTheme.primary.withOpacity(0.4)),
+                                          ),
+                                          child: Center(
+                                            child: Text(
+                                              '${idx + 1}',
+                                              style: const TextStyle(
+                                                color: AppTheme.primary,
+                                                fontSize: 9,
+                                                fontWeight: FontWeight.w900,
+                                              ),
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
+                                        const SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
                                         text,
@@ -1167,7 +1155,9 @@ class _OptionsBarState extends State<_OptionsBar> {
                                 ),
                               ),
                             ),
-                          );
+                          ),
+                        ),
+                      );
                         }),
                       ],
                     ),

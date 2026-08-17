@@ -38,6 +38,7 @@ export class LlmClientService {
     prompt: string,
     onChunk: (chunk: string) => void,
     externalSignal?: AbortSignal,
+    options?: { temperature?: number; frequency_penalty?: number },
   ): Promise<string> {
     let dbOpenRouterKeys: string[] = [];
     let dbOpenRouterModel: string | null = null;
@@ -96,6 +97,7 @@ export class LlmClientService {
           apiKey,
           openRouterModel,
           externalSignal,
+          options,
         );
       } catch (e) {
         const maskedKey =
@@ -110,7 +112,7 @@ export class LlmClientService {
 
     if (openAiKey && !anyChunkForwarded) {
       try {
-        return await this.callOpenAI(prompt, guardedOnChunk, externalSignal);
+        return await this.callOpenAI(prompt, guardedOnChunk, externalSignal, options);
       } catch (e) {
         this.logger.warn('OpenAI API call failed: ' + e);
       }
@@ -142,6 +144,7 @@ export class LlmClientService {
     apiKey: string,
     model: string,
     externalSignal?: AbortSignal,
+    options?: { temperature?: number; frequency_penalty?: number },
   ): Promise<string> {
     // Idle timeout, not a single fixed deadline: the timer resets every time
     // a chunk actually arrives, so a genuinely long response can keep
@@ -195,7 +198,7 @@ export class LlmClientService {
               model,
               messages: [{ role: 'user', content: prompt }],
               stream: true,
-              temperature: 0.65,
+              temperature: options?.temperature ?? 0.65,
               // Nudges the model away from re-emitting text it already just
               // generated — a real, observed failure mode in production was
               // the SAME sentence/phrase looping verbatim 3-7 times within
@@ -206,7 +209,7 @@ export class LlmClientService {
               // flattening normal dialogue variety. This is a root-cause
               // mitigation; consolidateAndBudget's collapseRepeatedPhrases
               // is the safety net for whatever slips through anyway.
-              frequency_penalty: 0.4,
+              frequency_penalty: options?.frequency_penalty ?? 0.4,
               // Hard ceiling on generation length — both engines' own replies
               // are short (Story Mode's visible text is capped at 120 words
               // by orchestrator's own word-budget truncation, Challenge Mode
@@ -285,6 +288,7 @@ export class LlmClientService {
     prompt: string,
     onChunk: (chunk: string) => void,
     externalSignal?: AbortSignal,
+    options?: { temperature?: number; frequency_penalty?: number },
   ): Promise<string> {
     // Same idle-timeout reasoning as callOpenRouter above — resets on every
     // chunk received rather than being a single fixed deadline, so it only
@@ -318,9 +322,10 @@ export class LlmClientService {
             model: 'gpt-4o-mini',
             messages: [{ role: 'user', content: prompt }],
             stream: true,
+            temperature: options?.temperature ?? 0.65,
             // Same reasoning as the OpenRouter call above — nudge away from
             // verbatim repetition loops.
-            frequency_penalty: 0.4,
+            frequency_penalty: options?.frequency_penalty ?? 0.4,
             // Same reasoning as the OpenRouter call above — bound worst-case
             // generation length/time at the API level.
             max_tokens: 1024,

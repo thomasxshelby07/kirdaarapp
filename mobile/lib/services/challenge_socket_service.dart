@@ -146,6 +146,15 @@ class ChallengeSocketService {
     _socket?.on('challenge_hint_response', (data) => callback(Map<String, dynamic>.from(data)));
   }
 
+  void sendTimeout(String challengeConversationId) {
+    _socket?.emit('challenge_timeout', {'challenge_conversation_id': challengeConversationId});
+  }
+
+  void onTimeoutResponse(Function(Map<String, dynamic>) callback) {
+    _socket?.off('challenge_timeout_response');
+    _socket?.on('challenge_timeout_response', (data) => callback(Map<String, dynamic>.from(data)));
+  }
+
   bool get isConnected => _socket?.connected ?? false;
 
   /// Same purpose as SocketService.updateAuthToken — see that file for the

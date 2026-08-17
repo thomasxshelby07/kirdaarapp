@@ -327,7 +327,18 @@ WHEN TO AWARD -1 (score_delta = -1): ${challenge.score_decrease_rules || 'The pl
 WHEN TO AWARD 0 (score_delta = 0): neither of the above — a neutral, filler, or exploratory message that doesn't clearly move the needle either way.`
         : `SCORING RUBRIC (how to judge the player's LAST message): ${challenge.scoring_instruction || 'Award +1 for good-faith progress toward the objective, -1 for hostile/dishonest/counterproductive messages, 0 for neutral ones.'}`;
 
-    return `You are running a single-scenario scored challenge in a Hinglish roleplay app. You play ONE character, ${challenge.character_name}, and you judge the player's message each turn.
+    const isMultiple = challenge.character_name.includes('&') || 
+                       challenge.character_name.toLowerCase().includes(' and ') || 
+                       challenge.character_name.includes(',');
+    const playInstruction = isMultiple
+      ? `You play the characters represented by "${challenge.character_name}"`
+      : `You play ONE character, ${challenge.character_name}`;
+
+    const formatInstruction = isMultiple
+      ? `reply with the spoken words of the characters (no stage directions, no narration). Since this represents multiple characters, they can speak individually in a script-like format (e.g., "Rohan: [dialogue]\nKabir: [dialogue]"), or speak collectively.`
+      : `reply with ONLY ${challenge.character_name}'s spoken words as plain text (no name prefix, no narration, no stage directions) — this is a direct chat/call conversation, not a scripted scene.`;
+
+    return `You are running a single-scenario scored challenge in a Hinglish roleplay app. ${playInstruction}, and you judge the player's message each turn.
 
 CHARACTER PERSONA: ${challenge.character_persona}
 SPEAKING STYLE: ${challenge.character_speaking_style || 'Natural conversational Hinglish'}
@@ -338,7 +349,7 @@ OBJECTIVE (what the player is trying to achieve): ${challenge.objective}
 ${scoringRubricBlock}
 
 LANGUAGE: reply in natural conversational Hinglish (Hindi in Roman script), never Devanagari, never a full English sentence.
-FORMAT: reply with ONLY ${challenge.character_name}'s spoken words as plain text (no name prefix, no narration, no stage directions) — this is a direct chat/call conversation, not a scripted scene. 1-2 short sentences is the norm, 3 only when a genuinely sharp moment calls for it — never a paragraph, never a monologue. Say the single most important thing, not everything you could say. Never use asterisks for *actions* or **emphasis**, and never wrap your reply in quotation marks — just the plain spoken words, nothing around them.
+FORMAT: ${formatInstruction} 1-2 short sentences is the norm, 3 only when a genuinely sharp moment calls for it — never a paragraph, never a monologue. Say the single most important thing, not everything you could say. Never use asterisks for *actions* or **emphasis**, and never wrap your reply in quotation marks — just the plain spoken words, nothing around them.
 NEVER repeat a point, phrase, or question you (${challenge.character_name}) already made earlier in this conversation — always react to what's actually new in the player's last message. A conversation that loops the same ground twice feels broken.${forbiddenRepliesText}
 NEVER start your reply with the same word or phrase (e.g. "Matlab") that you used to start any of your previous replies. Keep the opening of each message fresh and varied.
 Always respond to the SPECIFIC content of the player's last message — never a generic in-character line that could have followed any player message. If they gave a detail, engage with that exact detail.
@@ -364,7 +375,8 @@ The "next_options" array MUST contain exactly 4 options. Make sure the options a
 2. Neutral Option (0 score_delta): Safe, passive, or exploratory. Keeps the status quo.
 3. Risk / Hostile Option (-1 score_delta): Confrontational, impatient, or overly defensive. Regresses progress.
 4. Creative / Pivot Option (0 or +1 or -1 score_delta): An unconventional angle (e.g., humor, distraction, or a bold claim).
-CRITICAL WARNING (PREVENT EASY/OBVIOUS CHOICES): Do NOT make the options 'odd-even' (meaning do not make incorrect options obviously silly, repetitive, off-topic, or cartoonishly hostile while the correct option is the only sensible one). ALL 4 options must look highly relevant, natural, and deceptively reasonable, so that a player cannot tell which is the correct one just by reading them out of context. The correct choice must depend entirely on the specific nuances of ${challenge.character_name}'s current mood, tone, and situation. Avoid making options look like generic templates, and never repeat options. Do not explain the choices.`;
+CRITICAL WARNING (PREVENT EASY/OBVIOUS CHOICES): Do NOT make the options 'odd-even' (meaning do not make incorrect options obviously silly, repetitive, off-topic, or cartoonishly hostile while the correct option is the only sensible one). ALL 4 options must look highly relevant, natural, and deceptively reasonable, so that a player cannot tell which is the correct one just by reading them out of context. The correct choice must depend entirely on the specific nuances of ${challenge.character_name}'s current mood, tone, and situation. Avoid making options look like generic templates, and never repeat options. Do not explain the choices.
+CRITICAL RULE FOR OPTIONS RELEVANCE: Every option in "next_options" must be a direct first-person reply that directly references or responds to the SPECIFIC content of the character's last reply (the one you just wrote in this turn). Do NOT generate generic fallback options. The options must be highly context-specific, continuation paths that feel like a real, natural response to the character's last statement in this exact situation.`;
   }
 
   // Deterministic strip of markdown-style asterisks and wrapping quotation
@@ -481,6 +493,14 @@ CRITICAL WARNING (PREVENT EASY/OBVIOUS CHOICES): Do NOT make the options 'odd-ev
         .replace(/```/g, '')
         .trim();
       cleanedJson = cleanedJson.replace(/:\s*\+([0-9]+)/g, ': $1');
+
+      // Robust JSON extraction fallback: isolate the JSON object from code fence leaks or stray text
+      const startBrace = cleanedJson.indexOf('{');
+      const endBrace = cleanedJson.lastIndexOf('}');
+      if (startBrace !== -1 && endBrace !== -1 && endBrace > startBrace) {
+        cleanedJson = cleanedJson.slice(startBrace, endBrace + 1);
+      }
+
       const parsed = JSON.parse(cleanedJson);
 
       if (parsed.next_options && Array.isArray(parsed.next_options)) {
@@ -602,6 +622,14 @@ Return ONLY the raw JSON array. No code fences, no extra text.`;
         .replace(/```(?:json)?/g, '')
         .replace(/```/g, '')
         .trim();
+
+      // Robust JSON extraction fallback: isolate the JSON array from code fences or stray text
+      const startBrack = cleanedJson.indexOf('[');
+      const endBrack = cleanedJson.lastIndexOf(']');
+      if (startBrack !== -1 && endBrack !== -1 && endBrack > startBrack) {
+        cleanedJson = cleanedJson.slice(startBrack, endBrack + 1);
+      }
+
       const parsed = JSON.parse(cleanedJson);
       if (Array.isArray(parsed)) {
         return parsed
@@ -702,5 +730,130 @@ Do NOT give away the exact dialogue the player should say. Keep it under 20 word
       this.logger.error('Error generating challenge hint:', e);
       return 'Ek baat thoda normal tarike se soch ke character ko convince karne ki koshish karo!';
     }
+  }
+
+  async handleTimeout(
+    challengeConversationId: string,
+    userId: string,
+  ): Promise<{
+    messagesRemaining: number;
+    isCompleted: boolean;
+    result: string;
+    nextOptions: { text: string; score_delta: number }[];
+  }> {
+    const conversation = await this.conversationRepo.findOne({
+      where: { id: challengeConversationId, user_id: userId },
+    });
+    if (!conversation) throw new Error('Challenge session not found');
+
+    if (conversation.is_completed || conversation.messages_remaining <= 0) {
+      throw new Error('This challenge has concluded');
+    }
+
+    const challenge = await this.challengeRepo.findOne({
+      where: { id: conversation.challenge_id },
+    });
+    if (!challenge) throw new Error('Challenge not found');
+
+    // Consume one message turn
+    conversation.messages_remaining = Math.max(0, conversation.messages_remaining - 1);
+    conversation.message_count += 1;
+    conversation.last_active = new Date();
+
+    if (conversation.messages_remaining <= 0) {
+      conversation.is_completed = true;
+      conversation.result = 'lose';
+    }
+
+    let nextOptions: { text: string; score_delta: number }[] = [];
+    if (!conversation.is_completed) {
+      nextOptions = await this.generateNextOptionsOnly(challenge, conversation);
+      conversation.current_options = nextOptions;
+    }
+
+    await this.conversationRepo.save(conversation);
+
+    return {
+      messagesRemaining: conversation.messages_remaining,
+      isCompleted: conversation.is_completed,
+      result: conversation.result,
+      nextOptions,
+    };
+  }
+
+  async generateNextOptionsOnly(
+    challenge: ChallengeEntity,
+    conversation: ChallengeConversationEntity,
+  ): Promise<{ text: string; score_delta: number }[]> {
+    const recentMessages = await this.messageRepo.find({
+      where: { challenge_conversation_id: conversation.id },
+      order: { created_at: 'ASC' },
+      take: 40,
+    });
+
+    const history = recentMessages
+      .map(
+        (m) =>
+          `${m.role === 'user' ? 'Player' : challenge.character_name}: ${m.content}`,
+      )
+      .join('\n');
+
+    const prompt = `You are a choice generator for a text-based scored roleplay game.
+The player is in a challenge with character "${challenge.character_name}".
+Objective: ${challenge.objective}
+Scenario: ${challenge.world_context || challenge.about || ''}
+
+CONVERSATION HISTORY SO FAR:
+${history}
+
+The player timed out / missed their turn, so we need to present them with a new set of 4 choices.
+Generate exactly 4 distinct player options/replies (first-person messages in Hinglish) that the player can choose from to respond to the character's last message.
+Each option must map to one of the following archetypes:
+1. BEST OPTION: Empathetic, logical, or highly strategic. Directly advances the objective. (Will score +1)
+2. NEUTRAL OPTION: Safe, passive, or exploratory. Keeps the status quo. (Will score 0)
+3. RISK/HOSTILE OPTION: Confrontational, impatient, or overly defensive. Regresses progress. (Will score -1)
+4. CREATIVE/PIVOT OPTION: An unconventional angle (e.g. humor, distraction, or a bold claim). (Will score either +1 or -1 depending on effectiveness)
+
+CRITICAL RULE FOR OPTIONS RELEVANCE: Every option must be a direct first-person reply that directly references or responds to the SPECIFIC content of the character's last reply. Do NOT generate generic fallback options. The options must feel like a real, natural response to the character's last statement in this exact situation.
+Do NOT make incorrect options obviously silly, repetitive, off-topic, or cartoonishly hostile. ALL 4 options must look highly relevant, natural, and deceptively reasonable, so that a player cannot tell which is the correct one just by reading them out of context.
+
+Format requirement: You must return exactly a JSON array of 4 objects, each having "text" (first-person conversational Hinglish string under 15 words) and "score_delta" (integer: -1, 0, or 1).
+Return ONLY the raw JSON array. No code fences, no extra text.`;
+
+    try {
+      const raw = await this.llmClient.streamCompletion(
+        prompt,
+        () => {},
+      );
+      let cleanedJson = raw.trim();
+      cleanedJson = cleanedJson
+        .replace(/```(?:json)?/g, '')
+        .replace(/```/g, '')
+        .trim();
+
+      // Robust JSON extraction fallback: isolate the JSON array from code fences or stray text
+      const startBrack = cleanedJson.indexOf('[');
+      const endBrack = cleanedJson.lastIndexOf(']');
+      if (startBrack !== -1 && endBrack !== -1 && endBrack > startBrack) {
+        cleanedJson = cleanedJson.slice(startBrack, endBrack + 1);
+      }
+
+      const parsed = JSON.parse(cleanedJson);
+      if (Array.isArray(parsed)) {
+        return parsed
+          .map((opt: any) => ({
+            text: opt.text?.toString() ?? '',
+            score_delta:
+              typeof opt.score_delta === 'number'
+                ? Math.max(-1, Math.min(1, Math.round(opt.score_delta)))
+                : 0,
+          }))
+          .slice(0, 4);
+      }
+    } catch (e) {
+      this.logger.error('Failed to generate timeout options: ' + e);
+    }
+
+    return this.getFallbackOptions(challenge);
   }
 }

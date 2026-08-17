@@ -49,7 +49,7 @@ class Challenge {
     this.cardImageVerticalUrl,
     this.squareImageUrl,
     this.chatBackgroundImageUrl,
-    this.turnTimerSeconds = 30,
+    this.turnTimerSeconds = 60,
     this.about,
     required this.objective,
     this.objectiveCategory,
@@ -91,7 +91,7 @@ class Challenge {
       playCount: (json['play_count'] ?? '0').toString(),
       isFeatured: json['is_featured'] == true,
       chatBackgroundImageUrl: json['chat_background_image_url'],
-      turnTimerSeconds: json['turn_timer_seconds'] ?? 30,
+      turnTimerSeconds: json['turn_timer_seconds'] ?? 60,
       updatedAt: json['updated_at'] != null ? DateTime.tryParse(json['updated_at'].toString()) : null,
     );
   }

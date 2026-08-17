@@ -660,7 +660,7 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
             right: 12,
           ),
           decoration: BoxDecoration(
-            color: AppTheme.surface.withOpacity(0.82),
+            color: AppTheme.surface.withOpacity(0.15),
             border: Border(bottom: BorderSide(color: Colors.white.withOpacity(0.06))),
             boxShadow: [
               BoxShadow(
@@ -1669,37 +1669,42 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
   Widget _buildBottomBar(BuildContext context, ChatProvider chat, bool isChallenge) {
     final hasEnded = chat.completionResult != 'active';
     final spamLocked = chat.isSpamLocked;
-    return Container(
-      padding: EdgeInsets.only(
-        left: 8,
-        right: 8,
-        top: 8,
-        bottom: MediaQuery.of(context).padding.bottom + 8,
-      ),
-      decoration: BoxDecoration(
-        color: AppTheme.surface,
-        border: Border(top: BorderSide(color: Colors.white.withOpacity(0.06))),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.2),
-            blurRadius: 10,
-            offset: const Offset(0, -2),
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Container(
+          padding: EdgeInsets.only(
+            left: 8,
+            right: 8,
+            top: 8,
+            bottom: MediaQuery.of(context).padding.bottom + 8,
           ),
-        ],
-      ),
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 250),
-        switchInCurve: Curves.easeOut,
-        switchOutCurve: Curves.easeIn,
-        transitionBuilder: (child, animation) => FadeTransition(
-          opacity: animation,
-          child: SizeTransition(sizeFactor: animation, axisAlignment: -1, child: child),
+          decoration: BoxDecoration(
+            color: Colors.black.withOpacity(0.12),
+            border: Border(top: BorderSide(color: Colors.white.withOpacity(0.08))),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.2),
+                blurRadius: 10,
+                offset: const Offset(0, -2),
+              ),
+            ],
+          ),
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 250),
+            switchInCurve: Curves.easeOut,
+            switchOutCurve: Curves.easeIn,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SizeTransition(sizeFactor: animation, axisAlignment: -1, child: child),
+            ),
+            child: hasEnded
+                ? _buildRestartBar(chat)
+                : spamLocked
+                    ? _buildSpamLockBar(chat)
+                    : _buildInputRow(context, chat, isChallenge),
+          ),
         ),
-        child: hasEnded
-            ? _buildRestartBar(chat)
-            : spamLocked
-                ? _buildSpamLockBar(chat)
-                : _buildInputRow(context, chat, isChallenge),
       ),
     );
   }
@@ -1764,9 +1769,9 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
               constraints: const BoxConstraints(minHeight: 42, maxHeight: 120),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
               decoration: BoxDecoration(
-                color: AppTheme.background,
+                color: Colors.black.withOpacity(0.12),
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: Colors.white.withOpacity(0.09)),
+                border: Border.all(color: Colors.white.withOpacity(0.12)),
               ),
               child: TextField(
                 controller: _inputController,
