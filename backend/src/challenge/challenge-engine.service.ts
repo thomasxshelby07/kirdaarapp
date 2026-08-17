@@ -179,6 +179,7 @@ export class ChallengeEngineService {
         displayText: rawDisplayText,
         scoreDelta,
         nextOptions,
+        objectiveAchieved,
       } = this.parseResponse(fullText, challenge);
       // Deterministic backstop — the prompt asks the model not to use
       // asterisks or wrap replies in quotes, but instructions alone aren't
@@ -207,7 +208,8 @@ export class ChallengeEngineService {
       conversation.last_active = new Date();
       conversation.current_options = nextOptions || [];
 
-      if (conversation.score >= challenge.win_score) {
+      const isObjectiveAchieved = objectiveAchieved === true;
+      if (conversation.score >= challenge.win_score && isObjectiveAchieved) {
         conversation.is_completed = true;
         conversation.result = 'win';
       } else if (
@@ -353,8 +355,10 @@ SCORING DISCIPLINE: Evaluate the player's LAST message objectively based on the 
 - Award +1 ONLY if the player's last message makes a genuinely strong, convincing, empathetic, or highly strategic move that directly advances their goal.
 - Award -1 ONLY if the player's last message makes a clear mistake, shows hostility, acts counterproductively, or takes a major risk.
 
+OBJECTIVE RESOLUTION: You must track whether the player has actually resolved, discovered, or achieved the target objective of the challenge (e.g., getting the license plate number, extracting the secret confession, etc.). The challenge is won ONLY if they reach the winning score AND fully resolve this core objective. If they are close or friendly but haven't actually completed the core task, do NOT set objective_achieved to true.
+
 MANDATORY — every single reply, with no exceptions, must end with this exact block on its own new line, after your in-character reply and nothing else after it:
-${this.STATE_MARKER}{"score_delta": <integer, -1, 0, or 1 based on the player's last message>, "next_options": [{"text": "first-person Hinglish option under 15 words", "score_delta": <integer, -1, 0, or 1>}]}${this.END_MARKER}
+${this.STATE_MARKER}{"score_delta": <integer, -1, 0, or 1 based on the player's last message>, "objective_achieved": <boolean, true if the player has fully achieved the core objective of the challenge by now, false otherwise>, "next_options": [{"text": "first-person Hinglish option under 15 words", "score_delta": <integer, -1, 0, or 1>}]}${this.END_MARKER}
 The "next_options" array MUST contain exactly 4 options. Make sure the options are realistic, highly confusing, and subtle (the "correct" choice isn't immediately obvious, making it a true mind game). Each option must represent one of these archetypes in Hinglish:
 1. Best Option (+1 score_delta): Empathetic, logical, or highly strategic. Directly advances the objective.
 2. Neutral Option (0 score_delta): Safe, passive, or exploratory. Keeps the status quo.
@@ -446,6 +450,7 @@ CRITICAL WARNING (PREVENT EASY/OBVIOUS CHOICES): Do NOT make the options 'odd-ev
     displayText: string;
     scoreDelta: number;
     nextOptions: { text: string; score_delta: number }[];
+    objectiveAchieved?: boolean;
   } {
     const markerIdx = fullText.indexOf(this.STATE_MARKER);
     if (markerIdx === -1) {
@@ -459,6 +464,7 @@ CRITICAL WARNING (PREVENT EASY/OBVIOUS CHOICES): Do NOT make the options 'odd-ev
         displayText: fullText.trim(),
         scoreDelta: recovered ?? 0,
         nextOptions: this.getFallbackOptions(challenge),
+        objectiveAchieved: false,
       };
     }
 
@@ -506,12 +512,14 @@ CRITICAL WARNING (PREVENT EASY/OBVIOUS CHOICES): Do NOT make the options 'odd-ev
           displayText: displayText || fullText.trim(),
           scoreDelta: recovered ?? 0,
           nextOptions,
+          objectiveAchieved: parsed.objective_achieved === true,
         };
       }
       return {
         displayText: displayText || fullText.trim(),
         scoreDelta: parsed.score_delta,
         nextOptions,
+        objectiveAchieved: parsed.objective_achieved === true,
       };
     } catch (e) {
       const recovered = this.recoverScoreDelta(jsonStr);
@@ -523,6 +531,7 @@ CRITICAL WARNING (PREVENT EASY/OBVIOUS CHOICES): Do NOT make the options 'odd-ev
         displayText: displayText || fullText.trim(),
         scoreDelta: recovered ?? 0,
         nextOptions: this.getFallbackOptions(challenge),
+        objectiveAchieved: false,
       };
     }
   }

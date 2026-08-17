@@ -91,13 +91,15 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> with SingleTi
 
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
-        _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
-        );
-      }
+      Future.delayed(const Duration(milliseconds: 150), () {
+        if (mounted && _scrollController.hasClients) {
+          _scrollController.animateTo(
+            _scrollController.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+          );
+        }
+      });
     });
   }
 
@@ -488,7 +490,9 @@ class _ScoreBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final provider = Provider.of<ChallengeProvider>(context);
-    final progress = winScore > 0 ? (score / winScore).clamp(0.0, 1.0) : 0.0;
+    final loseScore = provider.loseScore;
+    final totalRange = winScore - loseScore;
+    final progress = totalRange > 0 ? ((score - loseScore) / totalRange).clamp(0.0, 1.0) : 0.0;
     final color = score < 0 ? AppTheme.danger : AppTheme.primary;
     final combo = provider.comboStreak;
     final sentiment = provider.opponentSentiment;
@@ -936,7 +940,10 @@ class _OptionsBarState extends State<_OptionsBar> {
   void _autoSubmit() {
     final options = widget.provider.activeOptions;
     if (options.isNotEmpty && !widget.provider.isGenerating) {
-      final text = options.first['text']?.toString() ?? '';
+      // Auto-submit the second option (usually neutral) instead of the first
+      // to avoid automatically rewarding the player with the best choice
+      final targetIndex = options.length > 1 ? 1 : 0;
+      final text = options[targetIndex]['text']?.toString() ?? '';
       widget.provider.sendMessage(text);
       widget.onSend();
     }
@@ -1226,7 +1233,7 @@ class _ConfettiWidgetState extends State<_ConfettiWidget> with SingleTickerProvi
       });
     });
 
-    _controller.forward();
+    _controller.repeat();
   }
 
   @override
