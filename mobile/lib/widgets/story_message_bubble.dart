@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:ui';
 import '../models/structured_story_response.dart';
 import '../theme/app_theme.dart';
 import '../utils/markdown_text.dart';
@@ -78,26 +79,40 @@ class StoryMessageBubble extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Container(
-            constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [AppTheme.primary.withOpacity(0.22), AppTheme.userBubble],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(18),
-                topRight: Radius.circular(4),
-                bottomLeft: Radius.circular(18),
-                bottomRight: Radius.circular(18),
-              ),
-              border: Border.all(color: AppTheme.primary.withOpacity(0.3)),
+          ClipRRect(
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(18),
+              topRight: Radius.circular(4),
+              bottomLeft: Radius.circular(18),
+              bottomRight: Radius.circular(18),
             ),
-            child: Text(
-              item.userText ?? '',
-              style: const TextStyle(color: AppTheme.textHigh, fontSize: 13.5, height: 1.4),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+              child: Container(
+                constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      AppTheme.primary.withOpacity(0.25),
+                      AppTheme.userBubble.withOpacity(0.55),
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(18),
+                    topRight: Radius.circular(4),
+                    bottomLeft: Radius.circular(18),
+                    bottomRight: Radius.circular(18),
+                  ),
+                  border: Border.all(color: AppTheme.primary.withOpacity(0.25)),
+                ),
+                child: Text(
+                  item.userText ?? '',
+                  style: const TextStyle(color: AppTheme.textHigh, fontSize: 13.5, height: 1.4),
+                ),
+              ),
             ),
           ),
 
@@ -144,31 +159,37 @@ class StoryTurnCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
-        decoration: BoxDecoration(
-          color: AppTheme.aiBubble,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: Colors.white.withOpacity(0.07)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.22),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
+            decoration: BoxDecoration(
+              color: AppTheme.aiBubble.withOpacity(0.55),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Colors.white.withOpacity(0.08)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.18),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
             ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (turn.hasHud) _buildInlineHud(),
-            if (turn.hasHud) const SizedBox(height: 10),
-            if (turn.hasNarration) _buildNarration(),
-            if (turn.hasNarration && turn.dialogue.isNotEmpty) const SizedBox(height: 10),
-            ...turn.dialogue.map(_buildDialogueLine),
-            if (isStreaming && turn.dialogue.isEmpty && !turn.hasNarration) _buildDotPulse(),
-          ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (turn.hasHud) _buildInlineHud(),
+                if (turn.hasHud) const SizedBox(height: 10),
+                if (turn.hasNarration) _buildNarration(),
+                if (turn.hasNarration && turn.dialogue.isNotEmpty) const SizedBox(height: 10),
+                ...turn.dialogue.map(_buildDialogueLine),
+                if (isStreaming && turn.dialogue.isEmpty && !turn.hasNarration) _buildDotPulse(),
+              ],
+            ),
+          ),
         ),
       ),
     );

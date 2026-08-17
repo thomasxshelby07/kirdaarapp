@@ -780,15 +780,27 @@ class _ChallengeBubble extends StatelessWidget {
       child: Column(
         crossAxisAlignment: isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
         children: [
-          Container(
-            margin: const EdgeInsets.symmetric(vertical: 4),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
-            decoration: BoxDecoration(
-              color: isUser ? AppTheme.primary.withOpacity(0.15) : AppTheme.userBubble,
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: ClipRRect(
               borderRadius: BorderRadius.circular(16),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
+                  decoration: BoxDecoration(
+                    color: isUser ? AppTheme.primary.withOpacity(0.18) : AppTheme.userBubble.withOpacity(0.55),
+                    border: Border.all(
+                      color: Colors.white.withOpacity(isUser ? 0.12 : 0.06),
+                      width: 1,
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: MarkdownText(message.content, style: const TextStyle(color: AppTheme.textHigh, fontSize: 13.5, height: 1.4)),
+                ),
+              ),
             ),
-            child: MarkdownText(message.content, style: const TextStyle(color: AppTheme.textHigh, fontSize: 13.5, height: 1.4)),
           ),
           pip,
         ],
@@ -805,14 +817,29 @@ class _StreamingBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     return Align(
       alignment: Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
-        decoration: BoxDecoration(color: AppTheme.userBubble, borderRadius: BorderRadius.circular(16)),
-        child: text.isEmpty
-            ? const _TypingDots()
-            : MarkdownText(text, style: const TextStyle(color: AppTheme.textHigh, fontSize: 13.5, height: 1.4)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
+              decoration: BoxDecoration(
+                color: AppTheme.userBubble.withOpacity(0.55),
+                border: Border.all(
+                  color: Colors.white.withOpacity(0.06),
+                  width: 1,
+                ),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: text.isEmpty
+                  ? const _TypingDots()
+                  : MarkdownText(text, style: const TextStyle(color: AppTheme.textHigh, fontSize: 13.5, height: 1.4)),
+            ),
+          ),
+        ),
       ),
     );
   }

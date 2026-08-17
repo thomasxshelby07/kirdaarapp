@@ -38,6 +38,8 @@ export class ChallengeController {
       character_name: c.character_name,
       character_avatar_url: c.character_avatar_url,
       play_count: c.play_count,
+      chat_background_image_url: c.chat_background_image_url,
+      turn_timer_seconds: c.turn_timer_seconds,
       is_featured: c.is_featured,
       updated_at: c.updated_at,
     };
