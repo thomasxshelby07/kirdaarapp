@@ -58,7 +58,9 @@ export class ChallengeController {
   // curation has happened: falls back to most-played.
   @Get('featured')
   async getFeaturedChallenges(@Query('limit') limit?: string) {
-    const take = limit ? Math.max(1, Math.min(20, parseInt(limit, 10) || 4)) : 4;
+    const take = limit
+      ? Math.max(1, Math.min(20, parseInt(limit, 10) || 4))
+      : 4;
     const challenges = await this.challengeRepo
       .createQueryBuilder('c')
       .where('c.is_active = true')

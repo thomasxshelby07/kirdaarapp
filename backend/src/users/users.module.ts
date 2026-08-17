@@ -7,7 +7,13 @@ import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([UserEntity, ConversationEntity, ChallengeConversationEntity])],
+  imports: [
+    TypeOrmModule.forFeature([
+      UserEntity,
+      ConversationEntity,
+      ChallengeConversationEntity,
+    ]),
+  ],
   controllers: [UsersController],
   providers: [UsersService],
 })

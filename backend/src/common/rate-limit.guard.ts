@@ -38,7 +38,7 @@ export interface RateLimitOptions {
 
 /** Decorate a controller method: @RateLimit(10, 60) = 10 requests / 60s per identity. */
 export const RateLimit = (limit: number, windowSeconds: number) =>
-  SetMetadata(RATE_LIMIT_KEY, { limit, windowSeconds } as RateLimitOptions);
+  SetMetadata(RATE_LIMIT_KEY, { limit, windowSeconds });
 
 @Injectable()
 export class RateLimitGuard implements CanActivate {
@@ -50,7 +50,10 @@ export class RateLimitGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const options = this.reflector.get<RateLimitOptions>(RATE_LIMIT_KEY, context.getHandler());
+    const options = this.reflector.get<RateLimitOptions>(
+      RATE_LIMIT_KEY,
+      context.getHandler(),
+    );
     // No @RateLimit() on this handler — nothing to enforce.
     if (!options) return true;
 
@@ -84,7 +87,9 @@ export class RateLimitGuard implements CanActivate {
       // Fail open — same philosophy as RedisCacheService: a rate limiter
       // that's temporarily unreachable should degrade to "not enforced,"
       // never take the whole API down alongside it.
-      this.logger.warn(`Rate limit check failed for "${key}" (failing open): ${e}`);
+      this.logger.warn(
+        `Rate limit check failed for "${key}" (failing open): ${e}`,
+      );
       return true;
     }
   }

@@ -13,7 +13,15 @@ import {
 } from '@nestjs/common';
 import { AdminService } from './admin.service';
 import { GeminiService } from './gemini.service';
-import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+} from 'class-validator';
 
 export class GenerateAiStoryDto {
   @IsString()
@@ -31,7 +39,17 @@ export class GenerateAiStoryDto {
   // character's dialogue) should be written in. Optional — defaults to
   // 'hinglish' in GeminiService.generateStory so existing admin-panel
   // callers that don't send this yet keep behaving exactly as before.
-  @IsEnum(['hinglish', 'hindi', 'english', 'tamil', 'telugu', 'kannada', 'bengali', 'marathi', 'malayalam'])
+  @IsEnum([
+    'hinglish',
+    'hindi',
+    'english',
+    'tamil',
+    'telugu',
+    'kannada',
+    'bengali',
+    'marathi',
+    'malayalam',
+  ])
   @IsOptional()
   language?: string;
 }
@@ -40,7 +58,17 @@ export class GenerateAiChallengeDto {
   @IsString()
   prompt: string;
 
-  @IsEnum(['hinglish', 'hindi', 'english', 'tamil', 'telugu', 'kannada', 'bengali', 'marathi', 'malayalam'])
+  @IsEnum([
+    'hinglish',
+    'hindi',
+    'english',
+    'tamil',
+    'telugu',
+    'kannada',
+    'bengali',
+    'marathi',
+    'malayalam',
+  ])
   @IsOptional()
   language?: string;
 
@@ -194,7 +222,12 @@ export class AdminController {
     @Body() body: AdjustCoinsDto,
   ) {
     this.checkAuth(secret);
-    return this.adminService.adjustUserCoins(id, body.action, Number(body.amount), body.reason);
+    return this.adminService.adjustUserCoins(
+      id,
+      body.action,
+      Number(body.amount),
+      body.reason,
+    );
   }
 
   // ─── Payments (Razorpay, read-only) ────────────────────────────────────
@@ -223,13 +256,19 @@ export class AdminController {
   }
 
   @Get('stories/:id')
-  async getStory(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+  async getStory(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
     this.checkAuth(secret);
     return this.adminService.getStory(id);
   }
 
   @Post('stories')
-  async createStory(@Headers('x-admin-secret') secret: string, @Body() body: any) {
+  async createStory(
+    @Headers('x-admin-secret') secret: string,
+    @Body() body: any,
+  ) {
     this.checkAuth(secret);
     return this.adminService.createStory(body);
   }
@@ -245,7 +284,10 @@ export class AdminController {
   }
 
   @Delete('stories/:id')
-  async deleteStory(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+  async deleteStory(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
     this.checkAuth(secret);
     return this.adminService.deleteStory(id);
   }
@@ -253,7 +295,10 @@ export class AdminController {
   // Shared by Story and Challenge edit modals — see getContentStats() for
   // why one route covers both content types.
   @Get('stories/:id/stats')
-  async getStoryStats(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+  async getStoryStats(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
     this.checkAuth(secret);
     return this.adminService.getContentStats(id);
   }
@@ -269,7 +314,10 @@ export class AdminController {
   }
 
   @Put('settings/gemini-api-key')
-  async setGeminiKey(@Headers('x-admin-secret') secret: string, @Body() body: SetGeminiKeyDto) {
+  async setGeminiKey(
+    @Headers('x-admin-secret') secret: string,
+    @Body() body: SetGeminiKeyDto,
+  ) {
     this.checkAuth(secret);
     await this.geminiService.setApiKey(body.key);
     return { configured: true };
@@ -279,7 +327,7 @@ export class AdminController {
   async getOpenRouterKeysStatus(@Headers('x-admin-secret') secret: string) {
     this.checkAuth(secret);
     const keys = await this.geminiService.getOpenRouterKeys();
-    const maskedKeys = keys.map(k => {
+    const maskedKeys = keys.map((k) => {
       if (k.length <= 12) return 'sk-or-...';
       return `${k.slice(0, 10)}...${k.slice(-4)}`;
     });
@@ -287,7 +335,10 @@ export class AdminController {
   }
 
   @Post('settings/openrouter-keys')
-  async addOpenRouterKey(@Headers('x-admin-secret') secret: string, @Body() body: SetOpenRouterKeysDto) {
+  async addOpenRouterKey(
+    @Headers('x-admin-secret') secret: string,
+    @Body() body: SetOpenRouterKeysDto,
+  ) {
     this.checkAuth(secret);
     const keys = await this.geminiService.getOpenRouterKeys();
     keys.push(body.key);
@@ -296,7 +347,10 @@ export class AdminController {
   }
 
   @Delete('settings/openrouter-keys/:index')
-  async deleteOpenRouterKey(@Headers('x-admin-secret') secret: string, @Param('index') indexStr: string) {
+  async deleteOpenRouterKey(
+    @Headers('x-admin-secret') secret: string,
+    @Param('index') indexStr: string,
+  ) {
     this.checkAuth(secret);
     const index = parseInt(indexStr, 10);
     if (isNaN(index)) throw new BadRequestException('Invalid key index');
@@ -316,14 +370,20 @@ export class AdminController {
   }
 
   @Put('settings/openrouter-model')
-  async setOpenRouterModel(@Headers('x-admin-secret') secret: string, @Body() body: SetOpenRouterModelDto) {
+  async setOpenRouterModel(
+    @Headers('x-admin-secret') secret: string,
+    @Body() body: SetOpenRouterModelDto,
+  ) {
     this.checkAuth(secret);
     await this.geminiService.setOpenRouterModel(body.model);
     return { success: true };
   }
 
   @Post('ai/generate-story')
-  async generateAiStory(@Headers('x-admin-secret') secret: string, @Body() body: GenerateAiStoryDto) {
+  async generateAiStory(
+    @Headers('x-admin-secret') secret: string,
+    @Body() body: GenerateAiStoryDto,
+  ) {
     this.checkAuth(secret);
     return this.geminiService.generateStory({
       prompt: body.prompt,
@@ -334,7 +394,10 @@ export class AdminController {
   }
 
   @Post('ai/generate-challenge')
-  async generateAiChallenge(@Headers('x-admin-secret') secret: string, @Body() body: GenerateAiChallengeDto) {
+  async generateAiChallenge(
+    @Headers('x-admin-secret') secret: string,
+    @Body() body: GenerateAiChallengeDto,
+  ) {
     this.checkAuth(secret);
     return this.geminiService.generateChallenge({
       prompt: body.prompt,
@@ -352,13 +415,19 @@ export class AdminController {
   }
 
   @Get('challenges/:id')
-  async getChallenge(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+  async getChallenge(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
     this.checkAuth(secret);
     return this.adminService.getChallenge(id);
   }
 
   @Post('challenges')
-  async createChallenge(@Headers('x-admin-secret') secret: string, @Body() body: any) {
+  async createChallenge(
+    @Headers('x-admin-secret') secret: string,
+    @Body() body: any,
+  ) {
     this.checkAuth(secret);
     return this.adminService.createChallenge(body);
   }
@@ -374,7 +443,10 @@ export class AdminController {
   }
 
   @Delete('challenges/:id')
-  async deleteChallenge(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+  async deleteChallenge(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
     this.checkAuth(secret);
     return this.adminService.deleteChallenge(id);
   }
@@ -388,13 +460,19 @@ export class AdminController {
   }
 
   @Post('genres')
-  async createGenre(@Headers('x-admin-secret') secret: string, @Body() body: any) {
+  async createGenre(
+    @Headers('x-admin-secret') secret: string,
+    @Body() body: any,
+  ) {
     this.checkAuth(secret);
     return this.adminService.createGenre(body);
   }
 
   @Put('genres/reorder')
-  async reorderGenres(@Headers('x-admin-secret') secret: string, @Body() body: { ids: string[] }) {
+  async reorderGenres(
+    @Headers('x-admin-secret') secret: string,
+    @Body() body: { ids: string[] },
+  ) {
     this.checkAuth(secret);
     return this.adminService.reorderGenres(body.ids || []);
   }
@@ -410,7 +488,10 @@ export class AdminController {
   }
 
   @Delete('genres/:id')
-  async deleteGenre(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+  async deleteGenre(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
     this.checkAuth(secret);
     return this.adminService.deleteGenre(id);
   }
@@ -424,7 +505,10 @@ export class AdminController {
   }
 
   @Put('offer-banner')
-  async updateOfferBanner(@Headers('x-admin-secret') secret: string, @Body() body: any) {
+  async updateOfferBanner(
+    @Headers('x-admin-secret') secret: string,
+    @Body() body: any,
+  ) {
     this.checkAuth(secret);
     return this.adminService.updateOfferBanner(body);
   }
@@ -438,13 +522,19 @@ export class AdminController {
   }
 
   @Post('coin-packs')
-  async createCoinPack(@Headers('x-admin-secret') secret: string, @Body() body: any) {
+  async createCoinPack(
+    @Headers('x-admin-secret') secret: string,
+    @Body() body: any,
+  ) {
     this.checkAuth(secret);
     return this.adminService.createCoinPack(body);
   }
 
   @Put('coin-packs/reorder')
-  async reorderCoinPacks(@Headers('x-admin-secret') secret: string, @Body() body: { ids: string[] }) {
+  async reorderCoinPacks(
+    @Headers('x-admin-secret') secret: string,
+    @Body() body: { ids: string[] },
+  ) {
     this.checkAuth(secret);
     return this.adminService.reorderCoinPacks(body.ids || []);
   }
@@ -460,7 +550,10 @@ export class AdminController {
   }
 
   @Delete('coin-packs/:id')
-  async deleteCoinPack(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+  async deleteCoinPack(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
     this.checkAuth(secret);
     return this.adminService.deleteCoinPack(id);
   }
@@ -474,13 +567,19 @@ export class AdminController {
   }
 
   @Post('limited-offers')
-  async createLimitedOffer(@Headers('x-admin-secret') secret: string, @Body() body: any) {
+  async createLimitedOffer(
+    @Headers('x-admin-secret') secret: string,
+    @Body() body: any,
+  ) {
     this.checkAuth(secret);
     return this.adminService.createLimitedOffer(body);
   }
 
   @Put('limited-offers/reorder')
-  async reorderLimitedOffers(@Headers('x-admin-secret') secret: string, @Body() body: { ids: string[] }) {
+  async reorderLimitedOffers(
+    @Headers('x-admin-secret') secret: string,
+    @Body() body: { ids: string[] },
+  ) {
     this.checkAuth(secret);
     return this.adminService.reorderLimitedOffers(body.ids || []);
   }
@@ -496,7 +595,10 @@ export class AdminController {
   }
 
   @Delete('limited-offers/:id')
-  async deleteLimitedOffer(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+  async deleteLimitedOffer(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
     this.checkAuth(secret);
     return this.adminService.deleteLimitedOffer(id);
   }
@@ -533,7 +635,10 @@ export class AdminController {
   }
 
   @Delete('characters/:id')
-  async deleteCharacter(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+  async deleteCharacter(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
     this.checkAuth(secret);
     return this.adminService.deleteCharacter(id);
   }

@@ -1,4 +1,15 @@
-import { IsString, IsNotEmpty, MinLength, MaxLength, IsOptional, IsEmail, IsInt, Min, Max, IsIn } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  MinLength,
+  MaxLength,
+  IsOptional,
+  IsEmail,
+  IsInt,
+  Min,
+  Max,
+  IsIn,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class SignupDto {

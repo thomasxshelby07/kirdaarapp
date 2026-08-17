@@ -172,7 +172,7 @@ class _ChallengeCardState extends State<ChallengeCard> {
                             child: Text(
                               challenge.isCompleted
                                   ? 'RE-CHALLENGE'
-                                  : (inProgress ? 'CONTINUE' : 'ACCEPT CHALLENGE'),
+                                  : (inProgress ? 'CONTINUE CHALLENGE' : 'ACCEPT CHALLENGE'),
                               style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 9.5, letterSpacing: 0.7),
                             ),
                           ),

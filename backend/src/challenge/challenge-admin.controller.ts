@@ -1,4 +1,14 @@
-import { Controller, Get, Post, Put, Delete, Param, Body, Headers, UnauthorizedException } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Param,
+  Body,
+  Headers,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ChallengeAdminService } from './challenge-admin.service';
 
 // Route prefix is deliberately NOT /admin/challenges — that path already
@@ -26,13 +36,19 @@ export class ChallengeAdminController {
   }
 
   @Get(':id')
-  async get(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+  async get(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
     this.checkAuth(secret);
     return this.challengeAdminService.get(id);
   }
 
   @Get(':id/stats')
-  async getStats(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+  async getStats(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
     this.checkAuth(secret);
     return this.challengeAdminService.getStats(id);
   }
@@ -44,13 +60,20 @@ export class ChallengeAdminController {
   }
 
   @Put(':id')
-  async update(@Headers('x-admin-secret') secret: string, @Param('id') id: string, @Body() body: any) {
+  async update(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+    @Body() body: any,
+  ) {
     this.checkAuth(secret);
     return this.challengeAdminService.update(id, body);
   }
 
   @Delete(':id')
-  async remove(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+  async remove(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
     this.checkAuth(secret);
     return this.challengeAdminService.remove(id);
   }

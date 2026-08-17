@@ -1,4 +1,8 @@
-import { Injectable, UnauthorizedException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  UnauthorizedException,
+  ConflictException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
@@ -79,7 +83,9 @@ export class AuthService {
     let attempt = Math.floor(Math.random() * 20) + 1;
     for (let i = 0; i < 50; i++) {
       const candidate = `${base}${attempt}`;
-      if (!(await this.userRepository.findOne({ where: { username: candidate } }))) {
+      if (
+        !(await this.userRepository.findOne({ where: { username: candidate } }))
+      ) {
         return candidate;
       }
       attempt++;
@@ -90,7 +96,9 @@ export class AuthService {
   }
 
   async login(dto: LoginDto) {
-    const user = await this.userRepository.findOne({ where: { username: dto.username } });
+    const user = await this.userRepository.findOne({
+      where: { username: dto.username },
+    });
     if (!user) {
       throw new UnauthorizedException('Invalid username or password');
     }
@@ -99,7 +107,10 @@ export class AuthService {
       throw new UnauthorizedException('Invalid username or password');
     }
 
-    const isPasswordValid = await bcrypt.compare(dto.password, user.password_hash);
+    const isPasswordValid = await bcrypt.compare(
+      dto.password,
+      user.password_hash,
+    );
     if (!isPasswordValid) {
       throw new UnauthorizedException('Invalid username or password');
     }
@@ -124,7 +135,9 @@ export class AuthService {
 
     const phone = decodedToken.phone_number;
     if (!phone) {
-      throw new UnauthorizedException('Firebase token does not contain a verified phone number');
+      throw new UnauthorizedException(
+        'Firebase token does not contain a verified phone number',
+      );
     }
 
     // Look up the user by phone number
@@ -146,7 +159,12 @@ export class AuthService {
       });
 
       user = await this.userRepository.save(user);
-    } else if (!user.age || !user.gender || !user.display_name || user.display_name.startsWith('User_')) {
+    } else if (
+      !user.age ||
+      !user.gender ||
+      !user.display_name ||
+      user.display_name.startsWith('User_')
+    ) {
       isNewUser = true;
     }
 
@@ -172,7 +190,9 @@ export class AuthService {
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
 
-    const user = await this.userRepository.findOne({ where: { id: payload.sub } });
+    const user = await this.userRepository.findOne({
+      where: { id: payload.sub },
+    });
     if (!user) {
       throw new UnauthorizedException('User not found');
     }
@@ -199,13 +219,16 @@ export class AuthService {
   }
 
   async logout(userId: string) {
-    await this.refreshTokenRepository.update({ user_id: userId }, { revoked: true });
+    await this.refreshTokenRepository.update(
+      { user_id: userId },
+      { revoked: true },
+    );
     return { message: 'Logged out successfully' };
   }
 
   private async generateTokens(user: UserEntity) {
     const payload = { sub: user.id, username: user.username };
-    
+
     const access_token = this.jwtService.sign(payload, {
       secret: process.env.JWT_ACCESS_SECRET || 'kchat_secret_key_123',
       expiresIn: '30d',

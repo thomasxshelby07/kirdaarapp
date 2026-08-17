@@ -12,7 +12,13 @@ import { RazorpayService } from './razorpay.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([UserEntity, TransactionEntity, CoinPackEntity, LimitedOfferEntity, PaymentOrderEntity]),
+    TypeOrmModule.forFeature([
+      UserEntity,
+      TransactionEntity,
+      CoinPackEntity,
+      LimitedOfferEntity,
+      PaymentOrderEntity,
+    ]),
   ],
   controllers: [BillingController, RazorpayWebhookController],
   providers: [BillingService, RazorpayService],

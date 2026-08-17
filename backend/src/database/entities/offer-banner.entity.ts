@@ -1,4 +1,9 @@
-import { Entity, PrimaryGeneratedColumn, Column, UpdateDateColumn } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  UpdateDateColumn,
+} from 'typeorm';
 
 // The Home page's admin-controlled promotional banner, shown inside the
 // Featured/For You section. Deliberately a single-row config table (an
@@ -19,7 +24,8 @@ import { Entity, PrimaryGeneratedColumn, Column, UpdateDateColumn } from 'typeor
 // This is intentionally extensible — adding a new destination later (e.g.
 // 'profile', 'settings') only ever means adding one more case to the
 // mobile-side switch, never a schema change.
-export type OfferBannerCtaType = 'external_url' | 'story' | 'challenge' | 'wallet' | 'none';
+export type OfferBannerCtaType =
+  'external_url' | 'story' | 'challenge' | 'wallet' | 'none';
 
 @Entity('offer_banner')
 export class OfferBannerEntity {

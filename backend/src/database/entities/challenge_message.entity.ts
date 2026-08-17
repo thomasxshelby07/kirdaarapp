@@ -1,8 +1,19 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, Index, ManyToOne, JoinColumn } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  Index,
+  ManyToOne,
+  JoinColumn,
+} from 'typeorm';
 import { ChallengeConversationEntity } from './challenge_conversation.entity';
 
 @Entity('challenge_messages')
-@Index('idx_challenge_messages_conv_created', ['challenge_conversation_id', 'created_at'])
+@Index('idx_challenge_messages_conv_created', [
+  'challenge_conversation_id',
+  'created_at',
+])
 export class ChallengeMessageEntity {
   @PrimaryGeneratedColumn('increment', { type: 'bigint' })
   id: string;

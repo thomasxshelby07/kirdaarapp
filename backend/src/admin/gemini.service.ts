@@ -1,4 +1,9 @@
-import { Injectable, Logger, ServiceUnavailableException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+  BadRequestException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AdminSettingEntity } from '../database/entities/admin-setting.entity';
@@ -64,7 +69,7 @@ interface LanguageProfile {
 }
 
 const FIELD_LIST =
-  'title, about, world_description, player_role_description, mission_goal, opening_narrator_prompt, initial_context, every line of story_rules, formatting_rules, fast_forward_rules, hint_rules, play_guide_text, scoring_instruction, every character\'s persona_prompt/speaking_style/relationship_to_player/character_goals/character_memories/hard_rules, every scene\'s name/description/objective/location';
+  "title, about, world_description, player_role_description, mission_goal, opening_narrator_prompt, initial_context, every line of story_rules, formatting_rules, fast_forward_rules, hint_rules, play_guide_text, scoring_instruction, every character's persona_prompt/speaking_style/relationship_to_player/character_goals/character_memories/hard_rules, every scene's name/description/objective/location";
 
 const LANGUAGE_PROFILES: Record<string, LanguageProfile> = {
   hinglish: {
@@ -142,7 +147,10 @@ Always Malayalam script. Character/place proper nouns may stay as-is. genres and
 };
 
 function getLanguageProfile(language: string | undefined): LanguageProfile {
-  return LANGUAGE_PROFILES[(language || '').toLowerCase()] || LANGUAGE_PROFILES.hinglish;
+  return (
+    LANGUAGE_PROFILES[(language || '').toLowerCase()] ||
+    LANGUAGE_PROFILES.hinglish
+  );
 }
 
 const STORY_GUIDE_TEMPLATE = `You are a senior game designer and writer for "Kirdaar", an interactive AI chat-roleplay app. You generate complete, structured, engine-ready stories as JSON, strictly following the rules below.
@@ -177,7 +185,7 @@ This ensures the engine maintains a strict, hallucination-free flow without need
 
 STORY RULES — this is the field admins report going wrong most often, so follow this exactly. Output 7-10 lines in the story_rules array, ONE complete rule per array element (never one giant paragraph), every rule written in Hinglish and rewritten to be SPECIFIC to this story's characters/setting/variables — never generic filler, never a rule the engine already enforces globally on every story regardless of what's written here (turn structure, word counts, message formatting, never letting the AI speak/act/decide for the player, personality consistency, cause-and-effect between turns — all of that is already a hard engine-level rule, so repeating it here is wasted space; these rules exist to add what's SPECIFIC to this one story). You must include, in this order, one rule matching each of these patterns, adapted with THIS story's actual variable/character names — the template text below (written in Hinglish purely to illustrate the PATTERN, regardless of which language you're generating in) is only to explain the shape of each rule; your actual output for each must be written in Hinglish, following the RIGHT-column style shown in the LANGUAGE section above:
   1. SLOW-BURN PACING rule — name the story's core progress variable and state it should not near its ending threshold until real multi-turn engagement has happened. Template: "[progress_variable] tab tak jaldi mat badhao jab tak player ne [specific story action] genuinely kiya na ho — kam se kam 8-10 turns ka real engagement chahiye ending ke paas jaane se pehle."
-  2. LOOP-PREVENTION rule — name what must not repeat. Template: "Ek baar [specific clue/fact] reveal ho jaaye, [character name] usi baat ko dobara same tarah se mat bolein — naya angle do ya aage badho."
+  2. LOOP-PREVENTION rule — name what must not repeat. Template: "Ek baar [specific clue/fact] reveal ho jaaye, characters aur narration usi baat ko dobara repeat mat karein — story hamesha naye directions aur progressive details ke saath aage badhti rahegi."
   3. ACTIVE-STEERING rule — what NPCs do if the player stalls. Template: "Agar player confused ya repetitive lage, [character name] khud se ek naya event/sawaal/location introduce kare taaki story aage badhe."
   4. SHOW-DON'T-TELL rule — physical/sensory detail instead of naming emotions. Template: "Emotions ko naam se mat bolo (jaise 'gussa hai') — iske bajaye physical reactions dikhao (jaise 'mutthi tight kar leta hai', 'awaaz kaanp jaati hai')."
   5. MULTI-CHARACTER CHEMISTRY rule (only if 2+ characters) — how NPCs interact with each other, not just the player. Template: "[Character A] aur [Character B] ek dusre ko interrupt/contradict/support kar sakte hain jab dono scene mein hon — sirf player se baat mat karwao, unki apni dynamic bhi dikhao."
@@ -188,9 +196,9 @@ Beyond these 8, add 0-2 more rules specific to this story's premise (a twist to 
 
 FORMATTING RULES (1-2 sentences, NOT about turn structure or word counts — the engine already enforces those globally): a short story-specific reinforcement, e.g. reminding the AI to keep dialogue and narration in natural Hinglish chat style for this particular world/setting.
 
-FAST FORWARD RULES (2-4 Hinglish sentences): tells the AI how to handle a player asking to skip/summarize ahead in time for THIS story — what must be preserved (current variable values, key relationship/plot state) and what tone the time-skip summary should keep.
+FAST FORWARD RULES (2-4 Hinglish sentences): tells the AI how to handle a player asking to skip/summarize ahead in time for THIS story — what must be preserved (current variable values, key relationship/plot state), what tone the time-skip summary should keep, and a CRITICAL rule that the time-skip narration MUST advance the story chronologically to new events/interactions, NEVER repeating past dialogue, facts, or situations that have already occurred.
 
-HINT RULES (2-3 Hinglish sentences): tells the AI what a good "Hint" button suggestion looks like for THIS story — a nudge toward the player's current objective or a good next move, without ever handing over the answer or solving the scene for them.
+HINT RULES (2-3 Hinglish sentences): tells the AI what a good "Hint" button suggestion looks like for THIS story — it MUST be a subtle clue or indirect nudge toward the player's current objective, never giving away the direct answer, spoilers, or solving the scene/puzzle for them. Explicitly instruct the AI to write hints that leave room for the player to think and figure out the exact wording/action on their own.
 
 PLAY GUIDE TEXT (3-5 Hinglish sentences, written TO the player, warm and inviting): a short in-app guide explaining how to play this specific story — what kind of things they can try, what tone works, and what they're trying to achieve.
 
@@ -214,8 +222,12 @@ OUTPUT: Return ONLY the JSON matching the provided schema. Every single field li
 // LANGUAGE section itself.
 function buildSystemPrompt(language: string | undefined): string {
   const profile = getLanguageProfile(language);
-  const englishCaveat = profile.label === 'English' ? '' : ', and not plain English';
-  return STORY_GUIDE_TEMPLATE.replace('{{LANGUAGE_INSTRUCTION}}', profile.instruction)
+  const englishCaveat =
+    profile.label === 'English' ? '' : ', and not plain English';
+  return STORY_GUIDE_TEMPLATE.replace(
+    '{{LANGUAGE_INSTRUCTION}}',
+    profile.instruction,
+  )
     .replace('{{LANG_DESCRIPTOR}}', profile.descriptor)
     .replace(/\{\{LANG_LABEL\}\}/g, profile.label)
     .replace('{{ENGLISH_CAVEAT}}', englishCaveat)
@@ -245,7 +257,9 @@ export class GeminiService {
   ) {}
 
   async getApiKey(): Promise<string | null> {
-    const row = await this.settingsRepo.findOne({ where: { key: GEMINI_API_KEY_SETTING } });
+    const row = await this.settingsRepo.findOne({
+      where: { key: GEMINI_API_KEY_SETTING },
+    });
     return row?.value || null;
   }
 
@@ -258,11 +272,15 @@ export class GeminiService {
   async setApiKey(key: string): Promise<void> {
     const trimmed = (key || '').trim();
     if (!trimmed) throw new BadRequestException('API key cannot be empty');
-    await this.settingsRepo.save(this.settingsRepo.create({ key: GEMINI_API_KEY_SETTING, value: trimmed }));
+    await this.settingsRepo.save(
+      this.settingsRepo.create({ key: GEMINI_API_KEY_SETTING, value: trimmed }),
+    );
   }
 
   async getOpenRouterKeys(): Promise<string[]> {
-    const row = await this.settingsRepo.findOne({ where: { key: 'openrouter_api_keys' } });
+    const row = await this.settingsRepo.findOne({
+      where: { key: 'openrouter_api_keys' },
+    });
     if (!row?.value) return [];
     try {
       return JSON.parse(row.value) || [];
@@ -272,19 +290,30 @@ export class GeminiService {
   }
 
   async setOpenRouterKeys(keys: string[]): Promise<void> {
-    const cleanedKeys = (keys || []).map(k => (k || '').trim()).filter(Boolean);
-    await this.settingsRepo.save(this.settingsRepo.create({ key: 'openrouter_api_keys', value: JSON.stringify(cleanedKeys) }));
+    const cleanedKeys = (keys || [])
+      .map((k) => (k || '').trim())
+      .filter(Boolean);
+    await this.settingsRepo.save(
+      this.settingsRepo.create({
+        key: 'openrouter_api_keys',
+        value: JSON.stringify(cleanedKeys),
+      }),
+    );
   }
 
   async getOpenRouterModel(): Promise<string | null> {
-    const row = await this.settingsRepo.findOne({ where: { key: 'openrouter_model' } });
+    const row = await this.settingsRepo.findOne({
+      where: { key: 'openrouter_model' },
+    });
     return row?.value || null;
   }
 
   async setOpenRouterModel(model: string): Promise<void> {
     const trimmed = (model || '').trim();
     if (!trimmed) throw new BadRequestException('Model name cannot be empty');
-    await this.settingsRepo.save(this.settingsRepo.create({ key: 'openrouter_model', value: trimmed }));
+    await this.settingsRepo.save(
+      this.settingsRepo.create({ key: 'openrouter_model', value: trimmed }),
+    );
   }
   async generateStory(params: GenerateStoryParams): Promise<any> {
     const apiKey = await this.getApiKey();
@@ -303,7 +332,9 @@ export class GeminiService {
     // whether the wrong value ever left the browser/reached this process,
     // as opposed to the deployed code being older than the fix.
     const language = getLanguageProfile(params.language).label;
-    this.logger.log(`AI story generation requested — includeScenes=${params.includeScenes}, language=${language}, prompt="${params.prompt.trim().slice(0, 80)}${params.prompt.trim().length > 80 ? '…' : ''}"`);
+    this.logger.log(
+      `AI story generation requested — includeScenes=${params.includeScenes}, language=${language}, prompt="${params.prompt.trim().slice(0, 80)}${params.prompt.trim().length > 80 ? '…' : ''}"`,
+    );
 
     let story: any = null;
     let problems: string[] = [];
@@ -311,13 +342,21 @@ export class GeminiService {
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       const raw = await this.callGemini(apiKey, params, attempt);
       story = this.normalizeGeneratedStory(raw, params.includeScenes);
-      problems = this.assessCompleteness(story, params.includeScenes, params.language);
+      problems = this.assessCompleteness(
+        story,
+        params.includeScenes,
+        params.language,
+      );
       if (problems.length === 0) {
         // `language` is a real Story column (see StoryEntity) — carried
         // through here so the live orchestrator that plays this story back
         // knows to keep replying in the same language it was generated in,
         // instead of the two ever disagreeing.
-        return { ...story, language: params.language || 'hinglish', _includeScenes: params.includeScenes };
+        return {
+          ...story,
+          language: params.language || 'hinglish',
+          _includeScenes: params.includeScenes,
+        };
       }
       this.logger.warn(
         `AI story generation attempt ${attempt}/${MAX_ATTEMPTS} was incomplete — missing/weak fields: ${problems.join(', ')}`,
@@ -329,7 +368,12 @@ export class GeminiService {
     // nothing), but flag exactly what's missing so the Admin Panel can
     // surface it instead of the admin discovering blank fields by
     // scrolling through every tab.
-    return { ...story, language: params.language || 'hinglish', _includeScenes: params.includeScenes, _aiWarnings: problems };
+    return {
+      ...story,
+      language: params.language || 'hinglish',
+      _includeScenes: params.includeScenes,
+      _aiWarnings: problems,
+    };
   }
 
   async generateChallenge(params: GenerateChallengeParams): Promise<any> {
@@ -344,7 +388,9 @@ export class GeminiService {
     }
 
     const language = getLanguageProfile(params.language).label;
-    this.logger.log(`AI challenge generation requested — language=${language}, prompt="${params.prompt.trim().slice(0, 80)}${params.prompt.trim().length > 80 ? '…' : ''}"`);
+    this.logger.log(
+      `AI challenge generation requested — language=${language}, prompt="${params.prompt.trim().slice(0, 80)}${params.prompt.trim().length > 80 ? '…' : ''}"`,
+    );
 
     let challenge: any = null;
     let problems: string[] = [];
@@ -361,10 +407,18 @@ export class GeminiService {
       );
     }
 
-    return { ...challenge, language: params.language || 'hinglish', _aiWarnings: problems };
+    return {
+      ...challenge,
+      language: params.language || 'hinglish',
+      _aiWarnings: problems,
+    };
   }
 
-  private async callGeminiChallenge(apiKey: string, params: GenerateChallengeParams, attempt: number): Promise<any> {
+  private async callGeminiChallenge(
+    apiKey: string,
+    params: GenerateChallengeParams,
+    attempt: number,
+  ): Promise<any> {
     const retrySuffix =
       attempt > 1
         ? '\n\nIMPORTANT: A previous attempt at this exact request left some required fields empty or too thin. Make sure EVERY field is fully written out with real content.'
@@ -374,7 +428,16 @@ export class GeminiService {
 
     const body = {
       contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-      systemInstruction: { parts: [{ text: buildChallengeSystemPrompt(params.language, params.rosterMode) }] },
+      systemInstruction: {
+        parts: [
+          {
+            text: buildChallengeSystemPrompt(
+              params.language,
+              params.rosterMode,
+            ),
+          },
+        ],
+      },
       generationConfig: {
         responseMimeType: 'application/json',
         responseSchema: CHALLENGE_RESPONSE_SCHEMA,
@@ -395,12 +458,16 @@ export class GeminiService {
       );
     } catch (e) {
       this.logger.error(`Gemini request failed to send: ${e}`);
-      throw new ServiceUnavailableException('Could not reach the AI challenge generator. Please try again.');
+      throw new ServiceUnavailableException(
+        'Could not reach the AI challenge generator. Please try again.',
+      );
     }
 
     const data: any = await res.json().catch(() => ({}));
     if (!res.ok) {
-      this.logger.error(`Gemini API error: ${res.status} ${JSON.stringify(data)}`);
+      this.logger.error(
+        `Gemini API error: ${res.status} ${JSON.stringify(data)}`,
+      );
       const reason =
         res.status === 400
           ? 'The AI could not process that prompt. Try rephrasing it.'
@@ -414,31 +481,45 @@ export class GeminiService {
     const text: string | undefined = candidate?.content?.parts?.[0]?.text;
     const finishReason = candidate?.finishReason;
     if (!text) {
-      this.logger.error(`Gemini response had no text content (finishReason=${finishReason}): ${JSON.stringify(data).slice(0, 1000)}`);
-      throw new ServiceUnavailableException('The AI did not return a challenge. Please try again.');
+      this.logger.error(
+        `Gemini response had no text content (finishReason=${finishReason}): ${JSON.stringify(data).slice(0, 1000)}`,
+      );
+      throw new ServiceUnavailableException(
+        'The AI did not return a challenge. Please try again.',
+      );
     }
 
     try {
       return JSON.parse(text);
     } catch (e) {
-      this.logger.error(`Gemini response was not valid JSON: ${text.slice(0, 500)}`);
-      throw new ServiceUnavailableException('The AI returned an unexpected format. Please try again.');
+      this.logger.error(
+        `Gemini response was not valid JSON: ${text.slice(0, 500)}`,
+      );
+      throw new ServiceUnavailableException(
+        'The AI returned an unexpected format. Please try again.',
+      );
     }
   }
 
-  private async callGemini(apiKey: string, params: GenerateStoryParams, attempt: number): Promise<any> {
+  private async callGemini(
+    apiKey: string,
+    params: GenerateStoryParams,
+    attempt: number,
+  ): Promise<any> {
     const retrySuffix =
       attempt > 1
         ? '\n\nIMPORTANT: A previous attempt at this exact request left some required fields empty or too thin. This time, make sure EVERY field in the schema — especially title, story_rules, formatting_rules, fast_forward_rules, hint_rules, play_guide_text, scoring_instruction, genre_config, and characters — is fully written out with real content.'
         : '';
 
     const userPrompt = params.includeScenes
-      ? `Generate a complete story for this request: "${params.prompt.trim()}"\n\ninclude_scenes: true — build the full scene graph (4-6 scenes). ${params.includeExitConditions === false ? "CRITICAL EXIT CONDITIONS RULE: Leave exit_conditions as an empty array [] for every scene generated, and only use triggers for endings." : "With exit conditions and deterministic triggers gating every ending, exactly as required above."}${retrySuffix}`
+      ? `Generate a complete story for this request: "${params.prompt.trim()}"\n\ninclude_scenes: true — build the full scene graph (4-6 scenes). ${params.includeExitConditions === false ? 'CRITICAL EXIT CONDITIONS RULE: Leave exit_conditions as an empty array [] for every scene generated, and only use triggers for endings.' : 'With exit conditions and deterministic triggers gating every ending, exactly as required above.'}${retrySuffix}`
       : `Generate a complete story for this request: "${params.prompt.trim()}"\n\ninclude_scenes: false — return scenes: [] and triggers: [] exactly. Rely entirely on story_rules, opening_narrator_prompt, and min_messages_before_ending for structure and pacing.${retrySuffix}`;
 
     const body = {
       contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-      systemInstruction: { parts: [{ text: buildSystemPrompt(params.language) }] },
+      systemInstruction: {
+        parts: [{ text: buildSystemPrompt(params.language) }],
+      },
       generationConfig: {
         responseMimeType: 'application/json',
         responseSchema: STORY_RESPONSE_SCHEMA,
@@ -459,7 +540,9 @@ export class GeminiService {
       );
     } catch (e) {
       this.logger.error(`Gemini request failed to send: ${e}`);
-      throw new ServiceUnavailableException('Could not reach the AI story generator. Please try again.');
+      throw new ServiceUnavailableException(
+        'Could not reach the AI story generator. Please try again.',
+      );
     }
 
     const data: any = await res.json().catch(() => ({}));
@@ -467,7 +550,9 @@ export class GeminiService {
       // Logged in full server-side for diagnosis; the client only ever gets
       // a safe, generic message — never the raw Gemini error body (which
       // can, depending on the failure, echo back request details).
-      this.logger.error(`Gemini API error: ${res.status} ${JSON.stringify(data)}`);
+      this.logger.error(
+        `Gemini API error: ${res.status} ${JSON.stringify(data)}`,
+      );
       const reason =
         res.status === 400
           ? 'The AI could not process that prompt. Try rephrasing it.'
@@ -485,17 +570,25 @@ export class GeminiService {
       // almost certainly fail. Logged distinctly from a generic parse
       // failure since the fix (raise maxOutputTokens further, or shrink
       // the schema) is different from a genuinely malformed response.
-      this.logger.error('Gemini response was truncated (MAX_TOKENS) before completing the JSON.');
+      this.logger.error(
+        'Gemini response was truncated (MAX_TOKENS) before completing the JSON.',
+      );
     }
     if (!text) {
-      this.logger.error(`Gemini response had no text content (finishReason=${finishReason}): ${JSON.stringify(data).slice(0, 1000)}`);
-      throw new ServiceUnavailableException('The AI did not return a story. Please try again.');
+      this.logger.error(
+        `Gemini response had no text content (finishReason=${finishReason}): ${JSON.stringify(data).slice(0, 1000)}`,
+      );
+      throw new ServiceUnavailableException(
+        'The AI did not return a story. Please try again.',
+      );
     }
 
     try {
       return JSON.parse(text);
     } catch (e) {
-      this.logger.error(`Gemini response was not valid JSON (finishReason=${finishReason}): ${text.slice(0, 500)}`);
+      this.logger.error(
+        `Gemini response was not valid JSON (finishReason=${finishReason}): ${text.slice(0, 500)}`,
+      );
       throw new ServiceUnavailableException(
         finishReason === 'MAX_TOKENS'
           ? 'The AI response was too long and got cut off. Try a simpler prompt or turn Scenes off.'
@@ -514,7 +607,8 @@ export class GeminiService {
   // one extra retry, never a hard failure.
   private looksHinglish(text: string): boolean {
     if (!text || text.length < 15) return true; // too short to judge, don't punish it
-    const markers = /\b(hai|hain|tha|thi|nahi|nahin|aur|kya|hoga|hoge|karo|karta|karti|karna|kar|mujhe|mera|meri|mere|tumhe|tumhara|tumhari|aapka|aapki|uska|uski|iska|kaise|kyun|kyu|abhi|bhi|toh|se|liye|wala|wali|jab|jo|kuch|koi|nahin|accha|theek|bahut|bilkul|matlab)\b/i;
+    const markers =
+      /\b(hai|hain|tha|thi|nahi|nahin|aur|kya|hoga|hoge|karo|karta|karti|karna|kar|mujhe|mera|meri|mere|tumhe|tumhara|tumhari|aapka|aapki|uska|uski|iska|kaise|kyun|kyu|abhi|bhi|toh|se|liye|wala|wali|jab|jo|kuch|koi|nahin|accha|theek|bahut|bilkul|matlab)\b/i;
     return markers.test(text);
   }
 
@@ -557,30 +651,48 @@ export class GeminiService {
   // play-guide/scoring), whether the prose actually reads as Hinglish
   // rather than plain English, and — when scenes are on — a working scene
   // graph with at least one ending and a trigger to reach it.
-  private assessCompleteness(story: any, includeScenes: boolean, language?: string): string[] {
-    const lang = LANGUAGE_PROFILES[(language || '').toLowerCase()] ? (language as string).toLowerCase() : 'hinglish';
+  private assessCompleteness(
+    story: any,
+    includeScenes: boolean,
+    language?: string,
+  ): string[] {
+    const lang = LANGUAGE_PROFILES[(language || '').toLowerCase()]
+      ? (language as string).toLowerCase()
+      : 'hinglish';
     const problems: string[] = [];
     if (!story.title) problems.push('title');
     if (!story.about) problems.push('about');
     if (!story.world_description) problems.push('world_description');
-    if (!story.player_role_description) problems.push('player_role_description');
+    if (!story.player_role_description)
+      problems.push('player_role_description');
     if (!story.mission_goal) problems.push('mission_goal');
-    if (!story.opening_narrator_prompt) problems.push('opening_narrator_prompt');
+    if (!story.opening_narrator_prompt)
+      problems.push('opening_narrator_prompt');
     if (!story.initial_context) problems.push('initial_context');
-    if (!story.story_rules || story.story_rules.length < 3) problems.push('story_rules');
+    if (!story.story_rules || story.story_rules.length < 3)
+      problems.push('story_rules');
     if (!story.formatting_rules) problems.push('formatting_rules');
     if (!story.fast_forward_rules) problems.push('fast_forward_rules');
     if (!story.hint_rules) problems.push('hint_rules');
     if (!story.play_guide_text) problems.push('play_guide_text');
     if (!story.scoring_instruction) problems.push('scoring_instruction');
     if (!story.genre_config) problems.push('genre_config');
-    if (!story.variables || story.variables.length < 2) problems.push('variables');
-    if (!story.characters || story.characters.length < 1) problems.push('characters');
-    if (story.characters?.some((c: any) => !c.persona_prompt || !c.hard_rules?.length)) problems.push('character detail (persona/hard rules)');
+    if (!story.variables || story.variables.length < 2)
+      problems.push('variables');
+    if (!story.characters || story.characters.length < 1)
+      problems.push('characters');
+    if (
+      story.characters?.some(
+        (c: any) => !c.persona_prompt || !c.hard_rules?.length,
+      )
+    )
+      problems.push('character detail (persona/hard rules)');
     if (includeScenes) {
       if (!story.scenes || story.scenes.length < 3) problems.push('scenes');
-      if (!story.scenes?.some((s: any) => s.is_ending)) problems.push('ending scene');
-      if (!story.triggers || story.triggers.length < 1) problems.push('triggers');
+      if (!story.scenes?.some((s: any) => s.is_ending))
+        problems.push('ending scene');
+      if (!story.triggers || story.triggers.length < 1)
+        problems.push('triggers');
     }
 
     // Language check — sampled across the fields admins actually read, not
@@ -597,21 +709,33 @@ export class GeminiService {
         ...(story.story_rules || []),
         story.characters?.[0]?.persona_prompt,
       ].filter((s: any) => typeof s === 'string' && s.length > 0);
-      const wrongLanguageCount = languageSamples.filter((s) => !this.looksLikeLanguage(s, lang)).length;
+      const wrongLanguageCount = languageSamples.filter(
+        (s) => !this.looksLikeLanguage(s, lang),
+      ).length;
       // Flag it only once enough samples read as the wrong language that
       // this looks systemic rather than one field happening to be short on
       // marker words/script — avoids retrying a genuinely fine story over
       // a false positive on a single field.
-      if (languageSamples.length >= 3 && wrongLanguageCount >= Math.ceil(languageSamples.length / 2)) {
-        problems.push(`${getLanguageProfile(lang).label} language (content doesn't read as the requested language)`);
+      if (
+        languageSamples.length >= 3 &&
+        wrongLanguageCount >= Math.ceil(languageSamples.length / 2)
+      ) {
+        problems.push(
+          `${getLanguageProfile(lang).label} language (content doesn't read as the requested language)`,
+        );
       }
     }
 
     return problems;
   }
 
-  private assessChallengeCompleteness(challenge: any, language?: string): string[] {
-    const lang = LANGUAGE_PROFILES[(language || '').toLowerCase()] ? (language as string).toLowerCase() : 'hinglish';
+  private assessChallengeCompleteness(
+    challenge: any,
+    language?: string,
+  ): string[] {
+    const lang = LANGUAGE_PROFILES[(language || '').toLowerCase()]
+      ? (language as string).toLowerCase()
+      : 'hinglish';
     const problems: string[] = [];
     if (!challenge.title) problems.push('title');
     if (!challenge.about) problems.push('about');
@@ -621,8 +745,13 @@ export class GeminiService {
     if (!challenge.opening_prompt) problems.push('opening_prompt');
     if (!challenge.character_name) problems.push('character_name');
     if (!challenge.character_persona) problems.push('character_persona');
-    if (!challenge.character_speaking_style) problems.push('character_speaking_style');
-    if (!challenge.character_hard_rules || challenge.character_hard_rules.length < 1) problems.push('character_hard_rules');
+    if (!challenge.character_speaking_style)
+      problems.push('character_speaking_style');
+    if (
+      !challenge.character_hard_rules ||
+      challenge.character_hard_rules.length < 1
+    )
+      problems.push('character_hard_rules');
     if (!challenge.score_increase_rules) problems.push('score_increase_rules');
     if (!challenge.score_decrease_rules) problems.push('score_decrease_rules');
 
@@ -636,9 +765,16 @@ export class GeminiService {
         challenge.score_increase_rules,
         challenge.score_decrease_rules,
       ].filter((s: any) => typeof s === 'string' && s.length > 0);
-      const wrongLanguageCount = languageSamples.filter((s) => !this.looksLikeLanguage(s, lang)).length;
-      if (languageSamples.length >= 3 && wrongLanguageCount >= Math.ceil(languageSamples.length / 2)) {
-        problems.push(`${getLanguageProfile(lang).label} language (content doesn't read as the requested language)`);
+      const wrongLanguageCount = languageSamples.filter(
+        (s) => !this.looksLikeLanguage(s, lang),
+      ).length;
+      if (
+        languageSamples.length >= 3 &&
+        wrongLanguageCount >= Math.ceil(languageSamples.length / 2)
+      ) {
+        problems.push(
+          `${getLanguageProfile(lang).label} language (content doesn't read as the requested language)`,
+        );
       }
     }
 
@@ -662,81 +798,109 @@ export class GeminiService {
       mission_goal: str(raw.mission_goal),
       opening_narrator_prompt: str(raw.opening_narrator_prompt),
       initial_context: str(raw.initial_context),
-      story_rules: arr(raw.story_rules).filter((r: any) => typeof r === 'string'),
+      story_rules: arr(raw.story_rules).filter(
+        (r: any) => typeof r === 'string',
+      ),
       formatting_rules: str(raw.formatting_rules),
       fast_forward_rules: str(raw.fast_forward_rules),
       hint_rules: str(raw.hint_rules),
       play_guide_text: str(raw.play_guide_text),
       scoring_instruction: str(raw.scoring_instruction),
-      genre_config: raw.genre_config && typeof raw.genre_config === 'object' ? raw.genre_config : {
-        max_delta_per_turn: 10,
-        pacing: 'medium',
-        tone_guardrails: [],
-      },
+      genre_config:
+        raw.genre_config && typeof raw.genre_config === 'object'
+          ? raw.genre_config
+          : {
+              max_delta_per_turn: 10,
+              pacing: 'medium',
+              tone_guardrails: [],
+            },
       cost_per_message: Number(raw.cost_per_message) || 9,
       max_messages: Number(raw.max_messages) || 200,
-      min_messages_before_ending: Number(raw.min_messages_before_ending) || (includeScenes ? 45 : 20),
-      target_message_count: Number(raw.target_message_count) || (includeScenes ? 70 : 30),
+      min_messages_before_ending:
+        Number(raw.min_messages_before_ending) || (includeScenes ? 45 : 20),
+      target_message_count:
+        Number(raw.target_message_count) || (includeScenes ? 70 : 30),
       progress_metric_label: str(raw.progress_metric_label) || 'Points',
-      variables: arr(raw.variables).map((v: any) => ({
-        name: str(v.name),
-        label: str(v.label) || str(v.name),
-        initial_value: Number.isFinite(Number(v.initial_value)) ? Number(v.initial_value) : 0,
-        min: Number.isFinite(Number(v.min)) ? Number(v.min) : 0,
-        max: Number.isFinite(Number(v.max)) ? Number(v.max) : 100,
-        display: v.display !== false,
-        update_hint: str(v.update_hint),
-      })).filter((v: any) => v.name),
+      variables: arr(raw.variables)
+        .map((v: any) => ({
+          name: str(v.name),
+          label: str(v.label) || str(v.name),
+          initial_value: Number.isFinite(Number(v.initial_value))
+            ? Number(v.initial_value)
+            : 0,
+          min: Number.isFinite(Number(v.min)) ? Number(v.min) : 0,
+          max: Number.isFinite(Number(v.max)) ? Number(v.max) : 100,
+          display: v.display !== false,
+          update_hint: str(v.update_hint),
+        }))
+        .filter((v: any) => v.name),
       scenes: includeScenes
-        ? arr(raw.scenes).map((s: any) => ({
-            id: str(s.id) || undefined,
-            name: str(s.name),
-            description: str(s.description),
-            objective: str(s.objective),
-            location: str(s.location),
-            relevant_world_keys: [],
-            active_character_ids: [],
-            is_ending: Boolean(s.is_ending),
-            exit_conditions: arr(s.exit_conditions).map((c: any) => ({
-              type: str(c.type),
-              variable: c.variable ? str(c.variable) : undefined,
-              threshold: c.threshold !== undefined ? Number(c.threshold) : undefined,
-              flag: c.flag ? str(c.flag) : undefined,
-            })),
-            choices: [],
-          })).filter((s: any) => s.name)
+        ? arr(raw.scenes)
+            .map((s: any) => ({
+              id: str(s.id) || undefined,
+              name: str(s.name),
+              description: str(s.description),
+              objective: str(s.objective),
+              location: str(s.location),
+              relevant_world_keys: [],
+              active_character_ids: [],
+              is_ending: Boolean(s.is_ending),
+              exit_conditions: arr(s.exit_conditions).map((c: any) => ({
+                type: str(c.type),
+                variable: c.variable ? str(c.variable) : undefined,
+                threshold:
+                  c.threshold !== undefined ? Number(c.threshold) : undefined,
+                flag: c.flag ? str(c.flag) : undefined,
+              })),
+              choices: [],
+            }))
+            .filter((s: any) => s.name)
         : [],
       triggers: includeScenes
-        ? arr(raw.triggers).map((t: any) => ({
-            id: str(t.id) || undefined,
-            priority: Number.isFinite(Number(t.priority)) ? Number(t.priority) : 0,
-            condition_type: str(t.condition_type) || 'variable_gte',
-            variable: t.variable ? str(t.variable) : undefined,
-            event_id: t.event_id ? str(t.event_id) : undefined,
-            threshold: t.threshold !== undefined ? Number(t.threshold) : undefined,
-            conditions: arr(t.conditions).map((c: any) => ({
-              condition_type: str(c.condition_type) || 'variable_gte',
-              variable: c.variable ? str(c.variable) : undefined,
-              threshold: c.threshold !== undefined ? Number(c.threshold) : undefined,
-            })),
-            action_type: str(t.action_type) || 'scene_transition',
-            action_value: str(t.action_value),
-            once: t.once !== false,
-          })).filter((t: any) => t.action_value)
+        ? arr(raw.triggers)
+            .map((t: any) => ({
+              id: str(t.id) || undefined,
+              priority: Number.isFinite(Number(t.priority))
+                ? Number(t.priority)
+                : 0,
+              condition_type: str(t.condition_type) || 'variable_gte',
+              variable: t.variable ? str(t.variable) : undefined,
+              event_id: t.event_id ? str(t.event_id) : undefined,
+              threshold:
+                t.threshold !== undefined ? Number(t.threshold) : undefined,
+              conditions: arr(t.conditions).map((c: any) => ({
+                condition_type: str(c.condition_type) || 'variable_gte',
+                variable: c.variable ? str(c.variable) : undefined,
+                threshold:
+                  c.threshold !== undefined ? Number(c.threshold) : undefined,
+              })),
+              action_type: str(t.action_type) || 'scene_transition',
+              action_value: str(t.action_value),
+              once: t.once !== false,
+            }))
+            .filter((t: any) => t.action_value)
         : [],
-      characters: arr(raw.characters).map((c: any) => ({
-        name: str(c.name),
-        character_type: 'npc',
-        is_primary: Boolean(c.is_primary),
-        role_of_character: str(c.role_of_character),
-        role_of_user: str(c.role_of_user),
-        persona_prompt: str(c.persona_prompt),
-        speaking_style: str(c.speaking_style),
-        relationship_to_player: str(c.relationship_to_player),
-        character_goals: arr(c.character_goals).filter((g: any) => typeof g === 'string'),
-        character_memories: arr(c.character_memories).filter((g: any) => typeof g === 'string'),
-        hard_rules: arr(c.hard_rules).filter((g: any) => typeof g === 'string'),
-      })).filter((c: any) => c.name && c.persona_prompt),
+      characters: arr(raw.characters)
+        .map((c: any) => ({
+          name: str(c.name),
+          character_type: 'npc',
+          is_primary: Boolean(c.is_primary),
+          role_of_character: str(c.role_of_character),
+          role_of_user: str(c.role_of_user),
+          persona_prompt: str(c.persona_prompt),
+          speaking_style: str(c.speaking_style),
+          relationship_to_player: str(c.relationship_to_player),
+          character_goals: arr(c.character_goals).filter(
+            (g: any) => typeof g === 'string',
+          ),
+          character_memories: arr(c.character_memories).filter(
+            (g: any) => typeof g === 'string',
+          ),
+          hard_rules: arr(c.hard_rules).filter(
+            (g: any) => typeof g === 'string',
+          ),
+        }))
+        .filter((c: any) => c.name && c.persona_prompt),
     };
   }
 
@@ -755,14 +919,24 @@ export class GeminiService {
       character_name: str(raw.character_name),
       character_persona: str(raw.character_persona),
       character_speaking_style: str(raw.character_speaking_style),
-      character_hard_rules: arr(raw.character_hard_rules).filter((r: any) => typeof r === 'string'),
+      character_hard_rules: arr(raw.character_hard_rules).filter(
+        (r: any) => typeof r === 'string',
+      ),
       score_increase_rules: str(raw.score_increase_rules),
       score_decrease_rules: str(raw.score_decrease_rules),
-      win_score: Number.isFinite(Number(raw.win_score)) ? Number(raw.win_score) : 3,
-      lose_score: Number.isFinite(Number(raw.lose_score)) ? Number(raw.lose_score) : -5,
+      win_score: Number.isFinite(Number(raw.win_score))
+        ? Number(raw.win_score)
+        : 3,
+      lose_score: Number.isFinite(Number(raw.lose_score))
+        ? Number(raw.lose_score)
+        : -5,
       progress_metric_label: str(raw.progress_metric_label) || 'Points',
-      cost_per_message: Number.isFinite(Number(raw.cost_per_message)) ? Number(raw.cost_per_message) : 9,
-      max_messages: Number.isFinite(Number(raw.max_messages)) ? Number(raw.max_messages) : 10,
+      cost_per_message: Number.isFinite(Number(raw.cost_per_message))
+        ? Number(raw.cost_per_message)
+        : 9,
+      max_messages: Number.isFinite(Number(raw.max_messages))
+        ? Number(raw.max_messages)
+        : 10,
     };
   }
 }
@@ -824,7 +998,14 @@ const STORY_RESPONSE_SCHEMA = {
           display: { type: 'BOOLEAN' },
           update_hint: { type: 'STRING' },
         },
-        required: ['name', 'label', 'initial_value', 'min', 'max', 'update_hint'],
+        required: [
+          'name',
+          'label',
+          'initial_value',
+          'min',
+          'max',
+          'update_hint',
+        ],
       },
     },
     scenes: {
@@ -843,7 +1024,15 @@ const STORY_RESPONSE_SCHEMA = {
             items: {
               type: 'OBJECT',
               properties: {
-                type: { type: 'STRING', enum: ['variable_gte', 'variable_lte', 'message_count_gte', 'flag_set'] },
+                type: {
+                  type: 'STRING',
+                  enum: [
+                    'variable_gte',
+                    'variable_lte',
+                    'message_count_gte',
+                    'flag_set',
+                  ],
+                },
                 variable: { type: 'STRING' },
                 threshold: { type: 'NUMBER' },
                 flag: { type: 'STRING' },
@@ -852,7 +1041,14 @@ const STORY_RESPONSE_SCHEMA = {
             },
           },
         },
-        required: ['id', 'name', 'description', 'objective', 'is_ending', 'exit_conditions'],
+        required: [
+          'id',
+          'name',
+          'description',
+          'objective',
+          'is_ending',
+          'exit_conditions',
+        ],
       },
     },
     triggers: {
@@ -862,7 +1058,15 @@ const STORY_RESPONSE_SCHEMA = {
         properties: {
           id: { type: 'STRING' },
           priority: { type: 'NUMBER' },
-          condition_type: { type: 'STRING', enum: ['variable_gte', 'variable_lte', 'message_count_gte', 'event_unlocked'] },
+          condition_type: {
+            type: 'STRING',
+            enum: [
+              'variable_gte',
+              'variable_lte',
+              'message_count_gte',
+              'event_unlocked',
+            ],
+          },
           variable: { type: 'STRING' },
           threshold: { type: 'NUMBER' },
           conditions: {
@@ -870,18 +1074,35 @@ const STORY_RESPONSE_SCHEMA = {
             items: {
               type: 'OBJECT',
               properties: {
-                condition_type: { type: 'STRING', enum: ['variable_gte', 'variable_lte', 'message_count_gte', 'event_unlocked'] },
+                condition_type: {
+                  type: 'STRING',
+                  enum: [
+                    'variable_gte',
+                    'variable_lte',
+                    'message_count_gte',
+                    'event_unlocked',
+                  ],
+                },
                 variable: { type: 'STRING' },
                 threshold: { type: 'NUMBER' },
               },
               required: ['condition_type'],
             },
           },
-          action_type: { type: 'STRING', enum: ['scene_transition', 'variable_update'] },
+          action_type: {
+            type: 'STRING',
+            enum: ['scene_transition', 'variable_update'],
+          },
           action_value: { type: 'STRING' },
           once: { type: 'BOOLEAN' },
         },
-        required: ['id', 'priority', 'condition_type', 'action_type', 'action_value'],
+        required: [
+          'id',
+          'priority',
+          'condition_type',
+          'action_type',
+          'action_value',
+        ],
       },
     },
     characters: {
@@ -943,10 +1164,14 @@ const STORY_RESPONSE_SCHEMA = {
   ],
 };
 
-function buildChallengeSystemPrompt(language: string | undefined, rosterMode: string | undefined): string {
+function buildChallengeSystemPrompt(
+  language: string | undefined,
+  rosterMode: string | undefined,
+): string {
   const profile = getLanguageProfile(language);
-  const englishCaveat = profile.label === 'English' ? '' : ', and not plain English';
-  
+  const englishCaveat =
+    profile.label === 'English' ? '' : ', and not plain English';
+
   let characterModeInstruction = '';
   if (rosterMode === 'multiple') {
     characterModeInstruction = `
@@ -963,9 +1188,13 @@ CHARACTERS MODE: SINGLE CHARACTER (ONE-ON-ONE)
 - Inside character_persona, define their individual persona, triggers, and speaking style.`;
   }
 
-  const promptTemplate = CHALLENGE_GUIDE_TEMPLATE.replace('{{CHARACTER_MODE_INSTRUCTION}}', characterModeInstruction);
+  const promptTemplate = CHALLENGE_GUIDE_TEMPLATE.replace(
+    '{{CHARACTER_MODE_INSTRUCTION}}',
+    characterModeInstruction,
+  );
 
-  return promptTemplate.replace('{{LANGUAGE_INSTRUCTION}}', profile.instruction)
+  return promptTemplate
+    .replace('{{LANGUAGE_INSTRUCTION}}', profile.instruction)
     .replace('{{LANG_DESCRIPTOR}}', profile.descriptor)
     .replace(/\{\{LANG_LABEL\}\}/g, profile.label)
     .replace('{{ENGLISH_CAVEAT}}', englishCaveat)

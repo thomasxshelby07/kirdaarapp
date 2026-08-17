@@ -1,4 +1,11 @@
-import { Controller, Post, Req, Headers, HttpCode, Logger } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Req,
+  Headers,
+  HttpCode,
+  Logger,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { RazorpayService } from './razorpay.service';
 import { BillingService } from './billing.service';
@@ -33,10 +40,17 @@ export class RazorpayWebhookController {
     // NOT the re-serialized JSON object, which can byte-for-byte differ (key
     // order, whitespace) from what was actually signed. req.rawBody is
     // populated by Nest's `rawBody: true` bootstrap option (see main.ts).
-    const rawBody = req.rawBody ? req.rawBody.toString('utf8') : JSON.stringify(req.body || {});
+    const rawBody = req.rawBody
+      ? req.rawBody.toString('utf8')
+      : JSON.stringify(req.body || {});
 
-    if (!signature || !this.razorpay.verifyWebhookSignature(rawBody, signature)) {
-      this.logger.warn('Rejected Razorpay webhook — invalid or missing signature');
+    if (
+      !signature ||
+      !this.razorpay.verifyWebhookSignature(rawBody, signature)
+    ) {
+      this.logger.warn(
+        'Rejected Razorpay webhook — invalid or missing signature',
+      );
       // 200, not 401/400 — Razorpay retries non-2xx responses on a backoff
       // schedule, and a bad signature will never become valid on retry, so
       // acknowledging (without acting on it) avoids pointless retry noise.
@@ -54,11 +68,17 @@ export class RazorpayWebhookController {
     try {
       if (event === 'payment.captured' || event === 'order.paid') {
         const paymentEntity = payload?.payload?.payment?.entity;
-        const orderId = paymentEntity?.order_id || payload?.payload?.order?.entity?.id;
+        const orderId =
+          paymentEntity?.order_id || payload?.payload?.order?.entity?.id;
         const paymentId = paymentEntity?.id;
         if (orderId && paymentId) {
-          const result = await this.billing.handleWebhookPaymentCaptured(orderId, paymentId);
-          this.logger.log(`Webhook ${event} for order ${orderId}: ${result.reason || (result.handled ? 'handled' : 'unhandled')}`);
+          const result = await this.billing.handleWebhookPaymentCaptured(
+            orderId,
+            paymentId,
+          );
+          this.logger.log(
+            `Webhook ${event} for order ${orderId}: ${result.reason || (result.handled ? 'handled' : 'unhandled')}`,
+          );
         }
       } else if (event === 'payment.failed') {
         const orderId = payload?.payload?.payment?.entity?.order_id;
@@ -74,7 +94,9 @@ export class RazorpayWebhookController {
       // triggers Razorpay's retry storm for an event that would fail the
       // same way every time (a bug, not a transient issue). Logged here for
       // investigation instead.
-      this.logger.error(`Error processing Razorpay webhook (${event}): ${e?.message || e}`);
+      this.logger.error(
+        `Error processing Razorpay webhook (${event}): ${e?.message || e}`,
+      );
     }
 
     return { received: true, processed: true };

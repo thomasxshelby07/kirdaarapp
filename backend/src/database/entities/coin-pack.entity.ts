@@ -1,4 +1,9 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+} from 'typeorm';
 
 // Fully Admin Panel-managed coin packs for the Wallet/Store screen — replaces
 // the old hardcoded pack_100/pack_500/... switch statement in

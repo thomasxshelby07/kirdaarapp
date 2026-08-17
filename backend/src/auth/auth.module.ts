@@ -50,7 +50,9 @@ export class AuthModule implements OnModuleInit {
             clientEmail,
           }),
         });
-        console.log('Firebase Admin SDK initialized successfully from env variables');
+        console.log(
+          'Firebase Admin SDK initialized successfully from env variables',
+        );
         return;
       }
 
@@ -74,7 +76,9 @@ export class AuthModule implements OnModuleInit {
         });
         console.log('Firebase Admin SDK initialized successfully from file');
       } else {
-        console.warn('Firebase Admin SDK: No environment variables or credential file found.');
+        console.warn(
+          'Firebase Admin SDK: No environment variables or credential file found.',
+        );
       }
     } catch (e) {
       console.error('Failed to initialize Firebase Admin SDK:', e);

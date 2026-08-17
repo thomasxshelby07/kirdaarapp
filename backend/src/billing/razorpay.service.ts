@@ -1,4 +1,8 @@
-import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import * as crypto from 'crypto';
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -39,7 +43,9 @@ export class RazorpayService {
   }
 
   private authHeader() {
-    const token = Buffer.from(`${this.keyId}:${this.keySecret}`).toString('base64');
+    const token = Buffer.from(`${this.keyId}:${this.keySecret}`).toString(
+      'base64',
+    );
     return `Basic ${token}`;
   }
 
@@ -48,7 +54,12 @@ export class RazorpayService {
   // smallest unit — ₹1 = 100 paise). `receipt` is an internal reference
   // (our own PaymentOrderEntity id) so Razorpay's dashboard can be
   // cross-referenced back to our records if support ever needs it.
-  async createOrder(params: { amountPaise: number; currency?: string; receipt: string; notes?: Record<string, string> }) {
+  async createOrder(params: {
+    amountPaise: number;
+    currency?: string;
+    receipt: string;
+    notes?: Record<string, string>;
+  }) {
     this.assertConfigured();
     const startedAt = Date.now();
     let res: Response;
@@ -77,9 +88,14 @@ export class RazorpayService {
       });
     } catch (err: any) {
       const ms = Date.now() - startedAt;
-      const timedOut = err?.name === 'TimeoutError' || err?.name === 'AbortError';
-      this.logger.error(`Razorpay order creation ${timedOut ? 'timed out' : 'failed to reach Razorpay'} after ${ms}ms: ${err?.message || err}`);
-      throw new ServiceUnavailableException('Could not start payment. Please try again.');
+      const timedOut =
+        err?.name === 'TimeoutError' || err?.name === 'AbortError';
+      this.logger.error(
+        `Razorpay order creation ${timedOut ? 'timed out' : 'failed to reach Razorpay'} after ${ms}ms: ${err?.message || err}`,
+      );
+      throw new ServiceUnavailableException(
+        'Could not start payment. Please try again.',
+      );
     }
 
     const data = await res.json().catch(() => ({}) as any);
@@ -88,13 +104,24 @@ export class RazorpayService {
       // Not an error — just makes a genuinely slow Razorpay round trip
       // (vs. a slow DB query elsewhere in this endpoint) visible in
       // Railway logs instead of the whole "Buy Now" delay being a black box.
-      this.logger.warn(`Razorpay order creation took ${ms}ms (order creation call to api.razorpay.com)`);
+      this.logger.warn(
+        `Razorpay order creation took ${ms}ms (order creation call to api.razorpay.com)`,
+      );
     }
     if (!res.ok) {
-      this.logger.error(`Razorpay order creation failed: ${res.status} ${JSON.stringify(data)}`);
-      throw new ServiceUnavailableException('Could not start payment. Please try again.');
+      this.logger.error(
+        `Razorpay order creation failed: ${res.status} ${JSON.stringify(data)}`,
+      );
+      throw new ServiceUnavailableException(
+        'Could not start payment. Please try again.',
+      );
     }
-    return data as { id: string; amount: number; currency: string; status: string };
+    return data as {
+      id: string;
+      amount: number;
+      currency: string;
+      status: string;
+    };
   }
 
   // Verifies the signature Razorpay's Checkout SDK hands back to the client
@@ -105,7 +132,11 @@ export class RazorpayService {
   // actually happen — this is what makes it safe to trust "signature
   // matches" as "payment genuinely succeeded," instead of trusting whatever
   // status the client claims.
-  verifyPaymentSignature(params: { orderId: string; paymentId: string; signature: string }): boolean {
+  verifyPaymentSignature(params: {
+    orderId: string;
+    paymentId: string;
+    signature: string;
+  }): boolean {
     this.assertConfigured();
     const expected = crypto
       .createHmac('sha256', this.keySecret)
@@ -134,7 +165,10 @@ export class RazorpayService {
   verifyWebhookSignature(rawBody: string, signature: string): boolean {
     const secret = process.env.RAZORPAY_WEBHOOK_SECRET || '';
     if (!secret) return false;
-    const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
+    const expected = crypto
+      .createHmac('sha256', secret)
+      .update(rawBody)
+      .digest('hex');
     const expectedBuf = Buffer.from(expected, 'hex');
     const actualBuf = Buffer.from(signature || '', 'hex');
     if (expectedBuf.length !== actualBuf.length) return false;

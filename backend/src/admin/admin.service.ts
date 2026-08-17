@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, MoreThan, In } from 'typeorm';
 import { StoryEntity } from '../database/entities/story.entity';
@@ -65,7 +69,9 @@ export class AdminService {
   // ─── Popular Genres CRUD ────────────────────────────────────────────────
 
   async listGenres() {
-    return this.genreRepo.find({ order: { sort_order: 'ASC', name: 'ASC' } as any });
+    return this.genreRepo.find({
+      order: { sort_order: 'ASC', name: 'ASC' } as any,
+    });
   }
 
   async createGenre(body: Partial<PopularGenreEntity>) {
@@ -94,7 +100,11 @@ export class AdminService {
   // reorder in the Admin Panel and rewrites sort_order to match, in one call
   // rather than one PUT per row.
   async reorderGenres(orderedIds: string[]) {
-    await Promise.all(orderedIds.map((id, index) => this.genreRepo.update(id, { sort_order: index })));
+    await Promise.all(
+      orderedIds.map((id, index) =>
+        this.genreRepo.update(id, { sort_order: index }),
+      ),
+    );
     return this.listGenres();
   }
 
@@ -105,10 +115,18 @@ export class AdminService {
   // migration/seed step needed after this feature ships.
 
   async getOfferBannerAdmin() {
-    let banner = await this.offerBannerRepo.findOne({ where: {}, order: { id: 'ASC' } as any });
+    let banner = await this.offerBannerRepo.findOne({
+      where: {},
+      order: { id: 'ASC' } as any,
+    });
     if (!banner) {
       banner = await this.offerBannerRepo.save(
-        this.offerBannerRepo.create({ enabled: false, title: '', cta_label: '', cta_type: 'none' }),
+        this.offerBannerRepo.create({
+          enabled: false,
+          title: '',
+          cta_label: '',
+          cta_type: 'none',
+        }),
       );
     }
     return banner;
@@ -146,7 +164,11 @@ export class AdminService {
   }
 
   async reorderCoinPacks(orderedIds: string[]) {
-    await Promise.all(orderedIds.map((id, index) => this.coinPackRepo.update(id, { sort_order: index })));
+    await Promise.all(
+      orderedIds.map((id, index) =>
+        this.coinPackRepo.update(id, { sort_order: index }),
+      ),
+    );
     return this.listCoinPacks();
   }
 
@@ -175,7 +197,11 @@ export class AdminService {
   }
 
   async reorderLimitedOffers(orderedIds: string[]) {
-    await Promise.all(orderedIds.map((id, index) => this.limitedOfferRepo.update(id, { sort_order: index })));
+    await Promise.all(
+      orderedIds.map((id, index) =>
+        this.limitedOfferRepo.update(id, { sort_order: index }),
+      ),
+    );
     return this.listLimitedOffers();
   }
 
@@ -198,12 +224,14 @@ export class AdminService {
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
     const newUsers = await this.userRepo.count({
-      where: { created_at: MoreThan(thirtyDaysAgo) } as any,
+      where: { created_at: MoreThan(thirtyDaysAgo) },
     });
 
     // Average messages per conversation
     const avgMessages =
-      totalConversations > 0 ? Math.round(totalMessages / totalConversations) : 0;
+      totalConversations > 0
+        ? Math.round(totalMessages / totalConversations)
+        : 0;
 
     // Total coins spent
     const coinsSpentResult = await this.transactionRepo
@@ -235,21 +263,36 @@ export class AdminService {
     limit?: number;
     status?: string;
   }) {
-    const { search, sort = 'created_at', order = 'DESC', page = 1, limit = 20, status } = params;
+    const {
+      search,
+      sort = 'created_at',
+      order = 'DESC',
+      page = 1,
+      limit = 20,
+      status,
+    } = params;
 
     const qb = this.userRepo.createQueryBuilder('u');
 
     if (search) {
-      qb.where('(u.username ILIKE :s OR u.display_name ILIKE :s OR u.email ILIKE :s)', {
-        s: `%${search}%`,
-      });
+      qb.where(
+        '(u.username ILIKE :s OR u.display_name ILIKE :s OR u.email ILIKE :s)',
+        {
+          s: `%${search}%`,
+        },
+      );
     }
 
     if (status) {
       qb.andWhere('u.status = :status', { status });
     }
 
-    const allowedSorts = ['created_at', 'last_active', 'username', 'coin_balance'];
+    const allowedSorts = [
+      'created_at',
+      'last_active',
+      'username',
+      'coin_balance',
+    ];
     const sortCol = allowedSorts.includes(sort) ? sort : 'created_at';
     qb.orderBy(`u.${sortCol}`, order === 'ASC' ? 'ASC' : 'DESC');
 
@@ -272,11 +315,16 @@ export class AdminService {
           .groupBy('c.user_id')
           .getRawMany()
       : [];
-    const countByUser = new Map(countRows.map((r) => [String(r.user_id), parseInt(r.count, 10)]));
+    const countByUser = new Map(
+      countRows.map((r) => [String(r.user_id), parseInt(r.count, 10)]),
+    );
 
     const enriched = users.map((user) => {
       const { password_hash, ...safeUser } = user as any;
-      return { ...safeUser, conversationCount: countByUser.get(String(user.id)) || 0 };
+      return {
+        ...safeUser,
+        conversationCount: countByUser.get(String(user.id)) || 0,
+      };
     });
 
     return {
@@ -343,14 +391,21 @@ export class AdminService {
   // coin_balance (that's adjustUserCoins()'s job, with its own audit trail).
   async updateUser(
     id: string,
-    data: { display_name?: string; email?: string; age?: number | null; gender?: string | null; status?: 'active' | 'suspended' },
+    data: {
+      display_name?: string;
+      email?: string;
+      age?: number | null;
+      gender?: string | null;
+      status?: 'active' | 'suspended';
+    },
   ) {
     const user = await this.userRepo.findOne({ where: { id } });
     if (!user) throw new NotFoundException('User not found');
 
     if (data.display_name !== undefined) {
       const trimmed = (data.display_name || '').trim();
-      if (!trimmed) throw new BadRequestException('Display name cannot be empty');
+      if (!trimmed)
+        throw new BadRequestException('Display name cannot be empty');
       user.display_name = trimmed.slice(0, 64);
     }
 
@@ -360,16 +415,23 @@ export class AdminService {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
           throw new BadRequestException('Invalid email address');
         }
-        const existing = await this.userRepo.findOne({ where: { email: trimmed } });
+        const existing = await this.userRepo.findOne({
+          where: { email: trimmed },
+        });
         if (existing && existing.id !== id) {
-          throw new BadRequestException('That email is already in use by another account');
+          throw new BadRequestException(
+            'That email is already in use by another account',
+          );
         }
       }
       user.email = trimmed || undefined;
     }
 
     if (data.age !== undefined) {
-      if (data.age !== null && (!Number.isFinite(data.age) || data.age < 13 || data.age > 120)) {
+      if (
+        data.age !== null &&
+        (!Number.isFinite(data.age) || data.age < 13 || data.age > 120)
+      ) {
         throw new BadRequestException('Age must be between 13 and 120');
       }
       user.age = data.age === null ? undefined : data.age;
@@ -403,7 +465,12 @@ export class AdminService {
   // real payments and real content-usage in any report that groups by type,
   // without needing to touch existing 'purchase'/'spend' filtering logic
   // anywhere else in the app (see billing.service.ts getTransactions).
-  async adjustUserCoins(id: string, action: 'add' | 'remove', amount: number, reason?: string) {
+  async adjustUserCoins(
+    id: string,
+    action: 'add' | 'remove',
+    amount: number,
+    reason?: string,
+  ) {
     if (action !== 'add' && action !== 'remove') {
       throw new BadRequestException('action must be "add" or "remove"');
     }
@@ -411,7 +478,9 @@ export class AdminService {
       throw new BadRequestException('amount must be a positive whole number');
     }
     if (amount > 1_000_000) {
-      throw new BadRequestException('amount is too large (max 1,000,000 per adjustment)');
+      throw new BadRequestException(
+        'amount is too large (max 1,000,000 per adjustment)',
+      );
     }
 
     const user = await this.userRepo.findOne({ where: { id } });
@@ -434,7 +503,10 @@ export class AdminService {
         user_id: id,
         type: action === 'add' ? 'admin_credit' : 'admin_debit',
         amount: signedAmount,
-        reason: (trimmedReason ? `${defaultReason}: ${trimmedReason}` : defaultReason).slice(0, 64),
+        reason: (trimmedReason
+          ? `${defaultReason}: ${trimmedReason}`
+          : defaultReason
+        ).slice(0, 64),
       }),
     );
 
@@ -447,9 +519,15 @@ export class AdminService {
   // PaymentOrderEntity snapshot (see that entity's header comment for why
   // it's the tamper-proof source of truth), so this is genuinely what
   // happened, not something reconstructable from client input.
-  async listPayments(params: { status?: string; page?: number; limit?: number }) {
+  async listPayments(params: {
+    status?: string;
+    page?: number;
+    limit?: number;
+  }) {
     const { status, page = 1, limit = 30 } = params;
-    const qb = this.paymentOrderRepo.createQueryBuilder('p').orderBy('p.created_at', 'DESC');
+    const qb = this.paymentOrderRepo
+      .createQueryBuilder('p')
+      .orderBy('p.created_at', 'DESC');
     if (status) qb.andWhere('p.status = :status', { status });
 
     const total = await qb.getCount();
@@ -457,7 +535,9 @@ export class AdminService {
     const orders = await qb.getMany();
 
     const userIds = [...new Set(orders.map((o) => o.user_id))];
-    const users = userIds.length ? await this.userRepo.find({ where: { id: In(userIds) } }) : [];
+    const users = userIds.length
+      ? await this.userRepo.find({ where: { id: In(userIds) } })
+      : [];
     const userById = new Map(users.map((u) => [String(u.id), u]));
 
     return {
@@ -511,24 +591,31 @@ export class AdminService {
       .createQueryBuilder('c')
       .select('c.story_id', 'story_id')
       .addSelect('COUNT(*)', 'total_chat_sessions')
-      .addSelect("COUNT(*) FILTER (WHERE c.player_engaged = true)", 'total_plays')
+      .addSelect(
+        'COUNT(*) FILTER (WHERE c.player_engaged = true)',
+        'total_plays',
+      )
       .addSelect('COUNT(DISTINCT c.user_id)', 'total_users')
       .addSelect(
         "COUNT(DISTINCT c.user_id) FILTER (WHERE c.last_active > NOW() - INTERVAL '7 days')",
         'active_users',
       )
       .addSelect('COALESCE(SUM(c.message_count), 0)', 'total_messages')
-      .addSelect("COUNT(*) FILTER (WHERE c.is_completed = true)", 'completions')
+      .addSelect('COUNT(*) FILTER (WHERE c.is_completed = true)', 'completions')
       .groupBy('c.story_id')
       .getRawMany();
 
-    const allStories = await this.storyRepo.find({ where: { is_challenge: false } });
+    const allStories = await this.storyRepo.find({
+      where: { is_challenge: false },
+    });
     const storyStatsById = new Map(storyRows.map((r) => [r.story_id, r]));
     const storiesEngagement = allStories
       .map((story) => {
         const r = storyStatsById.get(story.id);
         const realPlays = parseInt(r?.total_plays || '0', 10);
-        const displayPlays = (story as any).display_play_count_override !== null && (story as any).display_play_count_override !== undefined
+        const displayPlays =
+          (story as any).display_play_count_override !== null &&
+          (story as any).display_play_count_override !== undefined
             ? (story as any).display_play_count_override
             : realPlays;
         return {
@@ -554,14 +641,16 @@ export class AdminService {
       .addSelect('COUNT(*)', 'total_attempts')
       .addSelect('COUNT(DISTINCT c.user_id)', 'total_players')
       .addSelect('COALESCE(SUM(c.message_count), 0)', 'total_messages')
-      .addSelect("COUNT(*) FILTER (WHERE c.is_completed = true)", 'completions')
+      .addSelect('COUNT(*) FILTER (WHERE c.is_completed = true)', 'completions')
       .addSelect("COUNT(*) FILTER (WHERE c.result = 'win')", 'wins')
       .addSelect('COALESCE(AVG(c.score), 0)', 'avg_score')
       .groupBy('c.challenge_id')
       .getRawMany();
 
     const allChallenges = await this.challengeRepo2.find();
-    const challengeStatsById = new Map(challengeRows.map((r) => [r.challenge_id, r]));
+    const challengeStatsById = new Map(
+      challengeRows.map((r) => [r.challenge_id, r]),
+    );
     const challengesEngagement = allChallenges
       .map((challenge) => {
         const r = challengeStatsById.get(challenge.id);
@@ -611,7 +700,9 @@ export class AdminService {
   // ─── Stories ─────────────────────────────────────────────────────────────
 
   async listStories() {
-    const stories = await this.storyRepo.find({ order: { created_at: 'DESC' } });
+    const stories = await this.storyRepo.find({
+      order: { created_at: 'DESC' },
+    });
 
     // One query for every story's characters instead of one query PER
     // story — the Stories tab loads every story on every visit, so this
@@ -630,14 +721,19 @@ export class AdminService {
       charactersByStory.set(c.story_id, list);
     }
 
-    return stories.map((story) => ({ ...story, characters: charactersByStory.get(story.id) || [] }));
+    return stories.map((story) => ({
+      ...story,
+      characters: charactersByStory.get(story.id) || [],
+    }));
   }
 
   async getStory(id: string) {
     const story = await this.storyRepo.findOne({ where: { id } });
     if (!story) throw new NotFoundException('Story not found');
 
-    const characters = await this.characterRepo.find({ where: { story_id: id } });
+    const characters = await this.characterRepo.find({
+      where: { story_id: id },
+    });
     return { ...story, characters };
   }
 
@@ -688,8 +784,11 @@ export class AdminService {
       .select('COUNT(*)', 'total_plays')
       .addSelect('COUNT(DISTINCT c.user_id)', 'total_users')
       .addSelect('COALESCE(SUM(c.message_count), 0)', 'total_messages')
-      .addSelect("COUNT(*) FILTER (WHERE c.player_engaged = true)", 'engaged_plays')
-      .addSelect("COUNT(*) FILTER (WHERE c.is_completed = true)", 'completions')
+      .addSelect(
+        'COUNT(*) FILTER (WHERE c.player_engaged = true)',
+        'engaged_plays',
+      )
+      .addSelect('COUNT(*) FILTER (WHERE c.is_completed = true)', 'completions')
       .addSelect("COUNT(*) FILTER (WHERE c.result = 'win')", 'wins')
       .addSelect("COUNT(*) FILTER (WHERE c.result = 'lose')", 'losses')
       // Active Users — distinct players who sent a message on this story in
@@ -744,13 +843,20 @@ export class AdminService {
       charactersByStory.set(c.story_id, list);
     }
 
-    return challenges.map((story) => ({ ...story, characters: charactersByStory.get(story.id) || [] }));
+    return challenges.map((story) => ({
+      ...story,
+      characters: charactersByStory.get(story.id) || [],
+    }));
   }
 
   async getChallenge(id: string) {
-    const story = await this.storyRepo.findOne({ where: { id, is_challenge: true } });
+    const story = await this.storyRepo.findOne({
+      where: { id, is_challenge: true },
+    });
     if (!story) throw new NotFoundException('Challenge not found');
-    const characters = await this.characterRepo.find({ where: { story_id: id } });
+    const characters = await this.characterRepo.find({
+      where: { story_id: id },
+    });
     return { ...story, characters };
   }
 
@@ -771,15 +877,23 @@ export class AdminService {
   }
 
   async updateChallenge(id: string, data: Partial<StoryEntity>) {
-    const challenge = await this.storyRepo.findOne({ where: { id, is_challenge: true } });
+    const challenge = await this.storyRepo.findOne({
+      where: { id, is_challenge: true },
+    });
     if (!challenge) throw new NotFoundException('Challenge not found');
     // Ensure is_challenge always stays true
-    Object.assign(challenge, { ...data, is_challenge: true, content_type: 'challenge' });
+    Object.assign(challenge, {
+      ...data,
+      is_challenge: true,
+      content_type: 'challenge',
+    });
     return this.storyRepo.save(challenge);
   }
 
   async deleteChallenge(id: string) {
-    const challenge = await this.storyRepo.findOne({ where: { id, is_challenge: true } });
+    const challenge = await this.storyRepo.findOne({
+      where: { id, is_challenge: true },
+    });
     if (!challenge) throw new NotFoundException('Challenge not found');
     await this.storyRepo.remove(challenge);
     return { success: true, message: `Challenge "${challenge.title}" deleted` };

@@ -148,7 +148,9 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
     Navigator.push(
       context,
       fastRoute(inProgress ? ChallengeChatScreen(challenge: challenge) : ChallengeDetailScreen(challenge: challenge)),
-    );
+    ).then((_) {
+      _loadChallengeModeData();
+    });
   }
 
   // Redundant with the warm-up SplashScreen already kicks off, but cheap

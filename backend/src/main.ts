@@ -17,7 +17,12 @@ async function bootstrap() {
   app.enableCors({
     origin: '*',
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-admin-secret', 'X-Admin-Secret'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'x-admin-secret',
+      'X-Admin-Secret',
+    ],
   });
 
   app.useGlobalPipes(
@@ -32,11 +37,17 @@ async function bootstrap() {
   const port = process.env.PORT || 3000;
   await app.listen(port, '0.0.0.0');
   const role = (process.env.WORKLOAD_ROLE || 'all').toLowerCase();
-  logger.log(`K-CHAT NestJS Backend running on port ${port} (0.0.0.0) — WORKLOAD_ROLE=${role}`);
+  logger.log(
+    `K-CHAT NestJS Backend running on port ${port} (0.0.0.0) — WORKLOAD_ROLE=${role}`,
+  );
   if (role === 'core') {
-    logger.log('Core API mode: Catalog, Billing, Users, Admin, Comments, Auth. Chat/Challenge/LLM traffic not served by this process.');
+    logger.log(
+      'Core API mode: Catalog, Billing, Users, Admin, Comments, Auth. Chat/Challenge/LLM traffic not served by this process.',
+    );
   } else if (role === 'chat') {
-    logger.log('Chat API mode: Orchestrator, Chat (WebSocket), Challenge. Catalog/Billing/Users/Admin/Comments traffic not served by this process.');
+    logger.log(
+      'Chat API mode: Orchestrator, Chat (WebSocket), Challenge. Catalog/Billing/Users/Admin/Comments traffic not served by this process.',
+    );
   }
 }
 
@@ -46,7 +57,9 @@ async function bootstrap() {
 // unambiguous in the logs instead of an opaque stack trace scrolling past.
 bootstrap().catch((err) => {
   const logger = new Logger('Bootstrap');
-  logger.error(`Fatal error during startup — the server did not start: ${err?.message || err}`);
+  logger.error(
+    `Fatal error during startup — the server did not start: ${err?.message || err}`,
+  );
   if (err?.stack) logger.error(err.stack);
   process.exit(1);
 });

@@ -112,7 +112,9 @@ class _KirdarSearchSheetState extends State<KirdarSearchSheet> {
     Navigator.push(
       context,
       fastRoute(inProgress ? ChallengeChatScreen(challenge: challenge) : ChallengeDetailScreen(challenge: challenge)),
-    );
+    ).then((_) {
+      _runSearch(_query);
+    });
   }
 
   @override

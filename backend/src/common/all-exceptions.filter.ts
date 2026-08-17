@@ -1,4 +1,11 @@
-import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import {
+  ArgumentsHost,
+  Catch,
+  ExceptionFilter,
+  HttpException,
+  HttpStatus,
+  Logger,
+} from '@nestjs/common';
 import { Request, Response } from 'express';
 
 /**
@@ -36,7 +43,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
 
     const err = exception as any;
-    this.logger.error(`${request?.method} ${request?.url} — ${err?.message || err}`, err?.stack);
+    this.logger.error(
+      `${request?.method} ${request?.url} — ${err?.message || err}`,
+      err?.stack,
+    );
 
     response.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,

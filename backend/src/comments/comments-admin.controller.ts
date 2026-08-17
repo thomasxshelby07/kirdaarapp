@@ -1,4 +1,14 @@
-import { Controller, Get, Post, Delete, Param, Query, Body, Headers, UnauthorizedException } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Delete,
+  Param,
+  Query,
+  Body,
+  Headers,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { CommentsService } from './comments.service';
 
 // Same auth pattern as every other admin-only controller in this codebase
@@ -36,14 +46,28 @@ export class CommentsAdminController {
   @Post()
   async create(
     @Headers('x-admin-secret') secret: string,
-    @Body() body: { storyId: string; displayName: string; text: string; avatarIndex: number },
+    @Body()
+    body: {
+      storyId: string;
+      displayName: string;
+      text: string;
+      avatarIndex: number;
+    },
   ) {
     this.checkAuth(secret);
-    return this.commentsService.adminCreate(body.storyId, body.displayName, body.text, body.avatarIndex ?? 0);
+    return this.commentsService.adminCreate(
+      body.storyId,
+      body.displayName,
+      body.text,
+      body.avatarIndex ?? 0,
+    );
   }
 
   @Delete(':id')
-  async remove(@Headers('x-admin-secret') secret: string, @Param('id') id: string) {
+  async remove(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
     this.checkAuth(secret);
     return this.commentsService.adminDelete(id);
   }

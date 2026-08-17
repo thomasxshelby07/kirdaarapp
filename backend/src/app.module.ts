@@ -97,7 +97,11 @@ const LOAD_CHAT_MODULES = WORKLOAD_ROLE === 'all' || WORKLOAD_ROLE === 'chat';
         // the driver default for a chat app expected to hold many
         // concurrent conversations.
         const poolMax = parseInt(process.env.DB_POOL_MAX || '20', 10);
-        const pgPoolExtra = { max: poolMax, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 30_000 };
+        const pgPoolExtra = {
+          max: poolMax,
+          connectionTimeoutMillis: 10_000,
+          idleTimeoutMillis: 30_000,
+        };
 
         const dbUrl = process.env.DATABASE_URL;
         if (dbUrl) {
@@ -126,13 +130,17 @@ const LOAD_CHAT_MODULES = WORKLOAD_ROLE === 'all' || WORKLOAD_ROLE === 'chat';
               AdminSettingEntity,
             ],
             synchronize: true, // Auto-create tables for development
-            ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
+            ssl:
+              process.env.DB_SSL === 'true'
+                ? { rejectUnauthorized: false }
+                : false,
             extra: pgPoolExtra,
           };
         }
 
         // Local PostgreSQL or SQLite configuration
-        const isPostgres = process.env.DB_TYPE === 'postgres' || process.env.POSTGRES_HOST;
+        const isPostgres =
+          process.env.DB_TYPE === 'postgres' || process.env.POSTGRES_HOST;
         if (isPostgres) {
           return {
             type: 'postgres',
@@ -168,7 +176,7 @@ const LOAD_CHAT_MODULES = WORKLOAD_ROLE === 'all' || WORKLOAD_ROLE === 'chat';
 
         // Default SQLite local database file for instant zero-config startup
         return {
-          type: 'better-sqlite3' as any,
+          type: 'better-sqlite3',
           database: 'kchat_local.sqlite',
           entities: [
             UserEntity,
@@ -200,10 +208,14 @@ const LOAD_CHAT_MODULES = WORKLOAD_ROLE === 'all' || WORKLOAD_ROLE === 'chat';
     AuthModule,
 
     // ── Core API modules ────────────────────────────────────────────────
-    ...(LOAD_CORE_MODULES ? [CatalogModule, BillingModule, UsersModule, AdminModule, CommentsModule] : []),
+    ...(LOAD_CORE_MODULES
+      ? [CatalogModule, BillingModule, UsersModule, AdminModule, CommentsModule]
+      : []),
 
     // ── Chat API modules ────────────────────────────────────────────────
-    ...(LOAD_CHAT_MODULES ? [OrchestratorModule, ChatModule, ChallengeModule] : []),
+    ...(LOAD_CHAT_MODULES
+      ? [OrchestratorModule, ChatModule, ChallengeModule]
+      : []),
   ],
 })
 export class AppModule {}

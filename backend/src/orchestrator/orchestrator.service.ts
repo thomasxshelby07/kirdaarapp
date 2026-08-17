@@ -1300,9 +1300,11 @@ export class OrchestratorService {
         // "fired", so a `once` trigger stays available) rather than ending
         // the story early — no matter how fast its variable conditions were
         // satisfied.
+        const isGoalMet = this.isStoryCompletionGoalMet(story, conversation);
         if (
           targetScene.is_ending &&
-          conversation.message_count < minMessagesFloor
+          conversation.message_count < minMessagesFloor &&
+          !isGoalMet
         )
           continue;
 
@@ -1352,42 +1354,62 @@ export class OrchestratorService {
   // deterministic trigger) got them there. Never overwrites an
   // already-resolved conversation (e.g. a Challenge that just won/lost this
   // same turn) — win/lose always takes priority over a generic ending.
+  private isStoryCompletionGoalMet(
+    story: StoryEntity,
+    conversation: ConversationEntity,
+  ): boolean {
+    const displayVars = (story.variables || []).filter((v: any) => v && v.display === true);
+    const isMultiScene = story.scenes && story.scenes.length > 1;
+
+    if (!isMultiScene) {
+      if (displayVars.length > 0) {
+        const vars = conversation.current_variables || {};
+        return displayVars.every((v: any) => {
+          const val = typeof vars[v.name] === 'number' ? vars[v.name] : 0;
+          const maxLimit = typeof v.max === 'number' ? v.max : 100;
+          return val >= maxLimit;
+        });
+      }
+      return false;
+    }
+
+    const nonEndingScenes = (story.scenes || []).filter((s) => !s.is_ending);
+    if (nonEndingScenes.length > 0) {
+      const done = conversation.completed_scene_ids || [];
+      return nonEndingScenes.every((s) => done.includes(s.id));
+    }
+
+    return true;
+  }
+
   private applySceneEndingIfNeeded(
     story: StoryEntity,
     conversation: ConversationEntity,
   ): void {
     if (conversation.is_completed) return;
+
+    const isMultiScene = story.scenes && story.scenes.length > 1;
+
+    if (!isMultiScene) {
+      if (this.isStoryCompletionGoalMet(story, conversation)) {
+        conversation.is_completed = true;
+        conversation.result = 'completed';
+        return;
+      }
+    }
+
     const scene = this.getCurrentSceneData(story, conversation);
     if (scene?.is_ending) {
-      // Same universal pacing floor as checkTriggers() — this path covers the
-      // LLM-suggested scene_transition, which lands the player on the ending
-      // scene independently of the deterministic trigger system, so it needs
-      // its own copy of the guard rather than relying on checkTriggers having
-      // already gated it. The scene transition itself still stands (the
-      // narrative can sit in the ending scene); it just doesn't get to close
-      // out the conversation until the floor is reached.
       const minMessagesFloor =
         story.min_messages_before_ending ??
         this.DEFAULT_MIN_MESSAGES_BEFORE_ENDING;
-      if (conversation.message_count < minMessagesFloor) return;
+      
+      const isGoalMet = this.isStoryCompletionGoalMet(story, conversation);
+      if (conversation.message_count < minMessagesFloor && !isGoalMet) return;
 
       conversation.is_completed = true;
       conversation.result = 'completed';
       return;
-    }
-
-    // Fallback close-out — this is what makes a Scenes=OFF story (or a
-    // Scenes=ON story whose player never happens to land on an authored
-    // ending scene before running out of budget) actually conclude instead
-    // of silently dead-ending. Without this, a scene-less story had NO path
-    // to is_completed at all: handleUserMessage's guard rejects new
-    // messages once messages_remaining hits 0 ("This story has concluded"),
-    // but nothing had ever set is_completed/result to get there, so the
-    // player saw a generic error instead of a real ending screen. Runs
-    // every turn but only ever fires once budget is actually exhausted.
-    if (conversation.messages_remaining <= 0) {
-      conversation.is_completed = true;
-      conversation.result = 'completed';
     }
   }
 
@@ -1712,7 +1734,7 @@ export class OrchestratorService {
       `SCENE PROGRESSION: check the CURRENT SCENE's objective (below) every turn against what has genuinely happened in the conversation so far — not what's implied, not just because several turns passed. The moment it has been clearly and honestly achieved, include "scene_transition" in your STATE JSON set to the id of the next appropriate scene, chosen from SCENE ROADMAP below (usually the next one in sequence, occasionally a different one later in the roadmap if the story clearly calls for it — never one earlier, never one not listed there). If the objective has not been achieved yet, leave scene_transition out entirely and keep developing the current scene — do not stall for many turns past genuine completion, and do not transition early just to keep things moving.`,
       `INVOLVE ${playerName}: ${playerName} is the protagonist, not a spectator. Almost every turn should end in a way that pulls them in — a direct question, a reaction that clearly awaits their input, an object handed to them, a choice put in front of them. Do not end a turn with NPCs having simply finished talking to each other; the last beat should point back at ${playerName}.`,
       chatLang.vulgarityNote,
-      `NEVER REPEAT DIALOGUE, SCENES, OR ACTIONS: Do NOT copy, repeat, or paraphrase dialogue lines, narration sentences, jokes, physical movements, or reactions that have ALREADY occurred in the chat history. Every response MUST introduce fresh elements, move the story forward, and maintain a progressive narrative flow. If the last few turns contain similar exchanges, break the pattern immediately by shifting focus, introducing an action, or driving the scene to a conclusion.`,
+      `NEVER REPEAT DIALOGUE, SCENES, OR ACTIONS: Do NOT copy, repeat, or paraphrase dialogue lines, narration sentences, physical movements, or reactions that have ALREADY occurred in the chat history. Every single response MUST introduce fresh elements, move the plot forward, and transition characters to new topics/actions. Repeating a point, a topic, or staying stuck in a loop is a failure state — always advance the story with new details.`,
       `PERSONALITY CONSISTENCY: every character's tone, values, and way of speaking must stay recognizably the same as their Persona/Style/Hard Rules above, turn after turn. A shy character does not suddenly become bold, a guarded character does not suddenly overshare, a hostile character does not suddenly warm up — unless something concrete just happened in THIS conversation (an event, a revelation, a promise) that would believably cause that shift. If a character's behavior visibly changes, it should be traceable to something the player or another character actually did, not a random turn-to-turn mood swing.`,
       `CAUSE AND EFFECT: treat what just happened in the last 1-2 turns as the direct cause of this turn's reactions — a character's mood, what they bring up, what they're willing to say, should visibly follow from what was just said or done, not reset to a neutral default each turn. Reference or build on STORY SO FAR / KNOWN FACTS / character memories below where relevant instead of re-establishing things from scratch.`,
       ...(story.story_rules || []),
@@ -2025,9 +2047,9 @@ Start the opening scene in character. React to the environment and speak natural
     } else if (isFastForward) {
       const ffRules = story.fast_forward_rules || '';
       turnInstruction = `EVENT: FAST FORWARD (CRITICAL INSTRUCTION) — The player has requested to fast-forward the story. There is no player input this turn.
-1. You MUST advance the scene, time, and plot forward. Do NOT stay in the same place repeating the exact same exchange or loop.
-2. Introduce a new event, character action, dialogue shift, or logical progression in the story.
-3. NEVER repeat or duplicate sentences, narration, or dialogue that already occurred in the RECENT HISTORY.
+1. You MUST advance the scene, time, and plot forward chronologically. Do NOT stay in the same place repeating the exact same exchange, dialogue, or loop.
+2. Introduce a completely new event, character action, dialogue shift, or logical progression in the story.
+3. NEVER repeat or duplicate sentences, narration, topics, or dialogue that already occurred in the RECENT HISTORY.
 4. Ensure the characters transition their focus or activities to the next natural step in the scene objective.${ffRules ? '\nCustom fast-forward rules to follow: ' + ffRules : ''}`;
     } else {
       // Enrich instruction with intent if detected
@@ -2043,7 +2065,7 @@ Start the opening scene in character. React to the environment and speak natural
         const choice = intentResult.resolvedChoice;
         const effects = choice.stat_effects
           ? Object.entries(choice.stat_effects)
-              .map(([k, v]) => `${k} ${Number(v) >= 0 ? '+' : ''}${v}`)
+              .map(([k, v]) => `${k} ${Number(v) >= 0 ? '+' : ''}${String(v)}`)
               .join(', ')
           : '';
         intentHint = ` [Authored choice selected — effects: ${effects || 'none'}]`;
@@ -2157,7 +2179,7 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
   // Memory Manager
   // ═══════════════════════════════════════════════════════════════════════════
 
-  private selectRelevantMemories(facts: string[], userText?: string): string[] {
+  private selectRelevantMemories(facts: string[], _userText?: string): string[] {
     if (facts.length === 0) return [];
     return facts.slice(0, 5);
   }
@@ -2688,7 +2710,7 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
       .filter(Boolean);
     if (parts.length <= 2) return text.trim();
     const normalized = parts.map((p) => p.toLowerCase().replace(/\s+/g, ' '));
-    const keep: boolean[] = new Array(parts.length).fill(true);
+    const keep: boolean[] = new Array<boolean>(parts.length).fill(true);
 
     for (let period = 1; period <= 4; period++) {
       let i = 0;
@@ -3013,10 +3035,10 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
       userMessages.map((m) => m.content.trim().toLowerCase()),
     );
 
-    const availableChoices = ((currentSceneData?.choices || []) as any[])
-      .map((c) => c.text)
+    const availableChoices: string[] = ((currentSceneData?.choices || []) as any[])
+      .map((c) => (c && typeof c.text === 'string' ? c.text : ''))
       .filter(Boolean)
-      .filter((text) => !sentTexts.has(text.trim().toLowerCase()));
+      .filter((text: string) => !sentTexts.has(text.trim().toLowerCase()));
 
     // Authored choices are already short and story-tuned — use up to 2,
     // then top up to 3 total with a fresh LLM-generated option so the
@@ -3092,14 +3114,16 @@ Output ONLY the raw suggestion(s), one per line, no bullet points, no numbering,
 
     const vars: Record<string, number> = {};
     if (story.variables) {
-      for (const varDef of story.variables) {
-        vars[varDef.name] = varDef.initial_value ?? 0;
+      for (const varDef of (story.variables as Array<{ name: string; initial_value?: number }>)) {
+        if (varDef && typeof varDef.name === 'string') {
+          vars[varDef.name] = typeof varDef.initial_value === 'number' ? varDef.initial_value : 0;
+        }
       }
     }
 
-    let initialScene: any = null;
+    let initialScene: { id?: string; name?: string; objective?: string; location?: string } | null = null;
     if (story.scenes && story.scenes.length > 0) {
-      initialScene = story.scenes[0];
+      initialScene = story.scenes[0] as { id?: string; name?: string; objective?: string; location?: string };
     }
 
     // Initialize world state from story's initial_world_state
@@ -3124,7 +3148,7 @@ Output ONLY the raw suggestion(s), one per line, no bullet points, no numbering,
   // Utility Methods
   // ═══════════════════════════════════════════════════════════════════════════
 
-  private extractScoreDelta(rawText: string, userText?: string): number {
+  private extractScoreDelta(rawText: string, _userText?: string): number {
     const match = rawText.match(/\[SCORE_DELTA:\s*([+-]?\d+)\]/i);
     if (match && match[1]) return parseInt(match[1], 10);
     return 0;

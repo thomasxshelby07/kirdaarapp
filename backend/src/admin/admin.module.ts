@@ -43,4 +43,3 @@ import { GeminiService } from './gemini.service';
   providers: [AdminService, GeminiService],
 })
 export class AdminModule {}
-

@@ -1,4 +1,12 @@
-import { Controller, Post, Get, Body, Query, UseGuards, Req } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Get,
+  Body,
+  Query,
+  UseGuards,
+  Req,
+} from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { BillingService } from './billing.service';
 
@@ -29,7 +37,11 @@ export class BillingController {
     @Body('pack_id') packId: string,
     @Body('offer_id') offerId: string,
   ) {
-    return this.billingService.createRazorpayOrder(req.user.id, packId, offerId);
+    return this.billingService.createRazorpayOrder(
+      req.user.id,
+      packId,
+      offerId,
+    );
   }
 
   @Post('razorpay/verify')
@@ -47,7 +59,10 @@ export class BillingController {
   }
 
   @Post('razorpay/failed')
-  async markRazorpayFailed(@Req() req: any, @Body('razorpay_order_id') razorpayOrderId: string) {
+  async markRazorpayFailed(
+    @Req() req: any,
+    @Body('razorpay_order_id') razorpayOrderId: string,
+  ) {
     return this.billingService.markPaymentFailed(req.user.id, razorpayOrderId);
   }
 

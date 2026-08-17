@@ -124,6 +124,7 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> {
       _scrollToBottom();
     } else if (!isGen && _lastIsGenerating) {
       _lastIsGenerating = false;
+      _scrollToBottom();
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -699,94 +700,118 @@ class _OptionsBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final options = provider.activeOptions;
-    if (options.isEmpty) {
-      return const SizedBox.shrink();
-    }
 
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: List.generate(options.length, (idx) {
-            final option = options[idx];
-            final text = option['text']?.toString() ?? '';
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: PressableScale(
-                pressedScale: 0.98,
-                onTap: provider.isGenerating
-                    ? null
-                    : () {
-                        provider.sendMessage(text);
-                        onSend();
-                      },
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-                  decoration: BoxDecoration(
-                    color: AppTheme.cardBg.withOpacity(0.65),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: AppTheme.primary.withOpacity(0.2),
-                      width: 1.2,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.25),
-                        blurRadius: 10,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 300),
+      switchInCurve: Curves.easeInOutCubic,
+      switchOutCurve: Curves.easeInOutCubic,
+      transitionBuilder: (child, animation) {
+        return FadeTransition(
+          opacity: animation,
+          child: SizeTransition(
+            sizeFactor: animation,
+            axis: Axis.vertical,
+            axisAlignment: -1.0,
+            child: child,
+          ),
+        );
+      },
+      child: options.isEmpty
+          ? const SizedBox(key: ValueKey('empty_options'), height: 0)
+          : SafeArea(
+              key: const ValueKey('options_list'),
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.of(context).size.height * 0.32,
                   ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 22,
-                        height: 22,
-                        decoration: BoxDecoration(
-                          color: AppTheme.primary.withOpacity(0.12),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: AppTheme.primary.withOpacity(0.35)),
-                        ),
-                        child: Center(
-                          child: Text(
-                            '${idx + 1}',
-                            style: const TextStyle(
-                              color: AppTheme.primary,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w900,
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: List.generate(options.length, (idx) {
+                        final option = options[idx];
+                        final text = option['text']?.toString() ?? '';
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: PressableScale(
+                            pressedScale: 0.98,
+                            onTap: provider.isGenerating
+                                ? null
+                                : () {
+                                    provider.sendMessage(text);
+                                    onSend();
+                                  },
+                            child: Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+                              decoration: BoxDecoration(
+                                color: AppTheme.cardBg.withOpacity(0.65),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: AppTheme.primary.withOpacity(0.2),
+                                  width: 1.2,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.25),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 20,
+                                    height: 20,
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.primary.withOpacity(0.12),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: AppTheme.primary.withOpacity(0.35)),
+                                    ),
+                                    child: Center(
+                                      child: Text(
+                                        '${idx + 1}',
+                                        style: const TextStyle(
+                                          color: AppTheme.primary,
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      text,
+                                      style: const TextStyle(
+                                        color: AppTheme.textHigh,
+                                        fontSize: 12,
+                                        height: 1.35,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  const Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: AppTheme.textFaint,
+                                    size: 16,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          text,
-                          style: const TextStyle(
-                            color: AppTheme.textHigh,
-                            fontSize: 13,
-                            height: 1.4,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      const Icon(
-                        Icons.chevron_right_rounded,
-                        color: AppTheme.textFaint,
-                        size: 18,
-                      ),
-                    ],
+                        );
+                      }),
+                    ),
                   ),
                 ),
               ),
-            );
-          }),
-        ),
-      ),
+            ),
     );
   }
 }

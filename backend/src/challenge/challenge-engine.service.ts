@@ -55,7 +55,15 @@ export class ChallengeEngineService {
     onError: (errMessage: string) => void;
     signal?: AbortSignal;
   }) {
-    const { challengeConversationId, userId, userText, onChunk, onEnd, onError, signal } = params;
+    const {
+      challengeConversationId,
+      userId,
+      userText,
+      onChunk,
+      onEnd,
+      onError,
+      signal,
+    } = params;
 
     try {
       const conversation = await this.conversationRepo.findOne({
@@ -64,10 +72,14 @@ export class ChallengeEngineService {
       if (!conversation) return onError('Challenge session not found');
 
       if (conversation.is_completed || conversation.messages_remaining <= 0) {
-        return onError('This challenge has concluded. Start a new one from the catalog!');
+        return onError(
+          'This challenge has concluded. Start a new one from the catalog!',
+        );
       }
 
-      const challenge = await this.challengeRepo.findOne({ where: { id: conversation.challenge_id } });
+      const challenge = await this.challengeRepo.findOne({
+        where: { id: conversation.challenge_id },
+      });
       if (!challenge) return onError('Challenge not found');
 
       const user = await this.userRepo.findOne({ where: { id: userId } });
@@ -88,9 +100,13 @@ export class ChallengeEngineService {
 
       // Determine delta beforehand if userText matches one of current_options
       let determinedDelta: number | null = null;
-      if (conversation.current_options && Array.isArray(conversation.current_options)) {
+      if (
+        conversation.current_options &&
+        Array.isArray(conversation.current_options)
+      ) {
         const matched = conversation.current_options.find(
-          (opt) => opt.text.trim().toLowerCase() === userText.trim().toLowerCase()
+          (opt) =>
+            opt.text.trim().toLowerCase() === userText.trim().toLowerCase(),
         );
         if (matched) {
           determinedDelta = matched.score_delta;
@@ -121,13 +137,19 @@ export class ChallengeEngineService {
         const markerIdx = streamBuffer.indexOf(this.STATE_MARKER);
         let safeText: string;
         if (markerIdx === -1) {
-          safeText = streamBuffer.slice(0, Math.max(0, streamBuffer.length - this.STATE_MARKER.length));
+          safeText = streamBuffer.slice(
+            0,
+            Math.max(0, streamBuffer.length - this.STATE_MARKER.length),
+          );
         } else {
           stateMarkerSeen = true;
           safeText = streamBuffer.slice(0, markerIdx);
         }
 
-        const cleanText = this.sanitizeChallengeText(safeText, challenge.character_name);
+        const cleanText = this.sanitizeChallengeText(
+          safeText,
+          challenge.character_name,
+        );
         if (cleanText.length > lastForwardedLength) {
           onChunk(cleanText.slice(lastForwardedLength));
           lastForwardedLength = cleanText.length;
@@ -137,30 +159,49 @@ export class ChallengeEngineService {
       let fullText = '';
       try {
         this.logger.log(`Challenge prompt for user ${userId}: ${prompt}`);
-        fullText = await this.llmClient.streamCompletion(prompt, filteredOnChunk, signal);
-        this.logger.log(`Challenge raw response for user ${userId}: ${fullText}`);
+        fullText = await this.llmClient.streamCompletion(
+          prompt,
+          filteredOnChunk,
+          signal,
+        );
+        this.logger.log(
+          `Challenge raw response for user ${userId}: ${fullText}`,
+        );
       } catch (e) {
-        this.logger.warn('Challenge LLM call failed, using offline fallback: ' + e);
+        this.logger.warn(
+          'Challenge LLM call failed, using offline fallback: ' + e,
+        );
         fullText = this.simulateResponse(userText, onChunk);
       }
 
-      const { displayText: rawDisplayText, scoreDelta, nextOptions } = this.parseResponse(fullText);
+      const {
+        displayText: rawDisplayText,
+        scoreDelta,
+        nextOptions,
+      } = this.parseResponse(fullText, challenge);
       // Deterministic backstop — the prompt asks the model not to use
       // asterisks or wrap replies in quotes, but instructions alone aren't
       // reliable, so this strips them regardless of what the model actually
       // produced. Same "prompt rule + deterministic backstop" pattern the
       // Story Engine uses for its word-budget truncation.
-      const displayText = this.sanitizeChallengeText(rawDisplayText, challenge.character_name);
+      const displayText = this.sanitizeChallengeText(
+        rawDisplayText,
+        challenge.character_name,
+      );
 
       // Clamp to the +1 / -1 / 0 scoring model — regardless of what the
       // model proposed, the same defensive pattern the Story Engine uses
       // for its own wider variable-delta range.
-      const clampedDelta = determinedDelta !== null
-        ? determinedDelta
-        : Math.max(-1, Math.min(1, Math.round(scoreDelta)));
+      const clampedDelta =
+        determinedDelta !== null
+          ? determinedDelta
+          : Math.max(-1, Math.min(1, Math.round(scoreDelta)));
 
       conversation.score += clampedDelta;
-      conversation.messages_remaining = Math.max(0, conversation.messages_remaining - 1);
+      conversation.messages_remaining = Math.max(
+        0,
+        conversation.messages_remaining - 1,
+      );
       conversation.message_count += 1;
       conversation.last_active = new Date();
       conversation.current_options = nextOptions || [];
@@ -168,7 +209,10 @@ export class ChallengeEngineService {
       if (conversation.score >= challenge.win_score) {
         conversation.is_completed = true;
         conversation.result = 'win';
-      } else if (conversation.score <= challenge.lose_score || conversation.messages_remaining <= 0) {
+      } else if (
+        conversation.score <= challenge.lose_score ||
+        conversation.messages_remaining <= 0
+      ) {
         conversation.is_completed = true;
         conversation.result = 'lose';
       }
@@ -219,15 +263,20 @@ export class ChallengeEngineService {
     recentMessages: ChallengeMessageEntity[],
   ): string {
     const history = recentMessages
-      .map((m) => `${m.role === 'user' ? 'Player' : challenge.character_name}: ${m.content}`)
+      .map(
+        (m) =>
+          `${m.role === 'user' ? 'Player' : challenge.character_name}: ${m.content}`,
+      )
       .join('\n');
 
     const assistantReplies = recentMessages
       .filter((m) => m.role === 'assistant')
       .map((m) => m.content.trim());
-    const forbiddenRepliesText = assistantReplies.length > 0
-      ? `\nPREVIOUS REPLIES BY ${challenge.character_name} (DO NOT USE OR PARAPHRASE ANY OF THESE):` + assistantReplies.map(r => `\n- "${r}"`).join('')
-      : '';
+    const forbiddenRepliesText =
+      assistantReplies.length > 0
+        ? `\nPREVIOUS REPLIES BY ${challenge.character_name} (DO NOT USE OR PARAPHRASE ANY OF THESE):` +
+          assistantReplies.map((r) => `\n- "${r}"`).join('')
+        : '';
 
     // How close the player is to either edge — used below to make the NPC's
     // own tone/receptiveness track the running score instead of staying
@@ -236,7 +285,8 @@ export class ChallengeEngineService {
     // demeanor never shifts reads as static no matter how good the writing
     // is turn-to-turn.
     const scoreRange = challenge.win_score - challenge.lose_score || 1;
-    const scoreProgress = (conversation.score - challenge.lose_score) / scoreRange; // 0 = at lose edge, 1 = at win edge
+    const scoreProgress =
+      (conversation.score - challenge.lose_score) / scoreRange; // 0 = at lose edge, 1 = at win edge
     let momentumNote: string;
     if (scoreProgress >= 0.75) {
       momentumNote = `The player is close to winning you over — let ${challenge.character_name} feel genuinely closer to convinced/won-over than a few turns ago, without caving completely before the score actually crosses the win line.`;
@@ -291,14 +341,18 @@ CONVERSATION SO FAR:
 ${history}
 
 SCORING DISCIPLINE: Evaluate the player's LAST message objectively based on the SCORING RUBRIC above:
-- Award +1 if the player's last message is cooperative, polite, convincing, makes a valid argument, or takes a positive step towards the objective. Be generous in awarding +1 for good-faith attempts that are in-character.
-- Award -1 if the player's last message is hostile, makes a direct threat (unless the rubric calls for it), uses abusive language/profanity, panics erratically, or goes completely off-topic in a way that hurts the goal.
-- Award 0 ONLY if the player's last message is a simple filler (e.g. "haan", "ok", "acha") or does not impact the conversation state either way.
-When in doubt between 0 and +1, favor +1 to keep the player motivated.
+- Award 0 for most standard turns. Scoring should be balanced and disciplined; do not award points on every single turn. For all ordinary, conversational, or exploratory statements/questions, award 0.
+- Award +1 ONLY if the player's last message makes a genuinely strong, convincing, empathetic, or highly strategic move that directly advances their goal.
+- Award -1 ONLY if the player's last message makes a clear mistake, shows hostility, acts counterproductively, or takes a major risk.
 
 MANDATORY — every single reply, with no exceptions, must end with this exact block on its own new line, after your in-character reply and nothing else after it:
 ${this.STATE_MARKER}{"score_delta": <integer, -1, 0, or 1 based on the player's last message>, "next_options": [{"text": "first-person Hinglish option under 15 words", "score_delta": <integer, -1, 0, or 1>}]}${this.END_MARKER}
-The "next_options" array MUST contain exactly 4 options. Make sure the options are realistic and confusing (the "correct" choice isn't immediately obvious, making it a true mind game). Under no circumstances repeat previous options, and do not explain the choices.`;
+The "next_options" array MUST contain exactly 4 options. Make sure the options are realistic and confusing (the "correct" choice isn't immediately obvious, making it a true mind game). Each option must represent one of these archetypes in Hinglish:
+1. Best Option (+1 score_delta): Empathetic, logical, or highly strategic. Directly advances the objective.
+2. Neutral Option (0 score_delta): Safe, passive, or exploratory. Keeps the status quo.
+3. Risk / Hostile Option (-1 score_delta): Confrontational, impatient, or overly defensive. Regresses progress.
+4. Creative / Pivot Option (0 or +1 or -1 score_delta): An unconventional angle (e.g., humor, distraction, or a bold claim).
+Write the options such that the incorrect options look deceptively reasonable, forcing the player to read your character's mood carefully. Do not repeat options, and do not explain the choices.`;
   }
 
   // Deterministic strip of markdown-style asterisks and wrapping quotation
@@ -308,7 +362,10 @@ The "next_options" array MUST contain exactly 4 options. Make sure the options a
   // Only touches straight/curly double quotes, not apostrophes — stripping
   // single quotes globally would mangle normal contractions like "don't".
   private sanitizeChallengeText(text: string, characterName: string): string {
-    let cleaned = text.replace(/[*]/g, '').replace(/["“”„‟]/g, '').trim();
+    let cleaned = text
+      .replace(/[*]/g, '')
+      .replace(/["“”„‟]/g, '')
+      .trim();
     const regex = new RegExp(`^${characterName}\\s*:\\s*`, 'i');
     cleaned = cleaned.replace(regex, '');
     return cleaned.trim();
@@ -332,7 +389,56 @@ The "next_options" array MUST contain exactly 4 options. Make sure the options a
     return Math.max(-1, Math.min(1, n));
   }
 
-  private parseResponse(fullText: string): { displayText: string; scoreDelta: number; nextOptions?: { text: string; score_delta: number }[] } {
+  private getFallbackOptions(challenge?: ChallengeEntity): { text: string; score_delta: number }[] {
+    const category = challenge?.objective_category?.toLowerCase() || '';
+    
+    if (category === 'negotiation') {
+      return [
+        { text: `Chalo ek deal karte hain jo hum dono ke liye sahi ho.`, score_delta: 1 },
+        { text: `Mujhe aapki terms thodi samajh nahi aayin, wapas samjhayenge?`, score_delta: 0 },
+        { text: `Agar aap meri baat nahi manenge toh main kahin aur chala jaunga.`, score_delta: -1 },
+        { text: `Kya hum iske beech ka koi rasta nikal sakte hain?`, score_delta: 0 },
+      ];
+    } else if (category === 'persuasion' || category === 'trust') {
+      return [
+        { text: `Mera yakeen karo, main kabhi tumhara nuksan nahi chahunga.`, score_delta: 1 },
+        { text: `Main bas chahta hoon ki tum poori baat ek baar shanti se suno.`, score_delta: 0 },
+        { text: `Tumhe hamesha mujh par shak hi kyun hota hai?`, score_delta: -1 },
+        { text: `Accha chalo, ek baar ke liye maan lete hain jo tum keh rahe ho...`, score_delta: 0 },
+      ];
+    } else if (category === 'mystery' || category === 'escape') {
+      return [
+        { text: `Humein jaldi se koi raah nikalni hogi, waqt kam hai.`, score_delta: 1 },
+        { text: `Kya aas-paas koi aisi cheez hai jo humare kaam aa sake?`, score_delta: 0 },
+        { text: `Mujhe lagta hai hum yahan se kabhi bahar nahi nikal payenge.`, score_delta: -1 },
+        { text: `Ek minute, kya tumne woh aawaz suni? Wahan kya hai?`, score_delta: 0 },
+      ];
+    } else if (category === 'argument') {
+      return [
+        { text: `Main samajhta hoon ki tum gussa ho, par sach suno.`, score_delta: 1 },
+        { text: `Mera maksad tumse ladna nahi hai, bas apni baat kehna hai.`, score_delta: 0 },
+        { text: `Tumse toh baat karna hi bekaar hai, tum sunte hi nahi.`, score_delta: -1 },
+        { text: `Chalo is ladai ko yahin khatam karte hain aur aage badhte hain.`, score_delta: 0 },
+      ];
+    }
+    
+    // Default fallback
+    return [
+      { text: `Dekho, main bilkul sach keh raha hoon. Meri baat par bharosa karo.`, score_delta: 1 },
+      { text: `Kya hum shanti se baithkar is baare mein baat kar sakte hain?`, score_delta: 0 },
+      { text: `Tumhe jo samajhna hai samjho, main yahan behas karne nahi aaya.`, score_delta: -1 },
+      { text: `Ek baat batao, agar main galat hota toh kya main yahan tumse baat karta?`, score_delta: 0 },
+    ];
+  }
+
+  private parseResponse(
+    fullText: string,
+    challenge?: ChallengeEntity,
+  ): {
+    displayText: string;
+    scoreDelta: number;
+    nextOptions: { text: string; score_delta: number }[];
+  } {
     const markerIdx = fullText.indexOf(this.STATE_MARKER);
     if (markerIdx === -1) {
       const recovered = this.recoverScoreDelta(fullText);
@@ -341,7 +447,11 @@ The "next_options" array MUST contain exactly 4 options. Make sure the options a
           `${recovered !== null ? `recovered score_delta=${recovered} via fallback scan` : 'no score_delta recoverable, scoring this turn 0'}. ` +
           `Raw response (first 300 chars): "${fullText.slice(0, 300)}"`,
       );
-      return { displayText: fullText.trim(), scoreDelta: recovered ?? 0 };
+      return {
+        displayText: fullText.trim(),
+        scoreDelta: recovered ?? 0,
+        nextOptions: this.getFallbackOptions(challenge),
+      };
     }
 
     const displayText = fullText.slice(0, markerIdx).trim();
@@ -349,18 +459,33 @@ The "next_options" array MUST contain exactly 4 options. Make sure the options a
     const endIdx = stateBlock.indexOf(this.END_MARKER);
     const jsonStr = endIdx === -1 ? stateBlock : stateBlock.slice(0, endIdx);
 
+    let nextOptions: { text: string; score_delta: number }[] = [];
     try {
       let cleanedJson = jsonStr.trim();
-      cleanedJson = cleanedJson.replace(/```(?:json)?/g, '').replace(/```/g, '').trim();
+      cleanedJson = cleanedJson
+        .replace(/```(?:json)?/g, '')
+        .replace(/```/g, '')
+        .trim();
       cleanedJson = cleanedJson.replace(/:\s*\+([0-9]+)/g, ': $1');
       const parsed = JSON.parse(cleanedJson);
-      
-      let nextOptions: { text: string; score_delta: number }[] | undefined = undefined;
+
       if (parsed.next_options && Array.isArray(parsed.next_options)) {
-        nextOptions = parsed.next_options.map((opt: any) => ({
-          text: opt.text?.toString() ?? '',
-          score_delta: typeof opt.score_delta === 'number' ? Math.max(-1, Math.min(1, Math.round(opt.score_delta))) : 0
-        })).slice(0, 4);
+        nextOptions = parsed.next_options
+          .map((opt: any) => ({
+            text: opt.text?.toString() ?? '',
+            score_delta:
+              typeof opt.score_delta === 'number'
+                ? Math.max(-1, Math.min(1, Math.round(opt.score_delta)))
+                : 0,
+          }))
+          .slice(0, 4);
+      }
+
+      if (nextOptions.length < 4) {
+        const fallbacks = this.getFallbackOptions(challenge);
+        while (nextOptions.length < 4) {
+          nextOptions.push(fallbacks[nextOptions.length]);
+        }
       }
 
       if (typeof parsed.score_delta !== 'number') {
@@ -369,29 +494,49 @@ The "next_options" array MUST contain exactly 4 options. Make sure the options a
           `Challenge STATE JSON parsed but score_delta was missing/non-numeric: ${cleanedJson} — ` +
             `${recovered !== null ? `recovered score_delta=${recovered} via fallback scan` : 'scoring this turn 0'}`,
         );
-        return { displayText: displayText || fullText.trim(), scoreDelta: recovered ?? 0, nextOptions };
+        return {
+          displayText: displayText || fullText.trim(),
+          scoreDelta: recovered ?? 0,
+          nextOptions,
+        };
       }
-      return { displayText: displayText || fullText.trim(), scoreDelta: parsed.score_delta, nextOptions };
+      return {
+        displayText: displayText || fullText.trim(),
+        scoreDelta: parsed.score_delta,
+        nextOptions,
+      };
     } catch (e) {
       const recovered = this.recoverScoreDelta(jsonStr);
       this.logger.error(
         `Failed to parse challenge score JSON: "${jsonStr}" - Error: ${e} — ` +
           `${recovered !== null ? `recovered score_delta=${recovered} via fallback scan` : 'scoring this turn 0'}`,
       );
-      return { displayText: displayText || fullText.trim(), scoreDelta: recovered ?? 0 };
+      return {
+        displayText: displayText || fullText.trim(),
+        scoreDelta: recovered ?? 0,
+        nextOptions: this.getFallbackOptions(challenge),
+      };
     }
   }
 
-  private simulateResponse(userText: string, onChunk: (chunk: string) => void): string {
-    const mock = `Theek hai, samajh gaya... par mujhe abhi bhi poora yakeen nahi hai. Kuch aur batao.\n${this.STATE_MARKER}${JSON.stringify({ 
-      score_delta: 0, 
-      next_options: [
-        { text: "Try talking politely to clear up the confusion", score_delta: 1 },
-        { text: "Keep explaining your point logically", score_delta: 0 },
-        { text: "Complain about their attitude", score_delta: -1 },
-        { text: "Aap achanak gusse me kyu aa gaye?", score_delta: 0 }
-      ]
-    })}${this.END_MARKER}`;
+  private simulateResponse(
+    userText: string,
+    onChunk: (chunk: string) => void,
+  ): string {
+    const mock = `Theek hai, samajh gaya... par mujhe abhi bhi poora yakeen nahi hai. Kuch aur batao.\n${this.STATE_MARKER}${JSON.stringify(
+      {
+        score_delta: 0,
+        next_options: [
+          {
+            text: 'Try talking politely to clear up the confusion',
+            score_delta: 1,
+          },
+          { text: 'Keep explaining your point logically', score_delta: 0 },
+          { text: 'Complain about their attitude', score_delta: -1 },
+          { text: 'Aap achanak gusse me kyu aa gaye?', score_delta: 0 },
+        ],
+      },
+    )}${this.END_MARKER}`;
     let fullText = '';
     const tokens = mock.split(' ');
     for (const t of tokens) {
@@ -402,7 +547,9 @@ The "next_options" array MUST contain exactly 4 options. Make sure the options a
     return fullText;
   }
 
-  async generateInitialOptions(challenge: ChallengeEntity): Promise<{ text: string; score_delta: number }[]> {
+  async generateInitialOptions(
+    challenge: ChallengeEntity,
+  ): Promise<{ text: string; score_delta: number }[]> {
     const initialPrompt = `You are a choice generator for a text-based roleplay game.
 We are starting a challenge with character "${challenge.character_name}".
 Objective: ${challenge.objective}
@@ -428,26 +575,32 @@ Example:
 Return ONLY the raw JSON array. No code fences, no extra text.`;
 
     try {
-      const raw = await this.llmClient.streamCompletion(initialPrompt, () => {});
+      const raw = await this.llmClient.streamCompletion(
+        initialPrompt,
+        () => {},
+      );
       let cleanedJson = raw.trim();
-      cleanedJson = cleanedJson.replace(/```(?:json)?/g, '').replace(/```/g, '').trim();
+      cleanedJson = cleanedJson
+        .replace(/```(?:json)?/g, '')
+        .replace(/```/g, '')
+        .trim();
       const parsed = JSON.parse(cleanedJson);
       if (Array.isArray(parsed)) {
-        return parsed.map((opt: any) => ({
-          text: opt.text?.toString() ?? '',
-          score_delta: typeof opt.score_delta === 'number' ? Math.max(-1, Math.min(1, Math.round(opt.score_delta))) : 0
-        })).slice(0, 4);
+        return parsed
+          .map((opt: any) => ({
+            text: opt.text?.toString() ?? '',
+            score_delta:
+              typeof opt.score_delta === 'number'
+                ? Math.max(-1, Math.min(1, Math.round(opt.score_delta)))
+                : 0,
+          }))
+          .slice(0, 4);
       }
     } catch (e) {
       this.logger.error('Failed to generate initial options: ' + e);
     }
 
     // fallback options
-    return [
-      { text: "Try talking politely to understand the situation.", score_delta: 1 },
-      { text: "Explain your stance clearly.", score_delta: 0 },
-      { text: "Aap achanak gusse me kyu aa gaye?", score_delta: 0 },
-      { text: "Dhyan se meri baat suniye, main sach bol raha hoon.", score_delta: 1 }
-    ];
+    return this.getFallbackOptions(challenge);
   }
 }

@@ -26,7 +26,9 @@ import { UserEntity } from '../database/entities/user.entity';
   cors: { origin: '*' },
   namespace: '/challenge-socket',
 })
-export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class ChallengeGateway
+  implements OnGatewayConnection, OnGatewayDisconnect
+{
   @WebSocketServer()
   server: Server;
 
@@ -50,22 +52,32 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
     const lockedUntil = this.spamLockedUntil.get(userId);
     if (lockedUntil !== undefined) {
       if (now < lockedUntil) {
-        client.emit('spam_lock', { locked: true, remaining_ms: lockedUntil - now });
+        client.emit('spam_lock', {
+          locked: true,
+          remaining_ms: lockedUntil - now,
+        });
         return false;
       }
       this.spamLockedUntil.delete(userId);
       this.recentActionTimestamps.delete(userId);
     }
 
-    const timestamps = (this.recentActionTimestamps.get(userId) || []).filter((t) => now - t < this.SPAM_WINDOW_MS);
+    const timestamps = (this.recentActionTimestamps.get(userId) || []).filter(
+      (t) => now - t < this.SPAM_WINDOW_MS,
+    );
     timestamps.push(now);
 
     if (timestamps.length >= this.SPAM_THRESHOLD) {
       const lockUntil = now + this.SPAM_LOCK_MS;
       this.spamLockedUntil.set(userId, lockUntil);
       this.recentActionTimestamps.delete(userId);
-      this.logger.warn(`Spam guard triggered for user ${userId} — ${timestamps.length} actions within ${this.SPAM_WINDOW_MS / 1000}s, locking for ${this.SPAM_LOCK_MS / 1000}s`);
-      client.emit('spam_lock', { locked: true, remaining_ms: this.SPAM_LOCK_MS });
+      this.logger.warn(
+        `Spam guard triggered for user ${userId} — ${timestamps.length} actions within ${this.SPAM_WINDOW_MS / 1000}s, locking for ${this.SPAM_LOCK_MS / 1000}s`,
+      );
+      client.emit('spam_lock', {
+        locked: true,
+        remaining_ms: this.SPAM_LOCK_MS,
+      });
       return false;
     }
 
@@ -93,7 +105,9 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
         client.handshake.headers?.authorization?.replace('Bearer ', '');
 
       if (!token) {
-        this.logger.warn(`Connection rejected: No token provided (${client.id})`);
+        this.logger.warn(
+          `Connection rejected: No token provided (${client.id})`,
+        );
         client.disconnect();
         return;
       }
@@ -104,7 +118,9 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
           secret: process.env.JWT_ACCESS_SECRET || 'kchat_secret_key_123',
         });
       } catch (verifyErr) {
-        this.logger.warn(`Connection rejected: Invalid/expired token (${client.id}): ${verifyErr}`);
+        this.logger.warn(
+          `Connection rejected: Invalid/expired token (${client.id}): ${verifyErr}`,
+        );
         client.disconnect();
         return;
       }
@@ -137,13 +153,19 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
     try {
       const userExists = await this.userRepo.findOne({ where: { id: userId } });
       if (!userExists) {
-        this.logger.warn(`User ${userId} not found in database, disconnecting socket.`);
-        client.emit('error', { message: 'Session expired. Please log in again.' });
+        this.logger.warn(
+          `User ${userId} not found in database, disconnecting socket.`,
+        );
+        client.emit('error', {
+          message: 'Session expired. Please log in again.',
+        });
         client.disconnect();
         return;
       }
 
-      const challenge = await this.challengeRepo.findOne({ where: { id: data.challenge_id } });
+      const challenge = await this.challengeRepo.findOne({
+        where: { id: data.challenge_id },
+      });
       if (!challenge) {
         client.emit('error', { message: 'Challenge not found' });
         return;
@@ -167,7 +189,9 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
 
       client.join(`challenge_conv_${conversation.id}`);
 
-      const totalCount = await this.messageRepo.count({ where: { challenge_conversation_id: conversation.id } });
+      const totalCount = await this.messageRepo.count({
+        where: { challenge_conversation_id: conversation.id },
+      });
       const recentDesc = await this.messageRepo.find({
         where: { challenge_conversation_id: conversation.id },
         order: { created_at: 'DESC' },
@@ -188,7 +212,8 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
             content: challenge.opening_prompt,
           }),
         );
-        currentOptions = await this.challengeEngine.generateInitialOptions(challenge);
+        currentOptions =
+          await this.challengeEngine.generateInitialOptions(challenge);
         conversation.current_options = currentOptions;
         await this.conversationRepo.save(conversation);
       }
@@ -215,7 +240,9 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
       });
     } catch (e) {
       this.logger.error('join_challenge failed: ' + e);
-      client.emit('error', { message: 'Could not load this challenge right now. Please retry.' });
+      client.emit('error', {
+        message: 'Could not load this challenge right now. Please retry.',
+      });
     }
   }
 
@@ -237,7 +264,9 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
       await this.handleJoinChallenge(client, data);
     } catch (e) {
       this.logger.error('restart_challenge failed: ' + e);
-      client.emit('error', { message: 'Could not restart this challenge right now. Please retry.' });
+      client.emit('error', {
+        message: 'Could not restart this challenge right now. Please retry.',
+      });
     }
   }
 
@@ -252,7 +281,9 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
 
     const key = data.challenge_conversation_id;
     if (this.inFlightTurns.has(key)) {
-      client.emit('error', { message: 'Please wait for the current reply to finish.' });
+      client.emit('error', {
+        message: 'Please wait for the current reply to finish.',
+      });
       return;
     }
     this.inFlightTurns.add(key);
@@ -277,7 +308,9 @@ export class ChallengeGateway implements OnGatewayConnection, OnGatewayDisconnec
       );
       abortController.abort();
       release();
-      client.emit('error', { message: 'That reply is taking longer than expected. Please try again.' });
+      client.emit('error', {
+        message: 'That reply is taking longer than expected. Please try again.',
+      });
     }, TURN_WATCHDOG_MS);
 
     this.challengeEngine.processTurn({

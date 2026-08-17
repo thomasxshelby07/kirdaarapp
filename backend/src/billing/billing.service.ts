@@ -1,4 +1,10 @@
-import { Injectable, BadRequestException, NotFoundException, OnModuleInit, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  NotFoundException,
+  OnModuleInit,
+  Logger,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { LessThan, IsNull, MoreThan, Repository } from 'typeorm';
 import * as crypto from 'crypto';
@@ -46,19 +52,29 @@ export class BillingService implements OnModuleInit {
   // reached Razorpay, were never paid, and status is still 'created'.
   async onModuleInit() {
     try {
-      const result = await this.paymentOrderRepo.delete({ razorpay_order_id: '', status: 'created' });
+      const result = await this.paymentOrderRepo.delete({
+        razorpay_order_id: '',
+        status: 'created',
+      });
       if (result.affected) {
-        this.logger.warn(`Cleaned up ${result.affected} orphaned payment_orders row(s) with an empty razorpay_order_id (pre-existing bug — see createRazorpayOrder comment).`);
+        this.logger.warn(
+          `Cleaned up ${result.affected} orphaned payment_orders row(s) with an empty razorpay_order_id (pre-existing bug — see createRazorpayOrder comment).`,
+        );
       }
     } catch (e) {
-      this.logger.error(`Orphaned payment_orders cleanup failed (non-fatal): ${e}`);
+      this.logger.error(
+        `Orphaned payment_orders cleanup failed (non-fatal): ${e}`,
+      );
     }
   }
 
   // ─── Wallet page content — fully Admin Panel-managed ───────────────────
 
   async getCoinPacks() {
-    return this.coinPackRepo.find({ where: { is_active: true }, order: { sort_order: 'ASC' } as any });
+    return this.coinPackRepo.find({
+      where: { is_active: true },
+      order: { sort_order: 'ASC' } as any,
+    });
   }
 
   async getLimitedOffers() {
@@ -73,12 +89,16 @@ export class BillingService implements OnModuleInit {
         order: { sort_order: 'ASC' } as any,
       }),
     ]);
-    return [...withExpiry, ...noExpiry].sort((a, b) => a.sort_order - b.sort_order);
+    return [...withExpiry, ...noExpiry].sort(
+      (a, b) => a.sort_order - b.sort_order,
+    );
   }
 
   // Kept for admin-side cleanup/visibility, not currently exposed publicly.
   async getExpiredOffersCount() {
-    return this.limitedOfferRepo.count({ where: { expires_at: LessThan(new Date()) } });
+    return this.limitedOfferRepo.count({
+      where: { expires_at: LessThan(new Date()) },
+    });
   }
 
   // ─── Purchases (Razorpay) ───────────────────────────────────────────────
@@ -125,7 +145,9 @@ export class BillingService implements OnModuleInit {
     const [packOrOffer, user] = await Promise.all([
       packId
         ? this.coinPackRepo.findOne({ where: { id: packId, is_active: true } })
-        : this.limitedOfferRepo.findOne({ where: { id: offerId, is_active: true } }),
+        : this.limitedOfferRepo.findOne({
+            where: { id: offerId, is_active: true },
+          }),
       this.userRepo.findOne({ where: { id: userId } }),
     ]);
 
@@ -203,14 +225,21 @@ export class BillingService implements OnModuleInit {
 
   async verifyAndCreditPayment(
     userId: string,
-    params: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string },
+    params: {
+      razorpay_order_id: string;
+      razorpay_payment_id: string;
+      razorpay_signature: string;
+    },
   ) {
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = params;
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } =
+      params;
     if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
       throw new BadRequestException('Missing payment verification details');
     }
 
-    const order = await this.paymentOrderRepo.findOne({ where: { razorpay_order_id, user_id: userId } });
+    const order = await this.paymentOrderRepo.findOne({
+      where: { razorpay_order_id, user_id: userId },
+    });
     if (!order) throw new NotFoundException('Payment order not found');
 
     // Idempotent — a retried verify call (client re-submitting after a
@@ -221,7 +250,11 @@ export class BillingService implements OnModuleInit {
     // second is a safe no-op.
     if (order.status === 'verified') {
       const user = await this.userRepo.findOne({ where: { id: userId } });
-      return { message: 'Coins credited successfully', coin_balance: user?.coin_balance ?? 0, purchased_amount: order.coins };
+      return {
+        message: 'Coins credited successfully',
+        coin_balance: user?.coin_balance ?? 0,
+        purchased_amount: order.coins,
+      };
     }
 
     const isValid = this.razorpay.verifyPaymentSignature({
@@ -254,7 +287,10 @@ export class BillingService implements OnModuleInit {
   // even when both paths fire for the same payment (normal — the client
   // verify call and the webhook are two independent, racing confirmations
   // of the same event, not two different events).
-  private async creditOrder(order: PaymentOrderEntity, razorpayPaymentId: string) {
+  private async creditOrder(
+    order: PaymentOrderEntity,
+    razorpayPaymentId: string,
+  ) {
     const user = await this.userRepo.findOne({ where: { id: order.user_id } });
     if (!user) throw new NotFoundException('User not found');
 
@@ -270,7 +306,11 @@ export class BillingService implements OnModuleInit {
         user_id: user.id,
         type: 'purchase',
         amount: order.coins,
-        reason: `${order.label || 'Coin purchase'} (₹${(order.amount_paise / 100).toFixed(0)})`.slice(0, 64),
+        reason:
+          `${order.label || 'Coin purchase'} (₹${(order.amount_paise / 100).toFixed(0)})`.slice(
+            0,
+            64,
+          ),
       }),
     );
 
@@ -288,8 +328,13 @@ export class BillingService implements OnModuleInit {
   // first — see RazorpayWebhookController for the signature verification
   // that has to happen before either of these is ever called.
 
-  async handleWebhookPaymentCaptured(razorpayOrderId: string, razorpayPaymentId: string) {
-    const order = await this.paymentOrderRepo.findOne({ where: { razorpay_order_id: razorpayOrderId } });
+  async handleWebhookPaymentCaptured(
+    razorpayOrderId: string,
+    razorpayPaymentId: string,
+  ) {
+    const order = await this.paymentOrderRepo.findOne({
+      where: { razorpay_order_id: razorpayOrderId },
+    });
     if (!order) {
       // Not necessarily an error — could be a webhook for an order created
       // by a different environment/testing session. Logged by the caller.
@@ -303,7 +348,9 @@ export class BillingService implements OnModuleInit {
   }
 
   async handleWebhookPaymentFailed(razorpayOrderId: string) {
-    const order = await this.paymentOrderRepo.findOne({ where: { razorpay_order_id: razorpayOrderId } });
+    const order = await this.paymentOrderRepo.findOne({
+      where: { razorpay_order_id: razorpayOrderId },
+    });
     // Never downgrade an already-verified (credited) order because of a
     // late/out-of-order failure event — once coins are credited, a
     // subsequent 'payment.failed' webhook (e.g. for a separate retried
@@ -323,7 +370,9 @@ export class BillingService implements OnModuleInit {
   // the payment_orders table accurate for support/reconciliation instead
   // of leaving abandoned orders stuck at 'created' forever.
   async markPaymentFailed(userId: string, razorpayOrderId: string) {
-    const order = await this.paymentOrderRepo.findOne({ where: { razorpay_order_id: razorpayOrderId, user_id: userId } });
+    const order = await this.paymentOrderRepo.findOne({
+      where: { razorpay_order_id: razorpayOrderId, user_id: userId },
+    });
     if (order && order.status === 'created') {
       order.status = 'failed';
       await this.paymentOrderRepo.save(order);

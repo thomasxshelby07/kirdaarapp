@@ -34,24 +34,34 @@ export class LlmClientService {
    * merely giving up on waiting for it — see the callOpenRouter/callOpenAI
    * comments for why that distinction matters.
    */
-  async streamCompletion(prompt: string, onChunk: (chunk: string) => void, externalSignal?: AbortSignal): Promise<string> {
+  async streamCompletion(
+    prompt: string,
+    onChunk: (chunk: string) => void,
+    externalSignal?: AbortSignal,
+  ): Promise<string> {
     let dbOpenRouterKeys: string[] = [];
     let dbOpenRouterModel: string | null = null;
 
     try {
-      const keysRow = await this.settingsRepo.findOne({ where: { key: 'openrouter_api_keys' } });
+      const keysRow = await this.settingsRepo.findOne({
+        where: { key: 'openrouter_api_keys' },
+      });
       if (keysRow?.value) {
         dbOpenRouterKeys = JSON.parse(keysRow.value) || [];
       }
-      const modelRow = await this.settingsRepo.findOne({ where: { key: 'openrouter_model' } });
+      const modelRow = await this.settingsRepo.findOne({
+        where: { key: 'openrouter_model' },
+      });
       if (modelRow?.value) {
         dbOpenRouterModel = modelRow.value.trim() || null;
       }
     } catch (err) {
-      this.logger.error('Failed to load OpenRouter settings from database: ' + err);
+      this.logger.error(
+        'Failed to load OpenRouter settings from database: ' + err,
+      );
     }
 
-    let openRouterKeys = dbOpenRouterKeys.filter(Boolean);
+    const openRouterKeys = dbOpenRouterKeys.filter(Boolean);
     if (openRouterKeys.length === 0) {
       const openRouterKey = process.env.OPENROUTER_API_KEY;
       const openRouterFallbackKey = process.env.OPENROUTER_API_KEY_FALLBACK;
@@ -59,7 +69,10 @@ export class LlmClientService {
       if (openRouterFallbackKey) openRouterKeys.push(openRouterFallbackKey);
     }
 
-    const openRouterModel = dbOpenRouterModel || process.env.OPENROUTER_MODEL || 'nousresearch/hermes-4-70b';
+    const openRouterModel =
+      dbOpenRouterModel ||
+      process.env.OPENROUTER_MODEL ||
+      'nousresearch/hermes-4-70b';
     const openAiKey = process.env.OPENAI_API_KEY;
 
     let anyChunkForwarded = false;
@@ -73,12 +86,25 @@ export class LlmClientService {
       const apiKey = openRouterKeys[i];
       try {
         if (i > 0) {
-          this.logger.warn(`Primary OpenRouter key(s) failed before streaming any content — retrying with key #${i + 1}.`);
+          this.logger.warn(
+            `Primary OpenRouter key(s) failed before streaming any content — retrying with key #${i + 1}.`,
+          );
         }
-        return await this.callOpenRouter(prompt, guardedOnChunk, apiKey, openRouterModel, externalSignal);
+        return await this.callOpenRouter(
+          prompt,
+          guardedOnChunk,
+          apiKey,
+          openRouterModel,
+          externalSignal,
+        );
       } catch (e) {
-        const maskedKey = apiKey.length > 12 ? `${apiKey.slice(0, 8)}...${apiKey.slice(-4)}` : 'short-key';
-        this.logger.warn(`OpenRouter key #${i + 1} (${maskedKey}) API call failed: ` + e);
+        const maskedKey =
+          apiKey.length > 12
+            ? `${apiKey.slice(0, 8)}...${apiKey.slice(-4)}`
+            : 'short-key';
+        this.logger.warn(
+          `OpenRouter key #${i + 1} (${maskedKey}) API call failed: ` + e,
+        );
       }
     }
 
@@ -95,7 +121,9 @@ export class LlmClientService {
 
   async hasConfiguredProvider(): Promise<boolean> {
     try {
-      const keysRow = await this.settingsRepo.findOne({ where: { key: 'openrouter_api_keys' } });
+      const keysRow = await this.settingsRepo.findOne({
+        where: { key: 'openrouter_api_keys' },
+      });
       if (keysRow?.value) {
         const dbKeys = JSON.parse(keysRow.value) || [];
         if (dbKeys.filter(Boolean).length > 0) return true;
@@ -115,7 +143,6 @@ export class LlmClientService {
     model: string,
     externalSignal?: AbortSignal,
   ): Promise<string> {
-
     // Idle timeout, not a single fixed deadline: the timer resets every time
     // a chunk actually arrives, so a genuinely long response can keep
     // streaming indefinitely as long as it's making progress, but a stream
@@ -154,45 +181,48 @@ export class LlmClientService {
     try {
       let response: Response;
       try {
-        response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${apiKey}`,
-            'HTTP-Referer': 'https://kchat.app',
-            'X-Title': 'Kirdar Engine',
+        response = await fetch(
+          'https://openrouter.ai/api/v1/chat/completions',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${apiKey}`,
+              'HTTP-Referer': 'https://kchat.app',
+              'X-Title': 'Kirdar Engine',
+            },
+            body: JSON.stringify({
+              model,
+              messages: [{ role: 'user', content: prompt }],
+              stream: true,
+              temperature: 0.65,
+              // Nudges the model away from re-emitting text it already just
+              // generated — a real, observed failure mode in production was
+              // the SAME sentence/phrase looping verbatim 3-7 times within
+              // one turn (e.g. "Pandit ji? Pandit ji? Kya aap yahan ho?"
+              // repeated back to back), which gets worse under the long
+              // prompts this engine sends. 0.4 is a conservative value —
+              // enough to break a degenerate loop without noticeably
+              // flattening normal dialogue variety. This is a root-cause
+              // mitigation; consolidateAndBudget's collapseRepeatedPhrases
+              // is the safety net for whatever slips through anyway.
+              frequency_penalty: 0.4,
+              // Hard ceiling on generation length — both engines' own replies
+              // are short (Story Mode's visible text is capped at 120 words
+              // by orchestrator's own word-budget truncation, Challenge Mode
+              // even shorter), so 1024 tokens is generous headroom for the
+              // reply plus its trailing STATE/SCORE JSON block. Without this,
+              // a model that starts hallucinating/rambling (no natural stop)
+              // has no ceiling except the caller's 45s turn watchdog — which
+              // then kills the ENTIRE turn as "taking too long" instead of the
+              // request finishing (possibly still usably) sooner. This caps
+              // worst-case generation time directly at the source rather than
+              // only truncating after the fact.
+              max_tokens: 1024,
+            }),
+            signal: controller.signal,
           },
-          body: JSON.stringify({
-            model,
-            messages: [{ role: 'user', content: prompt }],
-            stream: true,
-            temperature: 0.65,
-            // Nudges the model away from re-emitting text it already just
-            // generated — a real, observed failure mode in production was
-            // the SAME sentence/phrase looping verbatim 3-7 times within
-            // one turn (e.g. "Pandit ji? Pandit ji? Kya aap yahan ho?"
-            // repeated back to back), which gets worse under the long
-            // prompts this engine sends. 0.4 is a conservative value —
-            // enough to break a degenerate loop without noticeably
-            // flattening normal dialogue variety. This is a root-cause
-            // mitigation; consolidateAndBudget's collapseRepeatedPhrases
-            // is the safety net for whatever slips through anyway.
-            frequency_penalty: 0.4,
-            // Hard ceiling on generation length — both engines' own replies
-            // are short (Story Mode's visible text is capped at 120 words
-            // by orchestrator's own word-budget truncation, Challenge Mode
-            // even shorter), so 1024 tokens is generous headroom for the
-            // reply plus its trailing STATE/SCORE JSON block. Without this,
-            // a model that starts hallucinating/rambling (no natural stop)
-            // has no ceiling except the caller's 45s turn watchdog — which
-            // then kills the ENTIRE turn as "taking too long" instead of the
-            // request finishing (possibly still usably) sooner. This caps
-            // worst-case generation time directly at the source rather than
-            // only truncating after the fact.
-            max_tokens: 1024,
-          }),
-          signal: controller.signal,
-        });
+        );
       } catch (e: any) {
         clearTimeout(idleTimer);
         if (e?.name === 'AbortError') {
@@ -246,11 +276,16 @@ export class LlmClientService {
 
       return fullText;
     } finally {
-      if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
+      if (externalSignal)
+        externalSignal.removeEventListener('abort', onExternalAbort);
     }
   }
 
-  private async callOpenAI(prompt: string, onChunk: (chunk: string) => void, externalSignal?: AbortSignal): Promise<string> {
+  private async callOpenAI(
+    prompt: string,
+    onChunk: (chunk: string) => void,
+    externalSignal?: AbortSignal,
+  ): Promise<string> {
     // Same idle-timeout reasoning as callOpenRouter above — resets on every
     // chunk received rather than being a single fixed deadline, so it only
     // fires when the stream has genuinely stalled.
@@ -340,7 +375,8 @@ export class LlmClientService {
 
       return fullText;
     } finally {
-      if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
+      if (externalSignal)
+        externalSignal.removeEventListener('abort', onExternalAbort);
     }
   }
 }

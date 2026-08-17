@@ -42,14 +42,20 @@ export class RedisCacheService {
 
   constructor(@Inject(REDIS_CLIENT) private readonly redis: Redis) {}
 
-  async getOrSet<T>(key: string, ttlSeconds: number, fetcher: () => Promise<T>): Promise<T> {
+  async getOrSet<T>(
+    key: string,
+    ttlSeconds: number,
+    fetcher: () => Promise<T>,
+  ): Promise<T> {
     try {
       const cached = await this.redis.get(key);
       if (cached !== null) {
         return JSON.parse(cached) as T;
       }
     } catch (e) {
-      this.logger.warn(`Redis GET failed for "${key}" — falling back to direct fetch: ${e}`);
+      this.logger.warn(
+        `Redis GET failed for "${key}" — falling back to direct fetch: ${e}`,
+      );
       return fetcher();
     }
 
@@ -65,9 +71,11 @@ export class RedisCacheService {
         // short TTL can never round down to "never expires."
         const jitterFactor = 0.8 + Math.random() * 0.4;
         const jitteredTtl = Math.max(1, Math.round(ttlSeconds * jitterFactor));
-        this.redis.set(key, JSON.stringify(fresh), 'EX', jitteredTtl).catch((e) => {
-          this.logger.warn(`Redis SET failed for "${key}" (non-fatal): ${e}`);
-        });
+        this.redis
+          .set(key, JSON.stringify(fresh), 'EX', jitteredTtl)
+          .catch((e) => {
+            this.logger.warn(`Redis SET failed for "${key}" (non-fatal): ${e}`);
+          });
         return fresh;
       } finally {
         this.inFlight.delete(key);
@@ -99,7 +107,9 @@ export class RedisCacheService {
         await this.redis.del(...keysToDelete);
       }
     } catch (e) {
-      this.logger.warn(`Redis prefix invalidation failed for "${prefix}*" (non-fatal): ${e}`);
+      this.logger.warn(
+        `Redis prefix invalidation failed for "${prefix}*" (non-fatal): ${e}`,
+      );
     }
   }
 }

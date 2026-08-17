@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UserEntity } from '../database/entities/user.entity';
@@ -19,7 +23,15 @@ export class UsersService {
   // Deliberately narrow — only the fields the Profile "Edit" screen actually
   // exposes can be changed here, never username/password/coin_balance/etc.
   // via this route.
-  async updateProfile(userId: string, data: { display_name?: string; age?: number; gender?: string; avatar_index?: number }) {
+  async updateProfile(
+    userId: string,
+    data: {
+      display_name?: string;
+      age?: number;
+      gender?: string;
+      avatar_index?: number;
+    },
+  ) {
     const user = await this.userRepo.findOne({ where: { id: userId } });
     if (!user) throw new NotFoundException('User not found');
 
@@ -30,7 +42,10 @@ export class UsersService {
       // 7 predefined avatars, 0-indexed — reject anything outside that
       // range rather than silently clamping, so a bad client value never
       // gets stored as a plausible-looking wrong avatar.
-      if (data.avatar_index !== null && (data.avatar_index < 0 || data.avatar_index > 6)) {
+      if (
+        data.avatar_index !== null &&
+        (data.avatar_index < 0 || data.avatar_index > 6)
+      ) {
         throw new BadRequestException('avatar_index must be between 0 and 6');
       }
       user.avatar_index = data.avatar_index;
@@ -69,7 +84,9 @@ export class UsersService {
   //   - display_name/age/gender/username/password — untouched, same reason.
   // Returns how many conversations were cleared so the confirmation UI can
   // show a real "N conversations erased" result rather than a blind "Done."
-  async eraseData(userId: string): Promise<{ storiesCleared: number; challengesCleared: number }> {
+  async eraseData(
+    userId: string,
+  ): Promise<{ storiesCleared: number; challengesCleared: number }> {
     const user = await this.userRepo.findOne({ where: { id: userId } });
     if (!user) throw new NotFoundException('User not found');
 
@@ -94,7 +111,10 @@ export class UsersService {
 
     const eligible = this.isDailyBonusEligible(user.last_daily_bonus_at);
     const nextEligibleAt = user.last_daily_bonus_at
-      ? new Date(user.last_daily_bonus_at.getTime() + UsersService.DAILY_BONUS_WINDOW_MS)
+      ? new Date(
+          user.last_daily_bonus_at.getTime() +
+            UsersService.DAILY_BONUS_WINDOW_MS,
+        )
       : null;
 
     return { eligible, coins: UsersService.DAILY_BONUS_COINS, nextEligibleAt };
@@ -105,18 +125,25 @@ export class UsersService {
     if (!user) throw new NotFoundException('User not found');
 
     if (!this.isDailyBonusEligible(user.last_daily_bonus_at)) {
-      throw new BadRequestException('Daily bonus already claimed — check back later');
+      throw new BadRequestException(
+        'Daily bonus already claimed — check back later',
+      );
     }
 
     user.coin_balance += UsersService.DAILY_BONUS_COINS;
     user.last_daily_bonus_at = new Date();
     await this.userRepo.save(user);
 
-    return { coinsAwarded: UsersService.DAILY_BONUS_COINS, coinBalance: user.coin_balance };
+    return {
+      coinsAwarded: UsersService.DAILY_BONUS_COINS,
+      coinBalance: user.coin_balance,
+    };
   }
 
   private isDailyBonusEligible(lastClaim?: Date): boolean {
     if (!lastClaim) return true;
-    return Date.now() - lastClaim.getTime() >= UsersService.DAILY_BONUS_WINDOW_MS;
+    return (
+      Date.now() - lastClaim.getTime() >= UsersService.DAILY_BONUS_WINDOW_MS
+    );
   }
 }

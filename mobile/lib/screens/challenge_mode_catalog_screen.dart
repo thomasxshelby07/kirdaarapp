@@ -6,6 +6,7 @@ import '../services/challenge_api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/challenge_card.dart';
 import 'challenge_chat_screen.dart';
+import 'challenge_detail_screen.dart';
 import '../utils/page_transitions.dart';
 
 // The catalog entry point for the new, independent Challenge Mode system —
@@ -95,7 +96,13 @@ class _ChallengeModeCatalogScreenState extends State<ChallengeModeCatalogScreen>
                             )
                           : base;
                       return ChallengeCard(challenge: challenge, onTap: () {
-                        Navigator.push(context, fastRoute(ChallengeChatScreen(challenge: challenge)));
+                        final inProgress = challenge.challengeConversationId != null && !challenge.isCompleted;
+                        Navigator.push(
+                          context,
+                          fastRoute(inProgress ? ChallengeChatScreen(challenge: challenge) : ChallengeDetailScreen(challenge: challenge)),
+                        ).then((_) {
+                          _load();
+                        });
                       });
                     },
                   ),

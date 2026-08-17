@@ -1,4 +1,8 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CommentEntity } from '../database/entities/comment.entity';
@@ -82,7 +86,9 @@ export class CommentsService {
 
     const [rows, total] = await Promise.all([
       query.getMany(),
-      beforeId ? Promise.resolve(undefined) : this.commentRepo.count({ where: { story_id: storyId } }),
+      beforeId
+        ? Promise.resolve(undefined)
+        : this.commentRepo.count({ where: { story_id: storyId } }),
     ]);
 
     const hasMore = rows.length > limit;
@@ -103,7 +109,9 @@ export class CommentsService {
     const trimmed = (text || '').trim();
     if (!trimmed) throw new BadRequestException('Comment cannot be empty');
     if (trimmed.length > MAX_COMMENT_LENGTH) {
-      throw new BadRequestException(`Comment cannot exceed ${MAX_COMMENT_LENGTH} characters`);
+      throw new BadRequestException(
+        `Comment cannot exceed ${MAX_COMMENT_LENGTH} characters`,
+      );
     }
 
     const [story, user] = await Promise.all([
@@ -142,7 +150,9 @@ export class CommentsService {
   // "helpful" counters — not a hardened anti-abuse system, which wasn't
   // part of what was actually asked for here.
   async like(commentId: string) {
-    const comment = await this.commentRepo.findOne({ where: { id: commentId } });
+    const comment = await this.commentRepo.findOne({
+      where: { id: commentId },
+    });
     if (!comment) throw new NotFoundException('Comment not found');
     await this.commentRepo.increment({ id: commentId }, 'like_count', 1);
     return { likeCount: comment.like_count + 1 };
@@ -157,7 +167,10 @@ export class CommentsService {
       .leftJoin('c.user', 'user')
       .addSelect(['user.avatar_index']);
     if (storyId) query.andWhere('c.story_id = :storyId', { storyId });
-    if (search) query.andWhere('LOWER(c.comment_text) LIKE :search', { search: `%${search.toLowerCase()}%` });
+    if (search)
+      query.andWhere('LOWER(c.comment_text) LIKE :search', {
+        search: `%${search.toLowerCase()}%`,
+      });
     query.orderBy('c.created_at', 'DESC').take(limit).skip(offset);
 
     const [rows, total] = await query.getManyAndCount();
@@ -177,7 +190,12 @@ export class CommentsService {
     };
   }
 
-  async adminCreate(storyId: string, displayName: string, text: string, avatarIndex: number) {
+  async adminCreate(
+    storyId: string,
+    displayName: string,
+    text: string,
+    avatarIndex: number,
+  ) {
     const story = await this.storyRepo.findOne({ where: { id: storyId } });
     if (!story) throw new NotFoundException('Story not found');
 
@@ -190,7 +208,9 @@ export class CommentsService {
       story_id: storyId,
       user_id: null,
       display_name: trimmedName.slice(0, 60),
-      avatar_index: ((avatarIndex % COMMENT_AVATAR_COUNT) + COMMENT_AVATAR_COUNT) % COMMENT_AVATAR_COUNT,
+      avatar_index:
+        ((avatarIndex % COMMENT_AVATAR_COUNT) + COMMENT_AVATAR_COUNT) %
+        COMMENT_AVATAR_COUNT,
       comment_text: trimmedText.slice(0, MAX_COMMENT_LENGTH),
       is_admin_created: true,
     });

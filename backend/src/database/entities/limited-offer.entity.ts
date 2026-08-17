@@ -1,4 +1,9 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+} from 'typeorm';
 
 // Time-boxed promotional coin offers for the Wallet page's "Limited Offers"
 // section — fully Admin Panel-managed, including the expiry, so an offer

@@ -80,7 +80,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const lockedUntil = this.spamLockedUntil.get(userId);
     if (lockedUntil !== undefined) {
       if (now < lockedUntil) {
-        client.emit('spam_lock', { locked: true, remaining_ms: lockedUntil - now });
+        client.emit('spam_lock', {
+          locked: true,
+          remaining_ms: lockedUntil - now,
+        });
         return false;
       }
       // Lock expired — clear it and start tracking fresh.
@@ -88,15 +91,22 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       this.recentActionTimestamps.delete(userId);
     }
 
-    const timestamps = (this.recentActionTimestamps.get(userId) || []).filter((t) => now - t < this.SPAM_WINDOW_MS);
+    const timestamps = (this.recentActionTimestamps.get(userId) || []).filter(
+      (t) => now - t < this.SPAM_WINDOW_MS,
+    );
     timestamps.push(now);
 
     if (timestamps.length >= this.SPAM_THRESHOLD) {
       const lockUntil = now + this.SPAM_LOCK_MS;
       this.spamLockedUntil.set(userId, lockUntil);
       this.recentActionTimestamps.delete(userId);
-      this.logger.warn(`Spam guard triggered for user ${userId} — ${timestamps.length} actions within ${this.SPAM_WINDOW_MS / 1000}s, locking for ${this.SPAM_LOCK_MS / 1000}s`);
-      client.emit('spam_lock', { locked: true, remaining_ms: this.SPAM_LOCK_MS });
+      this.logger.warn(
+        `Spam guard triggered for user ${userId} — ${timestamps.length} actions within ${this.SPAM_WINDOW_MS / 1000}s, locking for ${this.SPAM_LOCK_MS / 1000}s`,
+      );
+      client.emit('spam_lock', {
+        locked: true,
+        remaining_ms: this.SPAM_LOCK_MS,
+      });
       return false;
     }
 
@@ -126,7 +136,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         client.handshake.headers?.authorization?.replace('Bearer ', '');
 
       if (!token) {
-        this.logger.warn(`Connection rejected: No token provided (${client.id})`);
+        this.logger.warn(
+          `Connection rejected: No token provided (${client.id})`,
+        );
         client.disconnect();
         return;
       }
@@ -146,20 +158,26 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
           secret: process.env.JWT_ACCESS_SECRET || 'kchat_secret_key_123',
         });
       } catch (verifyErr) {
-        this.logger.warn(`Connection rejected: Invalid/expired token (${client.id}): ${verifyErr}`);
+        this.logger.warn(
+          `Connection rejected: Invalid/expired token (${client.id}): ${verifyErr}`,
+        );
         client.disconnect();
         return;
       }
 
       if (!payload || (!payload.sub && !payload.userId && !payload.id)) {
-        this.logger.warn(`Connection rejected: Invalid token payload (${client.id})`);
+        this.logger.warn(
+          `Connection rejected: Invalid token payload (${client.id})`,
+        );
         client.disconnect();
         return;
       }
 
       client.data.userId = payload.sub || payload.userId || payload.id;
       client.data.username = payload.username || 'User';
-      this.logger.log(`Client connected: ${client.data.username} (${client.id})`);
+      this.logger.log(
+        `Client connected: ${client.data.username} (${client.id})`,
+      );
     } catch (err) {
       this.logger.warn(`Connection rejected: Invalid token (${client.id})`);
       client.disconnect();
@@ -202,20 +220,28 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     try {
       const userExists = await this.userRepo.findOne({ where: { id: userId } });
       if (!userExists) {
-        this.logger.warn(`User ${userId} not found in database, disconnecting socket.`);
-        client.emit('error', { message: 'Session expired. Please log in again.' });
+        this.logger.warn(
+          `User ${userId} not found in database, disconnecting socket.`,
+        );
+        client.emit('error', {
+          message: 'Session expired. Please log in again.',
+        });
         client.disconnect();
         return;
       }
 
-      const story = await this.storyRepo.findOne({ where: { id: data.story_id } });
+      const story = await this.storyRepo.findOne({
+        where: { id: data.story_id },
+      });
       if (!story) {
         client.emit('error', { message: 'Story not found' });
         return;
       }
 
       // Load all characters for this story
-      const allCharacters = await this.characterRepo.find({ where: { story_id: story.id } });
+      const allCharacters = await this.characterRepo.find({
+        where: { story_id: story.id },
+      });
 
       let conversation = await this.conversationRepo.findOne({
         where: { user_id: userId, story_id: data.story_id },
@@ -227,9 +253,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
             user_id: userId,
             story_id: data.story_id,
             scene_state: story.about || '',
-            current_scene: story.scenes?.[0]?.name || story.about?.split('.')[0] || 'Opening',
+            current_scene:
+              story.scenes?.[0]?.name ||
+              story.about?.split('.')[0] ||
+              'Opening',
             current_scene_id: story.scenes?.[0]?.id || null,
-            scene_objective: story.scenes?.[0]?.objective || story.mission_goal || story.about,
+            scene_objective:
+              story.scenes?.[0]?.objective || story.mission_goal || story.about,
             progress_value: 0,
             messages_remaining: story.max_messages || 10,
             message_count: 0,
@@ -238,9 +268,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
         // Initialize story variables for new conversations
         if (story.variables && story.variables.length > 0) {
-          await this.orchestratorService.initializeSessionVariables(conversation.id);
+          await this.orchestratorService.initializeSessionVariables(
+            conversation.id,
+          );
           // Reload to get initialized vars; fall back to existing if null
-          const reloaded = await this.conversationRepo.findOne({ where: { id: conversation.id } });
+          const reloaded = await this.conversationRepo.findOne({
+            where: { id: conversation.id },
+          });
           if (reloaded) conversation = reloaded;
         }
       }
@@ -252,7 +286,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       client.join(`conv_${conversation.id}`);
 
-      const totalCount = await this.messageRepo.count({ where: { conversation_id: conversation.id } });
+      const totalCount = await this.messageRepo.count({
+        where: { conversation_id: conversation.id },
+      });
       const recentDesc = await this.messageRepo.find({
         where: { conversation_id: conversation.id },
         order: { created_at: 'DESC' },
@@ -308,11 +344,15 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       // error for what is, from the server's point of view, a completely
       // expected and harmless redundant request.
       if (totalCount === 0 && !this.inFlightTurns.has(conversation.id)) {
-        this.triggerAITurn(client, conversation.id, userId, { isFirstTurn: true });
+        this.triggerAITurn(client, conversation.id, userId, {
+          isFirstTurn: true,
+        });
       }
     } catch (e) {
       this.logger.error('join_conversation failed: ' + e);
-      client.emit('error', { message: 'Could not load this story right now. Please retry.' });
+      client.emit('error', {
+        message: 'Could not load this story right now. Please retry.',
+      });
     }
   }
 
@@ -345,7 +385,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       await this.handleJoinConversation(client, data);
     } catch (e) {
       this.logger.error('restart_conversation failed: ' + e);
-      client.emit('error', { message: 'Could not restart this story right now. Please retry.' });
+      client.emit('error', {
+        message: 'Could not restart this story right now. Please retry.',
+      });
     }
   }
 
@@ -387,7 +429,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       });
     } catch (e) {
       this.logger.warn('load_earlier_messages failed: ' + e);
-      client.emit('error', { message: 'Could not load earlier messages. Please retry.' });
+      client.emit('error', {
+        message: 'Could not load earlier messages. Please retry.',
+      });
     }
   }
 
@@ -401,7 +445,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const userId = client.data.userId;
     if (!userId) return;
     if (!this.checkSpamGuard(client, userId)) return;
-    this.triggerAITurn(client, data.conversation_id, userId, { userText: data.text });
+    this.triggerAITurn(client, data.conversation_id, userId, {
+      userText: data.text,
+    });
   }
 
   // ─── Regenerate ──────────────────────────────────────────────────────────
@@ -414,7 +460,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const userId = client.data.userId;
     if (!userId) return;
     if (!this.checkSpamGuard(client, userId)) return;
-    this.triggerAITurn(client, data.conversation_id, userId, { isRegenerate: true });
+    this.triggerAITurn(client, data.conversation_id, userId, {
+      isRegenerate: true,
+    });
   }
 
   // ─── Fast Forward ────────────────────────────────────────────────────────
@@ -441,7 +489,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const userId = client.data.userId;
     if (!userId) return;
     if (!this.checkSpamGuard(client, userId)) return;
-    this.triggerAITurn(client, data.conversation_id, userId, { isFastForward: true });
+    this.triggerAITurn(client, data.conversation_id, userId, {
+      isFastForward: true,
+    });
   }
 
   // ─── Hint Request ────────────────────────────────────────────────────────
@@ -455,7 +505,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     if (!userId) return;
 
     try {
-      const hints = await this.orchestratorService.generateHint(data.conversation_id, userId);
+      const hints = await this.orchestratorService.generateHint(
+        data.conversation_id,
+        userId,
+      );
       client.emit('hint_response', {
         conversation_id: data.conversation_id,
         hints,
@@ -464,7 +517,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       });
     } catch (e) {
       this.logger.warn('generateHint failed: ' + e);
-      client.emit('error', { message: 'Could not generate a hint right now. Please try again.' });
+      client.emit('error', {
+        message: 'Could not generate a hint right now. Please try again.',
+      });
     }
   }
 
@@ -485,8 +540,12 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     if (existingLockAt !== undefined) {
       const lockAgeMs = Date.now() - existingLockAt;
       if (lockAgeMs < this.STALE_LOCK_MS) {
-        this.logger.warn(`Ignored overlapping turn request for conversation ${conversationId}`);
-        client.emit('error', { message: 'Please wait for the current reply to finish.' });
+        this.logger.warn(
+          `Ignored overlapping turn request for conversation ${conversationId}`,
+        );
+        client.emit('error', {
+          message: 'Please wait for the current reply to finish.',
+        });
         return;
       }
       // Stale — the previous turn never released its lock (hung LLM call,
@@ -547,7 +606,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       );
       release();
       abortController.abort();
-      client.emit('error', { message: 'The reply is taking too long. Please try again.' });
+      client.emit('error', {
+        message: 'The reply is taking too long. Please try again.',
+      });
     }, TURN_WATCHDOG_MS);
 
     this.orchestratorService.processTurn({
@@ -599,7 +660,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         }
 
         // Emit variable updates separately for UI to animate
-        if (result.updatedVariables && Object.keys(result.updatedVariables).length > 0) {
+        if (
+          result.updatedVariables &&
+          Object.keys(result.updatedVariables).length > 0
+        ) {
           client.emit('variables_updated', {
             conversation_id: conversationId,
             variables: result.updatedVariables,

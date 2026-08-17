@@ -347,7 +347,7 @@ class ChallengeDetailScreen extends StatelessWidget {
             text: challenge.isCompleted
                 ? 'TRY AGAIN / RE-CHALLENGE'
                 : (challenge.challengeConversationId != null && !challenge.isCompleted
-                    ? 'CONTINUE'
+                    ? 'CONTINUE CHALLENGE'
                     : 'ACCEPT CHALLENGE'),
             icon: Icons.play_arrow_rounded,
             onPressed: () => _startChallenge(context),

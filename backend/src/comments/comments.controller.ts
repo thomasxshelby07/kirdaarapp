@@ -1,4 +1,13 @@
-import { Controller, Get, Post, Param, Query, Body, Req, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Param,
+  Query,
+  Body,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { CommentsService } from './comments.service';
 
@@ -13,13 +22,25 @@ export class CommentsController {
   // Public — no auth required to READ comments, same as story details
   // itself. Only posting/liking needs to know who you are.
   @Get()
-  async list(@Param('storyId') storyId: string, @Query('beforeId') beforeId?: string, @Query('limit') limit?: string) {
-    return this.commentsService.list(storyId, beforeId, limit ? parseInt(limit, 10) : 20);
+  async list(
+    @Param('storyId') storyId: string,
+    @Query('beforeId') beforeId?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.commentsService.list(
+      storyId,
+      beforeId,
+      limit ? parseInt(limit, 10) : 20,
+    );
   }
 
   @Post()
   @UseGuards(AuthGuard('jwt'))
-  async create(@Param('storyId') storyId: string, @Req() req: any, @Body() body: { text: string }) {
+  async create(
+    @Param('storyId') storyId: string,
+    @Req() req: any,
+    @Body() body: { text: string },
+  ) {
     return this.commentsService.create(storyId, req.user.id, body.text);
   }
 
