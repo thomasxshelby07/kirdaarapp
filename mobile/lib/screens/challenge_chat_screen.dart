@@ -248,7 +248,7 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> with SingleTi
     return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
-        backgroundColor: AppTheme.surface.withOpacity(0.15),
+        backgroundColor: AppTheme.surface.withOpacity(0.03),
         elevation: 0,
         titleSpacing: 0,
         flexibleSpace: ClipRect(
@@ -1247,14 +1247,14 @@ class _ChallengeBubble extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
                   decoration: BoxDecoration(
-                    color: isUser ? AppTheme.primary.withOpacity(0.15) : AppTheme.userBubble.withOpacity(0.35),
+                    color: isUser ? AppTheme.primary.withOpacity(0.07) : AppTheme.userBubble.withOpacity(0.07),
                     border: Border.all(
-                      color: Colors.white.withOpacity(isUser ? 0.12 : 0.06),
+                      color: Colors.white.withOpacity(isUser ? 0.08 : 0.04),
                       width: 1,
                     ),
                     borderRadius: BorderRadius.circular(16),
                   ),
-                  child: MarkdownText(message.content, style: const TextStyle(color: AppTheme.textHigh, fontSize: 11.5, height: 1.4)),
+                  child: MarkdownText(message.content, style: const TextStyle(color: AppTheme.textHigh, fontSize: 14.5, height: 1.4)),
                 ),
               ),
             ),
@@ -1284,16 +1284,16 @@ class _StreamingBubble extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
               decoration: BoxDecoration(
-                color: AppTheme.userBubble.withOpacity(0.35),
+                color: AppTheme.userBubble.withOpacity(0.07),
                 border: Border.all(
-                  color: Colors.white.withOpacity(0.06),
+                  color: Colors.white.withOpacity(0.04),
                   width: 1,
                 ),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: text.isEmpty
                   ? const _TypingDots()
-                  : MarkdownText(text, style: const TextStyle(color: AppTheme.textHigh, fontSize: 11.5, height: 1.4)),
+                  : MarkdownText(text, style: const TextStyle(color: AppTheme.textHigh, fontSize: 14.5, height: 1.4)),
             ),
           ),
         ),
@@ -1504,7 +1504,7 @@ class _InlineOptionsCard extends StatelessWidget {
                               text,
                               style: const TextStyle(
                                 color: AppTheme.textHigh,
-                                fontSize: 12,
+                                fontSize: 14.0,
                                 height: 1.35,
                                 fontWeight: FontWeight.w500,
                               ),

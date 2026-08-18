@@ -726,7 +726,7 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
             right: 12,
           ),
           decoration: BoxDecoration(
-            color: AppTheme.surface.withOpacity(0.15),
+            color: AppTheme.surface.withOpacity(0.03),
             border: Border(bottom: BorderSide(color: Colors.white.withOpacity(0.06))),
             boxShadow: [
               BoxShadow(
@@ -1746,8 +1746,8 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
             bottom: MediaQuery.of(context).padding.bottom + 8,
           ),
           decoration: BoxDecoration(
-            color: Colors.black.withOpacity(0.12),
-            border: Border(top: BorderSide(color: Colors.white.withOpacity(0.08))),
+            color: Colors.black.withOpacity(0.02),
+            border: Border(top: BorderSide(color: Colors.white.withOpacity(0.04))),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withOpacity(0.2),
@@ -1835,14 +1835,14 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
               constraints: const BoxConstraints(minHeight: 42, maxHeight: 120),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
               decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.12),
+                color: Colors.white.withOpacity(0.03),
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: Colors.white.withOpacity(0.12)),
+                border: Border.all(color: Colors.white.withOpacity(0.08)),
               ),
               child: TextField(
                 controller: _inputController,
                 enabled: !hasEnded,
-                style: const TextStyle(color: AppTheme.textHigh, fontSize: 14),
+                style: const TextStyle(color: AppTheme.textHigh, fontSize: 14.5),
                 maxLines: null,
                 minLines: 1,
                 decoration: InputDecoration(

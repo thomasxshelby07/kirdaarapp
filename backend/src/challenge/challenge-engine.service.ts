@@ -320,27 +320,23 @@ export class ChallengeEngineService implements OnModuleInit {
 
       // Clamp logic: Support both legacy points [-1, 1] and percentage [-30, 40] dynamically.
       const isPercentageScale = challenge.win_score > 10;
+      let rawDelta = determinedDelta !== null ? determinedDelta : Math.round(scoreDelta);
       let finalDelta = 0;
 
-      if (determinedDelta !== null) {
-        finalDelta = determinedDelta;
-      } else {
-        const parsedDelta = Math.round(scoreDelta);
-        if (isPercentageScale) {
-          if (parsedDelta === 1) {
-            // Auto-scale positive delta to 35% for a 3-turn win
-            finalDelta = 35;
-          } else if (parsedDelta === -1) {
-            // Auto-scale negative delta to -15%
-            finalDelta = -15;
-          } else {
-            // Keep LLM delta and clamp to [-30, 40] range
-            finalDelta = Math.max(-30, Math.min(40, parsedDelta));
-          }
+      if (isPercentageScale) {
+        if (rawDelta === 1) {
+          // Auto-scale positive delta to 35% for a 3-turn win
+          finalDelta = 35;
+        } else if (rawDelta === -1) {
+          // Auto-scale negative delta to -15%
+          finalDelta = -15;
         } else {
-          // Point-based scale: clamp to [-1, 1]
-          finalDelta = Math.max(-1, Math.min(1, parsedDelta));
+          // Keep LLM delta and clamp to [-30, 40] range
+          finalDelta = Math.max(-30, Math.min(40, rawDelta));
         }
+      } else {
+        // Point-based scale: clamp to [-1, 1]
+        finalDelta = Math.max(-1, Math.min(1, rawDelta));
       }
 
       conversation.score = Math.max(
@@ -583,7 +579,9 @@ The "next_options" array MUST contain exactly 4 options. Make sure the options a
 3. Risk / Hostile Option: Confrontational, impatient, or overly defensive. Regresses progress.
 4. Creative / Pivot Option: An unconventional angle (e.g., humor, distraction, or a bold claim).
 CRITICAL WARNING (PREVENT EASY/OBVIOUS CHOICES): Do NOT make the options 'odd-even' (meaning do not make incorrect options obviously silly, repetitive, off-topic, or cartoonishly hostile while the correct option is the only sensible one). ALL 4 options must look highly relevant, natural, and deceptively reasonable, so that a player cannot tell which is the correct one just by reading them out of context. The correct choice must depend entirely on the specific nuances of ${challenge.character_name}'s current mood, tone, and situation. Avoid making options look like generic templates, and never repeat options. Do not explain the choices.
-CRITICAL RULE FOR OPTIONS RELEVANCE: Every option in "next_options" must be a direct first-person reply that directly references or responds to the SPECIFIC content of the character's last reply (the one you just wrote in this turn). Do NOT generate generic fallback options. The options must be highly context-specific, continuation paths that feel like a real, natural response to the character's last statement in this exact situation.`;
+CRITICAL HISTORY ANALYSIS RULE: Before generating the options, analyze the full chat history. The options must represent a natural next step of the argument. They must reference details mentioned in the conversation so far (e.g. specific names, places, lies, or facts) so that they feel incredibly integrated and custom-tailored to this exact conversation.
+CRITICAL RULE FOR OPTIONS RELEVANCE: Every option in "next_options" must be a direct first-person reply that directly references or responds to the SPECIFIC content of the character's last reply (the one you just wrote in this turn). Do NOT generate generic fallback options like 'Mera yakeen karo' or 'Chalo deal karte hain'. The options must be highly context-specific, continuation paths that feel like a real, natural response to the character's last statement in this exact situation.
+CRITICAL VALUE RULE: Ensure the "score_delta" values for the options are realistic. If using a percentage scale (win score > 10), assign non-zero deltas like 35, -15, -10, or 0. If you output 1 or -1 on a percentage scale, they will be auto-scaled, but you should strive to use appropriate values directly.`;
   }
 
   // Deterministic strip of markdown-style asterisks and wrapping quotation
