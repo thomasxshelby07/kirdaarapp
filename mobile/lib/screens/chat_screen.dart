@@ -17,7 +17,9 @@ import 'story_complete_screen.dart';
 import 'story_detail_screen.dart';
 import 'coin_store_screen.dart';
 import '../widgets/coin_icon.dart';
+import '../widgets/payment_method_selector_sheet.dart';
 import '../utils/page_transitions.dart';
+import 'dart:io';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
@@ -1984,7 +1986,34 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
     );
   }
 
-  Future<void> _purchaseSubscription(String planType) async {
+  void _showSubscriptionPaymentMethodSelector(String planType) {
+    final pack = _subscriptionPacks.firstWhere(
+      (p) => p['id'] == planType,
+      orElse: () => null,
+    );
+    final name = pack != null ? pack['name'] as String : 'Premium Plan';
+    final priceStr = pack != null ? pack['price'] as String? ?? '199.00' : '199.00';
+    final price = double.tryParse(priceStr) ?? 199.0;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => PaymentMethodSelectorSheet(
+        title: name,
+        coins: 0,
+        price: price,
+        isSubscription: true,
+        onMethodSelected: (method, upiAppPackage) {
+          Navigator.pop(ctx);
+          _purchaseSubscription(planType, upiAppPackage: upiAppPackage);
+        },
+        onSendLink: () {}, // Not applicable for subscriptions
+      ),
+    );
+  }
+
+  Future<void> _purchaseSubscription(String planType, {String? upiAppPackage}) async {
     final auth = context.read<AuthProvider>();
     final token = await auth.getValidAccessToken();
     if (token == null) return;
@@ -2014,6 +2043,23 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
         'hidden': {'contact': true},
         'theme': {'color': '#FFB800', 'backdrop_color': '#0C0C0C'},
       };
+
+      if (upiAppPackage != null) {
+        options['method'] = 'upi';
+        if (Platform.isAndroid) {
+          options['upi_app_package'] = upiAppPackage;
+        } else if (Platform.isIOS) {
+          if (upiAppPackage.contains('phonepe')) {
+            options['preferred_upi_app'] = 'phonepe';
+          } else if (upiAppPackage.contains('paisa')) {
+            options['preferred_upi_app'] = 'gpay';
+          } else if (upiAppPackage.contains('paytm')) {
+            options['preferred_upi_app'] = 'paytm';
+          } else if (upiAppPackage.contains('upiapp')) {
+            options['preferred_upi_app'] = 'bhim';
+          }
+        }
+      }
 
       _razorpay.open(options);
     } catch (e) {
@@ -2176,7 +2222,7 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
                             ? null
                             : () {
                                 Navigator.pop(ctx);
-                                _purchaseSubscription(selectedPlan);
+                                _showSubscriptionPaymentMethodSelector(selectedPlan);
                               },
                         child: Text(
                           'Start 2-Day Trial for ₹2',
