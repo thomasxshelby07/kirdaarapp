@@ -16,9 +16,11 @@ import { PopularGenreEntity } from './database/entities/popular-genre.entity';
 import { CoinPackEntity } from './database/entities/coin-pack.entity';
 import { LimitedOfferEntity } from './database/entities/limited-offer.entity';
 import { PaymentOrderEntity } from './database/entities/payment-order.entity';
+import { UserSubscriptionEntity } from './database/entities/user-subscription.entity';
 import { CommentEntity } from './database/entities/comment.entity';
 import { OfferBannerEntity } from './database/entities/offer-banner.entity';
 import { AdminSettingEntity } from './database/entities/admin-setting.entity';
+import { SubscriptionPackEntity } from './database/entities/subscription-pack.entity';
 import { AuthModule } from './auth/auth.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { OrchestratorModule } from './orchestrator/orchestrator.module';
@@ -125,9 +127,11 @@ const LOAD_CHAT_MODULES = WORKLOAD_ROLE === 'all' || WORKLOAD_ROLE === 'chat';
               CoinPackEntity,
               LimitedOfferEntity,
               PaymentOrderEntity,
+              UserSubscriptionEntity,
               CommentEntity,
               OfferBannerEntity,
               AdminSettingEntity,
+              SubscriptionPackEntity,
             ],
             synchronize: true, // Auto-create tables for development
             ssl:
@@ -165,9 +169,11 @@ const LOAD_CHAT_MODULES = WORKLOAD_ROLE === 'all' || WORKLOAD_ROLE === 'chat';
               CoinPackEntity,
               LimitedOfferEntity,
               PaymentOrderEntity,
+              UserSubscriptionEntity,
               CommentEntity,
               OfferBannerEntity,
               AdminSettingEntity,
+              SubscriptionPackEntity,
             ],
             synchronize: true,
             extra: pgPoolExtra,
@@ -194,9 +200,11 @@ const LOAD_CHAT_MODULES = WORKLOAD_ROLE === 'all' || WORKLOAD_ROLE === 'chat';
             CoinPackEntity,
             LimitedOfferEntity,
             PaymentOrderEntity,
+            UserSubscriptionEntity,
             CommentEntity,
             OfferBannerEntity,
             AdminSettingEntity,
+            SubscriptionPackEntity,
           ],
           synchronize: true,
         };

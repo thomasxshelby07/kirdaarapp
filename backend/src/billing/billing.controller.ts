@@ -58,6 +58,33 @@ export class BillingController {
     });
   }
 
+  @Get('subscription/packs')
+  async getSubscriptionPacks() {
+    return this.billingService.getActiveSubscriptionPacks();
+  }
+
+  @Post('razorpay/subscription/create')
+  async createSubscription(
+    @Req() req: any,
+    @Body('pack_id') packId: string,
+  ) {
+    return this.billingService.createRazorpaySubscription(req.user.id, packId);
+  }
+
+  @Post('razorpay/subscription/verify')
+  async verifySubscription(
+    @Req() req: any,
+    @Body('razorpay_subscription_id') razorpaySubscriptionId: string,
+    @Body('razorpay_payment_id') razorpayPaymentId: string,
+    @Body('razorpay_signature') razorpaySignature: string,
+  ) {
+    return this.billingService.verifyAndActivateSubscription(req.user.id, {
+      razorpay_subscription_id: razorpaySubscriptionId,
+      razorpay_payment_id: razorpayPaymentId,
+      razorpay_signature: razorpaySignature,
+    });
+  }
+
   @Post('razorpay/failed')
   async markRazorpayFailed(
     @Req() req: any,

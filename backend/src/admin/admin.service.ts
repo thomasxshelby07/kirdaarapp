@@ -18,7 +18,10 @@ import { ChallengeEntity } from '../database/entities/challenge.entity';
 import { ChallengeConversationEntity } from '../database/entities/challenge_conversation.entity';
 import { PaymentOrderEntity } from '../database/entities/payment-order.entity';
 import { OfferBannerEntity } from '../database/entities/offer-banner.entity';
+import { AdminSettingEntity } from '../database/entities/admin-setting.entity';
+import { SubscriptionPackEntity } from '../database/entities/subscription-pack.entity';
 import { RedisCacheService } from '../redis/redis-cache.service';
+import { RazorpayService } from '../billing/razorpay.service';
 
 @Injectable()
 export class AdminService {
@@ -49,7 +52,12 @@ export class AdminService {
     private readonly paymentOrderRepo: Repository<PaymentOrderEntity>,
     @InjectRepository(OfferBannerEntity)
     private readonly offerBannerRepo: Repository<OfferBannerEntity>,
+    @InjectRepository(AdminSettingEntity)
+    private readonly settingsRepo: Repository<AdminSettingEntity>,
+    @InjectRepository(SubscriptionPackEntity)
+    private readonly subscriptionPackRepo: Repository<SubscriptionPackEntity>,
     private readonly cache: RedisCacheService,
+    private readonly razorpay: RazorpayService,
   ) {}
 
   // Every write below that can affect what CatalogService's cached reads
@@ -951,5 +959,78 @@ export class AdminService {
     await this.characterRepo.remove(character);
     this.invalidateCatalogCache();
     return { success: true, message: `Character "${character.name}" deleted` };
+  }
+
+  // ─── Settings Configuration CRUD ──────────────────────────────────────────
+
+  async listSettings() {
+    return this.settingsRepo.find({ order: { key: 'ASC' } });
+  }
+
+  async updateSetting(key: string, value: string) {
+    let setting = await this.settingsRepo.findOne({ where: { key } });
+    if (!setting) {
+      setting = this.settingsRepo.create({ key, value });
+    } else {
+      setting.value = value;
+    }
+    return this.settingsRepo.save(setting);
+  }
+
+  // ─── Subscription Packs CRUD ──────────────────────────────────────────────
+
+  async listSubscriptionPacks() {
+    return this.subscriptionPackRepo.find({ order: { sort_order: 'ASC', name: 'ASC' } as any });
+  }
+
+  async createSubscriptionPack(data: Partial<SubscriptionPackEntity>) {
+    if (!data.name || !data.price || !data.limit) {
+      throw new BadRequestException('Missing required plan fields (name, price, limit)');
+    }
+
+    const pack = this.subscriptionPackRepo.create(data);
+    const amountPaise = Math.round(Number(data.price) * 100);
+
+    // Call Razorpay to create the plan dynamically
+    const razorpayPlan = await this.razorpay.createPlan({
+      name: data.name,
+      amountPaise,
+      description: `${data.limit} daily messages limit`,
+    });
+
+    pack.razorpay_plan_id = razorpayPlan.id;
+    return this.subscriptionPackRepo.save(pack);
+  }
+
+  async updateSubscriptionPack(id: string, data: Partial<SubscriptionPackEntity>) {
+    const pack = await this.subscriptionPackRepo.findOne({ where: { id } });
+    if (!pack) throw new NotFoundException('Subscription pack not found');
+
+    const priceChanged = data.price !== undefined && Number(data.price) !== Number(pack.price);
+    const nameChanged = data.name !== undefined && data.name !== pack.name;
+
+    Object.assign(pack, data);
+
+    if (priceChanged || nameChanged) {
+      const amountPaise = Math.round(Number(pack.price) * 100);
+      // Re-create the plan on Razorpay (since plans are immutable on Razorpay)
+      const razorpayPlan = await this.razorpay.createPlan({
+        name: pack.name,
+        amountPaise,
+        description: `${pack.limit} daily messages limit`,
+      });
+      pack.razorpay_plan_id = razorpayPlan.id;
+    }
+
+    return this.subscriptionPackRepo.save(pack);
+  }
+
+  async deleteSubscriptionPack(id: string) {
+    const pack = await this.subscriptionPackRepo.findOne({ where: { id } });
+    if (!pack) throw new NotFoundException('Subscription pack not found');
+
+    pack.is_active = false;
+    await this.subscriptionPackRepo.save(pack);
+    return { success: true, message: `Subscription pack "${pack.name}" deactivated` };
   }
 }

@@ -14,7 +14,10 @@ import '../widgets/pressable_scale.dart';
 import '../utils/markdown_text.dart';
 import '../utils/image_cache_bust.dart';
 import '../utils/share_links.dart';
+import '../services/api_service.dart';
 import 'challenge_mode_result_screen.dart';
+import 'coin_store_screen.dart';
+import 'package:razorpay_flutter/razorpay_flutter.dart';
 
 // Independent from chat_screen.dart on purpose — its own layout for its
 // own game mode, not a shared widget tree with `if (isChallenge)` branches.
@@ -34,6 +37,29 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> with SingleTi
   int? _lastItemCount;
   bool _lastIsGenerating = false;
   double _lastBottomInset = 0.0;
+  
+  bool _useCoinsBypass = false;
+  String? _lastSentText;
+  String? _pendingSubscriptionId;
+  double? _pendingAmount;
+  bool _hasShownSubscriptionPrompt = false;
+  late Razorpay _razorpay;
+  List<dynamic> _subscriptionPacks = [];
+
+  Future<void> _loadSubscriptionPacks() async {
+    try {
+      final auth = context.read<AuthProvider>();
+      final token = await auth.getValidAccessToken();
+      if (token == null) return;
+      final packs = await ApiService.getSubscriptionPacks(token);
+      if (!mounted) return;
+      setState(() {
+        _subscriptionPacks = packs;
+      });
+    } catch (e) {
+      debugPrint('Error loading subscription packs: $e');
+    }
+  }
   late AnimationController _shakeController;
   late Animation<double> _shakeAnimation;
   bool _showLossFlash = false;
@@ -62,6 +88,10 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> with SingleTi
     _shakeAnimation = Tween<double>(begin: 0.0, end: 12.0)
         .chain(CurveTween(curve: Curves.elasticIn))
         .animate(_shakeController);
+    _razorpay = Razorpay();
+    _razorpay.on(Razorpay.EVENT_PAYMENT_SUCCESS, _handleSubscriptionPaymentSuccess);
+    _razorpay.on(Razorpay.EVENT_PAYMENT_ERROR, _handleSubscriptionPaymentError);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadSubscriptionPacks());
   }
 
   @override
@@ -85,6 +115,7 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> with SingleTi
     _scrollController.removeListener(_scrollListener);
     _scrollController.dispose();
     _shakeController.dispose();
+    _razorpay.clear();
     super.dispose();
   }
 
@@ -175,6 +206,39 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> with SingleTi
             );
           }
         });
+      }
+
+      // Check daily limit exhausted error
+      if (provider.errorMessage != null &&
+          provider.errorMessage!.toUpperCase().contains('LIMIT_EXHAUSTED')) {
+        final errorMsg = provider.errorMessage!;
+        provider.clearErrorMessage();
+        _showLimitExhaustedSheet(context, provider, errorMsg);
+      }
+
+      // Check insufficient coins error
+      if (provider.errorMessage != null &&
+          (provider.errorMessage!.toLowerCase().contains('insufficient coins') ||
+           provider.errorMessage!.toLowerCase().contains('not enough coins'))) {
+        final errorMsg = provider.errorMessage!;
+        provider.clearErrorMessage();
+        
+        final auth = Provider.of<AuthProvider>(context, listen: false);
+        if (auth.user != null && auth.user!.subscriptionStatus != 'inactive') {
+          _showRechargeCoinsSheet(context);
+        } else {
+          _showSubscriptionMandateSheet(context);
+        }
+      }
+
+      // Check mandate subscription prompt for free users
+      final auth = Provider.of<AuthProvider>(context, listen: false);
+      if (auth.user != null &&
+          auth.user!.subscriptionStatus == 'inactive' &&
+          provider.messages.length >= 3 &&
+          !_hasShownSubscriptionPrompt) {
+        _hasShownSubscriptionPrompt = true;
+        _showSubscriptionMandateSheet(context);
       }
     });
 
@@ -471,6 +535,412 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> with SingleTi
           ),
         ),
       ),
+    );
+  }
+
+  Future<void> _purchaseSubscription(String planType) async {
+    final auth = context.read<AuthProvider>();
+    final token = await auth.getValidAccessToken();
+    if (token == null) return;
+    try {
+      final sub = await ApiService.createRazorpaySubscription(token, planType);
+      _pendingSubscriptionId = sub['subscription_id'] as String?;
+      _pendingAmount = 2.0;
+
+      final pack = _subscriptionPacks.firstWhere(
+        (p) => p['id'] == planType,
+        orElse: () => null,
+      );
+      final desc = pack != null
+          ? "${pack['name']} (₹${double.tryParse(pack['price']?.toString() ?? '0')?.toStringAsFixed(0)}/month, ${pack['limit']} daily messages)"
+          : (planType == '199' ? '₹199/month (50 daily messages)' : '₹299/month (100 daily messages)');
+
+      final options = <String, dynamic>{
+        'key': sub['key_id'] ?? '',
+        'subscription_id': sub['subscription_id'],
+        'name': 'KIRDAAR PREMIUM',
+        'description': desc,
+        'prefill': {
+          'name': auth.user?.displayName ?? auth.user?.username ?? '',
+          if (auth.user?.email != null) 'email': auth.user!.email!,
+          'contact': auth.user?.phone ?? '',
+        },
+        'hidden': {'contact': true},
+        'theme': {'color': '#FFB800', 'backdrop_color': '#0C0C0C'},
+      };
+
+      _razorpay.open(options);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(backgroundColor: AppTheme.surface, content: Text('Error starting subscription: $e', style: const TextStyle(color: AppTheme.danger))),
+      );
+    }
+  }
+
+  Future<void> _handleSubscriptionPaymentSuccess(PaymentSuccessResponse response) async {
+    final auth = context.read<AuthProvider>();
+    try {
+      final token = await auth.getValidAccessToken();
+      if (token == null) throw Exception('Session expired');
+      if (_pendingSubscriptionId != null) {
+        await ApiService.verifyRazorpaySubscription(
+          token,
+          razorpaySubscriptionId: response.subscriptionId ?? _pendingSubscriptionId!,
+          razorpayPaymentId: response.paymentId ?? '',
+          razorpaySignature: response.signature ?? '',
+        );
+        await auth.refreshProfile();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: AppTheme.success,
+            content: Text('Subscription activated! You now have unlimited daily messages.', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(backgroundColor: AppTheme.surface, content: Text('Verification failed: $e', style: const TextStyle(color: AppTheme.danger))),
+      );
+    } finally {
+      _pendingSubscriptionId = null;
+    }
+  }
+
+  void _handleSubscriptionPaymentError(PaymentFailureResponse response) {
+    _pendingSubscriptionId = null;
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(backgroundColor: AppTheme.surface, content: Text('Mandate setup cancelled', style: TextStyle(color: AppTheme.danger))),
+    );
+  }
+
+  void _showSubscriptionMandateSheet(BuildContext context) {
+    String selectedPlan = _subscriptionPacks.isNotEmpty ? _subscriptionPacks.first['id'] : '199';
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return Container(
+              padding: const EdgeInsets.all(24),
+              decoration: const BoxDecoration(
+                color: Color(0xFF141414),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(color: Colors.white.withOpacity(0.15), borderRadius: BorderRadius.circular(2)),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  const Text(
+                    'Start Your Free Trial!',
+                    style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Set up a UPI AutoPay subscription for ₹2 upfront (2-day trial) and get daily messages limit. Cancel anytime.',
+                    style: TextStyle(color: AppTheme.textMuted, fontSize: 13, height: 1.4),
+                  ),
+                  const SizedBox(height: 20),
+                  
+                  if (_subscriptionPacks.isNotEmpty) ...[
+                    ..._subscriptionPacks.map((pack) {
+                      final packId = pack['id'] as String;
+                      final name = pack['name'] as String;
+                      final priceStr = pack['price'] as String? ?? '0.00';
+                      final price = double.tryParse(priceStr) ?? 0.0;
+                      final limit = pack['limit'] as int? ?? 0;
+                      final isSelected = selectedPlan == packId;
+
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: GestureDetector(
+                          onTap: () => setModalState(() => selectedPlan = packId),
+                          child: Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: isSelected ? AppTheme.primary.withOpacity(0.08) : Colors.white.withOpacity(0.02),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: isSelected ? AppTheme.primary : Colors.white.withOpacity(0.08),
+                                width: isSelected ? 1.5 : 1.0,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  isSelected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                                  color: isSelected ? AppTheme.primary : Colors.white24,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(name, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+                                      const SizedBox(height: 2),
+                                      Text('$limit messages per day • ₹${price.toStringAsFixed(0)}/month', style: const TextStyle(color: AppTheme.textMuted, fontSize: 11)),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  ] else ...[
+                    // Plan Option 199
+                    GestureDetector(
+                      onTap: () => setModalState(() => selectedPlan = '199'),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: selectedPlan == '199' ? AppTheme.primary.withOpacity(0.08) : Colors.white.withOpacity(0.02),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: selectedPlan == '199' ? AppTheme.primary : Colors.white.withOpacity(0.08),
+                            width: selectedPlan == '199' ? 1.5 : 1.0,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              selectedPlan == '199' ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                              color: selectedPlan == '199' ? AppTheme.primary : Colors.white24,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 12),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Standard Premium', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+                                  SizedBox(height: 2),
+                                  Text('50 messages per day • ₹199/month', style: TextStyle(color: AppTheme.textMuted, fontSize: 11)),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    // Plan Option 299
+                    GestureDetector(
+                      onTap: () => setModalState(() => selectedPlan = '299'),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: selectedPlan == '299' ? AppTheme.primary.withOpacity(0.08) : Colors.white.withOpacity(0.02),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: selectedPlan == '299' ? AppTheme.primary : Colors.white.withOpacity(0.08),
+                            width: selectedPlan == '299' ? 1.5 : 1.0,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              selectedPlan == '299' ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                              color: selectedPlan == '299' ? AppTheme.primary : Colors.white24,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 12),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Super Premium', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+                                  SizedBox(height: 2),
+                                  Text('100 messages per day • ₹299/month', style: TextStyle(color: AppTheme.textMuted, fontSize: 11)),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  
+                  SizedBox(
+                    width: double.infinity,
+                    height: 44,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: Colors.black,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _purchaseSubscription(selectedPlan);
+                      },
+                      child: const Text(
+                        'Start 2-Day Trial for ₹2',
+                        style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showLimitExhaustedSheet(BuildContext context, ChallengeProvider provider, String errorText) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return Container(
+          padding: const EdgeInsets.all(24),
+          decoration: const BoxDecoration(
+            color: Color(0xFF141414),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(color: Colors.white.withOpacity(0.15), borderRadius: BorderRadius.circular(2)),
+              ),
+              const SizedBox(height: 20),
+              const Icon(Icons.warning_amber_rounded, color: AppTheme.primary, size: 40),
+              const SizedBox(height: 16),
+              const Text(
+                'Daily Limit Exhausted!',
+                style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'You have reached your daily message limit. You can wait until midnight IST for reset, or use your coins to continue chatting.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppTheme.textMuted, fontSize: 13, height: 1.4),
+              ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 42,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          side: BorderSide(color: Colors.white.withOpacity(0.12)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Wait for Midnight', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SizedBox(
+                      height: 42,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.primary,
+                          foregroundColor: Colors.black,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          setState(() {
+                            _useCoinsBypass = true;
+                          });
+                          if (_lastSentText != null) {
+                            provider.sendMessage(_lastSentText!, useCoinsBypass: true);
+                          }
+                        },
+                        child: const Text('Use Coins', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showRechargeCoinsSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return Container(
+          padding: const EdgeInsets.all(24),
+          decoration: const BoxDecoration(
+            color: Color(0xFF141414),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(color: Colors.white.withOpacity(0.15), borderRadius: BorderRadius.circular(2)),
+              ),
+              const SizedBox(height: 20),
+              const Icon(Icons.account_balance_wallet_rounded, color: AppTheme.primary, size: 40),
+              const SizedBox(height: 16),
+              const Text(
+                'Out of Coins!',
+                style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'You have exhausted both your daily message limit and your coin balance. Please recharge your coins to continue chatting.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppTheme.textMuted, fontSize: 13, height: 1.4),
+              ),
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primary,
+                    foregroundColor: Colors.black,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    Navigator.push(context, fastRoute(const CoinStoreScreen(isStandalone: true)));
+                  },
+                  child: const Text('Recharge Coins Now', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -967,7 +1437,10 @@ class _InlineOptionsCard extends StatelessWidget {
                 onTap: provider.isGenerating
                     ? null
                     : () {
-                        provider.sendMessage(text);
+                        setState(() {
+                          _lastSentText = text;
+                        });
+                        provider.sendMessage(text, useCoinsBypass: _useCoinsBypass);
                         onSend();
                       },
                 child: ClipRRect(

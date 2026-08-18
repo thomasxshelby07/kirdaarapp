@@ -286,7 +286,7 @@ export class ChallengeGateway
   @SubscribeMessage('challenge_message')
   async handleChallengeMessage(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { challenge_conversation_id: string; text: string },
+    @MessageBody() data: { challenge_conversation_id: string; text: string; use_coins_bypass?: boolean },
   ) {
     const userId = client.data.userId;
     if (!userId || !data.text?.trim()) return;
@@ -330,6 +330,7 @@ export class ChallengeGateway
       challengeConversationId: data.challenge_conversation_id,
       userId,
       userText: data.text,
+      useCoinsBypass: data.use_coins_bypass,
       signal: abortController.signal,
       onStart: (messageId) => {
         client.emit('challenge_message_start', {

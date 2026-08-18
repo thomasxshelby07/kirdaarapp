@@ -7,6 +7,7 @@ import { ChallengeMessageEntity } from '../database/entities/challenge_message.e
 import { UserEntity } from '../database/entities/user.entity';
 import { TransactionEntity } from '../database/entities/transaction.entity';
 import { LlmClientService } from '../llm/llm-client.service';
+import { BillingService } from '../billing/billing.service';
 
 export interface ChallengeTurnResult {
   fullText: string;
@@ -45,6 +46,7 @@ export class ChallengeEngineService implements OnModuleInit {
     @InjectRepository(TransactionEntity)
     private readonly transactionRepo: Repository<TransactionEntity>,
     private readonly llmClient: LlmClientService,
+    private readonly billingService: BillingService,
   ) {}
 
   async onModuleInit() {
@@ -63,6 +65,7 @@ export class ChallengeEngineService implements OnModuleInit {
     challengeConversationId: string;
     userId: string;
     userText: string;
+    useCoinsBypass?: boolean;
     onChunk: (chunk: string) => void;
     onEnd: (data: ChallengeTurnResult) => void;
     onError: (errMessage: string) => void;
@@ -73,6 +76,7 @@ export class ChallengeEngineService implements OnModuleInit {
       challengeConversationId,
       userId,
       userText,
+      useCoinsBypass,
       onChunk,
       onEnd,
       onError,
@@ -97,11 +101,31 @@ export class ChallengeEngineService implements OnModuleInit {
       });
       if (!challenge) return onError('Challenge not found');
 
-      const user = await this.userRepo.findOne({ where: { id: userId } });
+      let user = await this.userRepo.findOne({ where: { id: userId } });
       if (!user) return onError('User not found');
 
-      if (user.coin_balance < challenge.cost_per_message) {
-        return onError('Not enough coins to continue this challenge.');
+      // Dynamic daily limit reset & check
+      user = await this.billingService.checkAndResetDailyLimit(user);
+
+      let isSubscribed = user.subscription_status === 'trial' || user.subscription_status === 'active';
+      let limit = user.subscription_limit || 0;
+      let hasLimitRemaining = isSubscribed && (user.daily_messages_sent < limit);
+
+      if (!hasLimitRemaining) {
+        // If daily limit has been exhausted (or they are not subscribed), they must use coins.
+        // We verify if they authorized coin deduction via useCoinsBypass flag.
+        if (isSubscribed && !useCoinsBypass) {
+          return onError(
+            `LIMIT_EXHAUSTED: Daily limit of ${limit} messages reached. Requires ${challenge.cost_per_message} coins per turn.`,
+          );
+        }
+
+        // Coin check
+        if (user.coin_balance < challenge.cost_per_message) {
+          return onError(
+            `Insufficient coins. Requires ${challenge.cost_per_message} coins per turn.`,
+          );
+        }
       }
 
       // Save the player's message
@@ -361,16 +385,26 @@ export class ChallengeEngineService implements OnModuleInit {
         }),
       );
 
-      user.coin_balance -= challenge.cost_per_message;
-      await this.userRepo.save(user);
-      await this.transactionRepo.save(
-        this.transactionRepo.create({
-          user_id: user.id,
-          type: 'spend',
-          amount: -challenge.cost_per_message,
-          reason: `Turn in challenge "${challenge.title}"`.slice(0, 64),
-        }),
-      );
+      // Deduct coins or increment daily limit
+      isSubscribed = user.subscription_status === 'trial' || user.subscription_status === 'active';
+      limit = user.subscription_limit || 0;
+      hasLimitRemaining = isSubscribed && (user.daily_messages_sent < limit);
+
+      if (hasLimitRemaining) {
+        user.daily_messages_sent += 1;
+        await this.userRepo.save(user);
+      } else {
+        user.coin_balance -= challenge.cost_per_message;
+        await this.userRepo.save(user);
+        await this.transactionRepo.save(
+          this.transactionRepo.create({
+            user_id: user.id,
+            type: 'spend',
+            amount: -challenge.cost_per_message,
+            reason: `Turn in challenge "${challenge.title}"`.slice(0, 64),
+          }),
+        );
+      }
 
       onEnd({
         fullText: displayText,

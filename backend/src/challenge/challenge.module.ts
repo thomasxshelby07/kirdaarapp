@@ -12,6 +12,7 @@ import { ChallengeGateway } from './challenge.gateway';
 import { ChallengeController } from './challenge.controller';
 import { ChallengeAdminService } from './challenge-admin.service';
 import { ChallengeAdminController } from './challenge-admin.controller';
+import { BillingModule } from '../billing/billing.module';
 
 // Fully self-contained module — its own entities, its own engine, its own
 // gateway namespace, its own controllers. Nothing here imports from
@@ -28,6 +29,7 @@ import { ChallengeAdminController } from './challenge-admin.controller';
     ]),
     JwtModule.register({}),
     LlmModule,
+    BillingModule,
   ],
   controllers: [ChallengeController, ChallengeAdminController],
   providers: [ChallengeEngineService, ChallengeGateway, ChallengeAdminService],

@@ -62,6 +62,27 @@ class AuthProvider with ChangeNotifier {
     } else {
       await prefs.remove('gender');
     }
+    if (user.subscriptionPlan != null) {
+      await prefs.setString('subscription_plan', user.subscriptionPlan!);
+    } else {
+      await prefs.remove('subscription_plan');
+    }
+    if (user.subscriptionStatus != null) {
+      await prefs.setString('subscription_status', user.subscriptionStatus!);
+    } else {
+      await prefs.remove('subscription_status');
+    }
+    if (user.subscriptionEndsAt != null) {
+      await prefs.setString('subscription_ends_at', user.subscriptionEndsAt!.toIso8601String());
+    } else {
+      await prefs.remove('subscription_ends_at');
+    }
+    await prefs.setInt('daily_messages_sent', user.dailyMessagesSent);
+    if (user.lastMessageResetAt != null) {
+      await prefs.setString('last_message_reset_at', user.lastMessageResetAt!.toIso8601String());
+    } else {
+      await prefs.remove('last_message_reset_at');
+    }
   }
 
   Future<void> init() async {
@@ -75,6 +96,11 @@ class AuthProvider with ChangeNotifier {
     final displayName = prefs.getString('display_name');
     final age = prefs.getInt('age');
     final gender = prefs.getString('gender');
+    final subscriptionPlan = prefs.getString('subscription_plan') ?? 'none';
+    final subscriptionStatus = prefs.getString('subscription_status') ?? 'inactive';
+    final subscriptionEndsAtStr = prefs.getString('subscription_ends_at');
+    final dailyMessagesSent = prefs.getInt('daily_messages_sent') ?? 0;
+    final lastMessageResetAtStr = prefs.getString('last_message_reset_at');
 
     if (_accessToken != null && username != null && userId != null) {
       // Restore instantly from the local cache first — this is what makes
@@ -88,6 +114,11 @@ class AuthProvider with ChangeNotifier {
         displayName: displayName,
         age: age,
         gender: gender,
+        subscriptionPlan: subscriptionPlan,
+        subscriptionStatus: subscriptionStatus,
+        subscriptionEndsAt: subscriptionEndsAtStr != null ? DateTime.tryParse(subscriptionEndsAtStr) : null,
+        dailyMessagesSent: dailyMessagesSent,
+        lastMessageResetAt: lastMessageResetAtStr != null ? DateTime.tryParse(lastMessageResetAtStr) : null,
       );
       notifyListeners();
 

@@ -9,6 +9,7 @@ import { UserEntity } from '../database/entities/user.entity';
 import { TransactionEntity } from '../database/entities/transaction.entity';
 import { OrchestratorService } from './orchestrator.service';
 import { LlmModule } from '../llm/llm.module';
+import { BillingModule } from '../billing/billing.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { LlmModule } from '../llm/llm.module';
       TransactionEntity,
     ]),
     LlmModule,
+    BillingModule,
   ],
   providers: [OrchestratorService],
   exports: [OrchestratorService],

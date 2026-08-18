@@ -16,6 +16,7 @@ import { ChallengeConversationEntity } from '../database/entities/challenge_conv
 import { PaymentOrderEntity } from '../database/entities/payment-order.entity';
 import { OfferBannerEntity } from '../database/entities/offer-banner.entity';
 import { AdminSettingEntity } from '../database/entities/admin-setting.entity';
+import { SubscriptionPackEntity } from '../database/entities/subscription-pack.entity';
 import { RedisModule } from '../redis/redis.module';
 import { GeminiService } from './gemini.service';
 
@@ -36,6 +37,7 @@ import { GeminiService } from './gemini.service';
       PaymentOrderEntity,
       OfferBannerEntity,
       AdminSettingEntity,
+      SubscriptionPackEntity,
     ]),
     RedisModule,
   ],

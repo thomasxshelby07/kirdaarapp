@@ -27,6 +27,7 @@ class CoinStoreScreen extends StatefulWidget {
 class _CoinStoreScreenState extends State<CoinStoreScreen> {
   List<CoinPack> _packs = [];
   List<LimitedOffer> _offers = [];
+  List<dynamic> _subscriptionPacks = [];
   bool _loading = false;
   late final Razorpay _razorpay;
 
@@ -35,6 +36,7 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
   String? _pendingOrderId;
   String? _pendingPackId;
   String? _pendingOfferId;
+  String? _pendingSubscriptionId;
   double _pendingAmount = 0.0;
 
   @override
@@ -65,11 +67,13 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
       final results = await Future.wait([
         ApiService.getCoinPacks(token),
         ApiService.getLimitedOffers(token),
+        ApiService.getSubscriptionPacks(token),
       ]);
       if (!mounted) return;
       setState(() {
         _packs = results[0] as List<CoinPack>;
         _offers = results[1] as List<LimitedOffer>;
+        _subscriptionPacks = results[2] as List<dynamic>;
         _loading = false;
       });
     } catch (e) {
@@ -82,6 +86,52 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
     if (s == null) return false;
     final clean = s.replaceAll(RegExp(r'[\s-]'), '');
     return RegExp(r'^\+?[0-9]{10,15}$').hasMatch(clean);
+  }
+
+  Future<void> _purchaseSubscription({
+    required String packId,
+    required String name,
+    required double price,
+    required int limit,
+  }) async {
+    final auth = context.read<AuthProvider>();
+    final token = await auth.getValidAccessToken();
+    if (token == null) return;
+    setState(() => _purchasingId = 'subscription_$packId');
+    try {
+      final sub = await ApiService.createRazorpaySubscription(token, packId);
+      _pendingOrderId = null;
+      _pendingPackId = null;
+      _pendingOfferId = null;
+      _pendingSubscriptionId = sub['subscription_id'] as String?;
+      _pendingCoins = 0;
+      _pendingAmount = 2.0; // ₹2 mandate verification charge
+
+      final options = <String, dynamic>{
+        'key': sub['key_id'] ?? '',
+        'subscription_id': sub['subscription_id'],
+        'name': 'KIRDAAR PREMIUM',
+        'description': '$name (₹${price.toStringAsFixed(0)}/month, $limit daily messages)',
+        'prefill': {
+          'name': auth.user?.displayName ?? auth.user?.username ?? '',
+          if (auth.user?.email != null) 'email': auth.user!.email!,
+          'contact': auth.user?.phone ?? (_isPhoneNumber(auth.user?.username) ? auth.user!.username : ''),
+        },
+        'hidden': {'contact': true},
+        'theme': {'color': '#FFB800', 'backdrop_color': '#0C0C0C'},
+      };
+
+      _razorpay.open(options);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _purchasingId = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppTheme.surface,
+          content: Text(friendlyErrorMessage(e, action: 'starting subscription'), style: const TextStyle(color: AppTheme.danger)),
+        ),
+      );
+    }
   }
 
   Future<void> _purchase({
@@ -197,25 +247,50 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
     try {
       final token = await auth.getValidAccessToken();
       if (token == null) throw Exception('Session expired');
-      final res = await ApiService.verifyRazorpayPayment(
-        token,
-        razorpayOrderId: response.orderId ?? _pendingOrderId ?? '',
-        razorpayPaymentId: response.paymentId ?? '',
-        razorpaySignature: response.signature ?? '',
-      );
-      final newBalance = (res['coin_balance'] as num?)?.toInt() ?? ((auth.user?.coinBalance ?? 0) + _pendingCoins);
-      auth.updateUserCoins(newBalance);
-      if (!mounted) return;
-      showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (_) => PaymentSuccessBottomSheet(
-          amountPaid: _pendingAmount,
-          coinsAdded: (res['purchased_amount'] as num?)?.toInt() ?? _pendingCoins,
-          newBalance: newBalance,
-        ),
-      );
+
+      if (_pendingSubscriptionId != null) {
+        final res = await ApiService.verifyRazorpaySubscription(
+          token,
+          razorpaySubscriptionId: response.subscriptionId ?? _pendingSubscriptionId!,
+          razorpayPaymentId: response.paymentId ?? '',
+          razorpaySignature: response.signature ?? '',
+        );
+
+        // Fetch refreshed user profile to update status, endsAt, plan, etc.
+        await auth.refreshProfile();
+
+        if (!mounted) return;
+
+        showModalBottomSheet(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: Colors.transparent,
+          builder: (_) => _SubscriptionSuccessBottomSheet(
+            planType: auth.user?.subscriptionPlan ?? '199',
+            amountPaid: _pendingAmount,
+          ),
+        );
+      } else {
+        final res = await ApiService.verifyRazorpayPayment(
+          token,
+          razorpayOrderId: response.orderId ?? _pendingOrderId ?? '',
+          razorpayPaymentId: response.paymentId ?? '',
+          razorpaySignature: response.signature ?? '',
+        );
+        final newBalance = (res['coin_balance'] as num?)?.toInt() ?? ((auth.user?.coinBalance ?? 0) + _pendingCoins);
+        auth.updateUserCoins(newBalance);
+        if (!mounted) return;
+        showModalBottomSheet(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: Colors.transparent,
+          builder: (_) => PaymentSuccessBottomSheet(
+            amountPaid: _pendingAmount,
+            coinsAdded: (res['purchased_amount'] as num?)?.toInt() ?? _pendingCoins,
+            newBalance: newBalance,
+          ),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -224,6 +299,9 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
     } finally {
       if (mounted) setState(() => _purchasingId = null);
       _pendingOrderId = null;
+      _pendingSubscriptionId = null;
+      _pendingPackId = null;
+      _pendingOfferId = null;
     }
   }
 
@@ -259,6 +337,7 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
     _pendingOrderId = null;
     _pendingPackId = null;
     _pendingOfferId = null;
+    _pendingSubscriptionId = null;
   }
 
   void _handleExternalWallet(ExternalWalletResponse response) {
@@ -398,6 +477,87 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
                 ),
               ),
 
+              // ── Subscription Plans ──────────────────────────────────────────
+              const SizedBox(height: 24),
+              FadeSlideIn(
+                delay: const Duration(milliseconds: 50),
+                child: const Text(
+                  'Subscription Plans',
+                  style: TextStyle(color: AppTheme.textHigh, fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (_subscriptionPacks.isNotEmpty) ...[
+                ..._subscriptionPacks.asMap().entries.map((entry) {
+                  final idx = entry.key;
+                  final pack = entry.value;
+                  final packId = pack['id'] as String;
+                  final name = pack['name'] as String;
+                  final priceStr = pack['price'] as String? ?? '0.00';
+                  final price = double.tryParse(priceStr) ?? 0.0;
+                  final limit = pack['limit'] as int? ?? 0;
+                  final isPurchasing = _purchasingId == 'subscription_$packId';
+                  final isActive = (user?.subscriptionPlan == name || user?.subscriptionPlan == price.toStringAsFixed(0)) && user?.subscriptionStatus != 'inactive';
+
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: FadeSlideIn(
+                      delay: Duration(milliseconds: 60 + idx * 10),
+                      child: _SubscriptionPlanCard(
+                        planType: packId,
+                        title: name,
+                        price: price,
+                        messagesLimit: limit.toString(),
+                        isPurchasing: isPurchasing,
+                        onSelect: () => _purchaseSubscription(
+                          packId: packId,
+                          name: name,
+                          price: price,
+                          limit: limit,
+                        ),
+                        isActive: isActive,
+                      ),
+                    ),
+                  );
+                }),
+              ] else if (!_loading) ...[
+                FadeSlideIn(
+                  delay: const Duration(milliseconds: 60),
+                  child: _SubscriptionPlanCard(
+                    planType: '199',
+                    title: 'Standard Premium',
+                    price: 199.0,
+                    messagesLimit: '50',
+                    isPurchasing: _purchasingId == 'subscription_199',
+                    onSelect: () => _purchaseSubscription(
+                      packId: '199',
+                      name: 'Standard Premium',
+                      price: 199.0,
+                      limit: 50,
+                    ),
+                    isActive: (user?.subscriptionPlan == '199' || user?.subscriptionPlan == 'Standard Premium') && user?.subscriptionStatus != 'inactive',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                FadeSlideIn(
+                  delay: const Duration(milliseconds: 70),
+                  child: _SubscriptionPlanCard(
+                    planType: '299',
+                    title: 'Super Premium',
+                    price: 299.0,
+                    messagesLimit: '100',
+                    isPurchasing: _purchasingId == 'subscription_299',
+                    onSelect: () => _purchaseSubscription(
+                      packId: '299',
+                      name: 'Super Premium',
+                      price: 299.0,
+                      limit: 100,
+                    ),
+                    isActive: (user?.subscriptionPlan == '299' || user?.subscriptionPlan == 'Super Premium') && user?.subscriptionStatus != 'inactive',
+                  ),
+                ),
+              ],
+
               if (_loading) ...[
                 const SizedBox(height: 60),
                 const Center(child: CircularProgressIndicator(color: AppTheme.primary)),
@@ -406,12 +566,12 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
                 if (_offers.isNotEmpty) ...[
                   const SizedBox(height: 26),
                   FadeSlideIn(
-                    delay: const Duration(milliseconds: 60),
+                    delay: const Duration(milliseconds: 90),
                     child: const Text('Limited time Offer', style: TextStyle(color: AppTheme.textHigh, fontSize: 16, fontWeight: FontWeight.w800)),
                   ),
                   const SizedBox(height: 14),
                   ..._offers.asMap().entries.map((entry) => FadeSlideIn(
-                        delay: Duration(milliseconds: 90 + entry.key * 40),
+                        delay: Duration(milliseconds: 100 + entry.key * 40),
                         child: Padding(
                           padding: const EdgeInsets.only(bottom: 12),
                           child: _LimitedOfferCard(
@@ -426,11 +586,11 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
                       )),
                 ],
 
-                // ── Coin Packs ─────────────────────────────────────────────
+                // ── Coin Packs (Top-up) ─────────────────────────────────────────────
                 const SizedBox(height: 26),
                 FadeSlideIn(
                   delay: const Duration(milliseconds: 120),
-                  child: const Text('Coin Packs', style: TextStyle(color: AppTheme.textHigh, fontSize: 16, fontWeight: FontWeight.w800)),
+                  child: const Text('Coin Packs (Top-up)', style: TextStyle(color: AppTheme.textHigh, fontSize: 16, fontWeight: FontWeight.w800)),
                 ),
                 const SizedBox(height: 14),
                 if (_packs.isEmpty)
@@ -439,25 +599,30 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
                     child: Center(child: Text('No coin packs available right now', style: TextStyle(color: AppTheme.textMuted, fontSize: 13))),
                   )
                 else
-                  Column(
-                    children: _packs
-                        .asMap()
-                        .entries
-                        .map((entry) => FadeSlideIn(
-                              delay: Duration(milliseconds: 150 + entry.key * 40),
-                              child: Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
-                                child: _CoinPackCard(
-                                  pack: entry.value,
-                                  isPurchasing: _purchasingId == entry.value.id,
-                                  onBuy: () => _purchase(
-                                    packId: entry.value.id,
-                                    coins: entry.value.coins,
-                                  ),
-                                ),
-                              ),
-                            ))
-                        .toList(),
+                  FadeSlideIn(
+                    delay: const Duration(milliseconds: 130),
+                    child: GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        childAspectRatio: 1.35,
+                      ),
+                      itemCount: _packs.length,
+                      itemBuilder: (ctx, index) {
+                        final pack = _packs[index];
+                        return _CoinPackBox(
+                          pack: pack,
+                          isPurchasing: _purchasingId == pack.id,
+                          onBuy: () => _purchase(
+                            packId: pack.id,
+                            coins: pack.coins,
+                          ),
+                        );
+                      },
+                    ),
                   ),
               ],
               const SizedBox(height: 20),
@@ -1035,6 +1200,264 @@ class _PaymentMethodSelectorSheet extends StatelessWidget {
           ],
         ),
         trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white30, size: 20),
+      ),
+    );
+  }
+}
+
+class _SubscriptionPlanCard extends StatelessWidget {
+  final String planType;
+  final String title;
+  final double price;
+  final String messagesLimit;
+  final bool isPurchasing;
+  final VoidCallback onSelect;
+  final bool isActive;
+
+  const _SubscriptionPlanCard({
+    required this.planType,
+    required this.title,
+    required this.price,
+    required this.messagesLimit,
+    required this.isPurchasing,
+    required this.onSelect,
+    required this.isActive,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: isActive 
+              ? [AppTheme.primary.withOpacity(0.12), const Color(0xFF1B1B1B)] 
+              : [const Color(0xFF1B1B1B), const Color(0xFF0C0C0C)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isActive 
+              ? AppTheme.success.withOpacity(0.5) 
+              : Colors.white.withOpacity(0.08),
+          width: isActive ? 1.5 : 1.0,
+        ),
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+              if (isActive)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppTheme.success.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: AppTheme.success.withOpacity(0.3), width: 0.5),
+                  ),
+                  child: const Text(
+                    'ACTIVE PLAN',
+                    style: TextStyle(color: AppTheme.success, fontSize: 9, fontWeight: FontWeight.bold),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '₹${price.toStringAsFixed(0)}/month after trial',
+            style: const TextStyle(color: AppTheme.textMuted, fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              const Icon(Icons.check_circle_outline_rounded, color: AppTheme.primary, size: 14),
+              const SizedBox(width: 6),
+              Text('$messagesLimit daily messages', style: const TextStyle(color: AppTheme.textHigh, fontSize: 12.5)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const Icon(Icons.check_circle_outline_rounded, color: AppTheme.primary, size: 14),
+              const SizedBox(width: 6),
+              const Text('Mandate setup for ₹2 upfront', style: TextStyle(color: AppTheme.textHigh, fontSize: 12.5)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const Icon(Icons.check_circle_outline_rounded, color: AppTheme.primary, size: 14),
+              const SizedBox(width: 6),
+              const Text('Fallback to coins when daily limit ends', style: TextStyle(color: AppTheme.textHigh, fontSize: 12.5)),
+            ],
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            height: 38,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: isActive ? AppTheme.surface : Colors.white,
+                foregroundColor: isActive ? Colors.white60 : Colors.black,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                elevation: 0,
+              ),
+              onPressed: (isActive || isPurchasing) ? null : onSelect,
+              child: isPurchasing
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
+                  : Text(isActive ? 'Currently Active' : 'Start 2-Day Trial for ₹2', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CoinPackBox extends StatelessWidget {
+  final CoinPack pack;
+  final bool isPurchasing;
+  final VoidCallback onBuy;
+
+  const _CoinPackBox({
+    required this.pack,
+    required this.isPurchasing,
+    required this.onBuy,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF1B1B1B), Color(0xFF0C0C0C)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: pack.isPopular ? AppTheme.primary.withOpacity(0.5) : Colors.white.withOpacity(0.08),
+        ),
+      ),
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const CoinIcon(size: 22),
+              const SizedBox(width: 6),
+              ShaderMask(
+                shaderCallback: (bounds) => AppTheme.goldGradient.createShader(bounds),
+                child: Text('${pack.coins}', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'COINS',
+            style: TextStyle(color: AppTheme.textMuted.withOpacity(0.7), fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: 0.8),
+          ),
+          const Spacer(),
+          if (pack.originalPrice != null) ...[
+            Text(
+              '₹${pack.originalPrice!.toStringAsFixed(0)}',
+              style: TextStyle(
+                color: Colors.white.withOpacity(0.45),
+                fontSize: 10,
+                decoration: TextDecoration.lineThrough,
+                decorationColor: Colors.white.withOpacity(0.45),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 2),
+          ],
+          SizedBox(
+            width: double.infinity,
+            height: 28,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: Colors.black,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                elevation: 0,
+                padding: EdgeInsets.zero,
+              ),
+              onPressed: isPurchasing ? null : onBuy,
+              child: isPurchasing
+                  ? const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 1.5))
+                  : Text('₹${pack.price.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SubscriptionSuccessBottomSheet extends StatelessWidget {
+  final String planType;
+  final double amountPaid;
+
+  const _SubscriptionSuccessBottomSheet({
+    required this.planType,
+    required this.amountPaid,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: const BoxDecoration(
+        color: Color(0xFF141414),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: AppTheme.success.withOpacity(0.12),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.check_rounded, color: AppTheme.success, size: 32),
+          ),
+          const SizedBox(height: 18),
+          const Text(
+            'Trial Started Successfully!',
+            style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Your 2-day trial is now active. UPI AutoPay mandate for ₹$planType/month is registered.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: AppTheme.textMuted, fontSize: 13.5, height: 1.4),
+          ),
+          const SizedBox(height: 24),
+          SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primary,
+                foregroundColor: Colors.black,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Start Chatting', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            ),
+          ),
+        ],
       ),
     );
   }

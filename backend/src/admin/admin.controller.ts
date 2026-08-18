@@ -642,4 +642,58 @@ export class AdminController {
     this.checkAuth(secret);
     return this.adminService.deleteCharacter(id);
   }
+
+  // ─── Settings Configuration Routing ───────────────────────────────────────
+
+  @Get('settings')
+  async getSettings(@Headers('x-admin-secret') secret: string) {
+    this.checkAuth(secret);
+    return this.adminService.listSettings();
+  }
+
+  @Post('settings')
+  async updateSetting(
+    @Headers('x-admin-secret') secret: string,
+    @Body('key') key: string,
+    @Body('value') value: string,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.updateSetting(key, value);
+  }
+
+  // ─── Subscription Packs Routing ───────────────────────────────────────────
+
+  @Get('subscription-packs')
+  async getSubscriptionPacks(@Headers('x-admin-secret') secret: string) {
+    this.checkAuth(secret);
+    return this.adminService.listSubscriptionPacks();
+  }
+
+  @Post('subscription-packs')
+  async createSubscriptionPack(
+    @Headers('x-admin-secret') secret: string,
+    @Body() body: any,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.createSubscriptionPack(body);
+  }
+
+  @Put('subscription-packs/:id')
+  async updateSubscriptionPack(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+    @Body() body: any,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.updateSubscriptionPack(id, body);
+  }
+
+  @Delete('subscription-packs/:id')
+  async deleteSubscriptionPack(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.deleteSubscriptionPack(id);
+  }
 }

@@ -323,6 +323,9 @@
         <div class="nav-item" id="nav-coinpacks" onclick="switchTab('coinpacks', this)">
           <span class="icon">🪙</span> Coin Packs
         </div>
+        <div class="nav-item" id="nav-subscriptionpacks" onclick="switchTab('subscriptionpacks', this)">
+          <span class="icon">💎</span> Subscription Packs
+        </div>
         <div class="nav-item" id="nav-limitedoffers" onclick="switchTab('limitedoffers', this)">
           <span class="icon">🎁</span> Limited Offers
         </div>
@@ -1270,6 +1273,36 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           </div>
         </div>
 
+        <!-- 💎 SUBSCRIPTION PACKS TAB -->
+        <div id="tab-subscriptionpacks" style="display: none;">
+          <div class="section-header">
+            <div>
+              <h3 style="font-size:16px; font-weight:700;">Subscription Packs</h3>
+              <p style="font-size:12px; color:var(--muted); margin-top:3px;">
+                Manage subscription AutoPay packs (synced automatically with Razorpay). Configured trial days, monthly pricing, and daily message limits.
+              </p>
+            </div>
+            <button onclick="openSubscriptionPackModal()" class="btn btn-primary">➕ New Subscription Pack</button>
+          </div>
+          <div class="table-card">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:60px;">Order</th>
+                  <th>Name</th>
+                  <th>Price (₹)</th>
+                  <th>Trial Days</th>
+                  <th>Daily Limit</th>
+                  <th>Razorpay Plan ID</th>
+                  <th>Active</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="subscriptionPackTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
         <!-- 🎁 LIMITED OFFERS TAB -->
         <div id="tab-limitedoffers" style="display: none;">
           <div class="section-header">
@@ -1403,6 +1436,28 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
                   <input type="password" id="settingsOpenRouterKeyInput" class="form-control" placeholder="Enter new OpenRouter key…" />
                   <button onclick="addOpenRouterKey()" class="btn btn-primary btn-sm" style="white-space:nowrap;">Add Key</button>
                 </div>
+              </div>
+            </div>
+
+            <div class="table-card" style="padding:24px;">
+              <h3 style="margin-bottom:12px; display:flex; align-items:center; gap:8px;">💳 Razorpay Payment Gateway</h3>
+              <p style="color:var(--muted); font-size:13px; line-height:1.6; margin-bottom:20px;">
+                Configure your active Razorpay credentials dynamically. These settings override environment variables. Keep keys secure.
+              </p>
+              <div class="form-group">
+                <label>Razorpay Key ID</label>
+                <input type="text" id="settingsRazorpayKeyIdInput" class="form-control" placeholder="rzp_live_..." style="margin-top:6px; margin-bottom:12px;" />
+              </div>
+              <div class="form-group" style="border-top:1px solid var(--border); padding-top:20px;">
+                <label>Razorpay Key Secret</label>
+                <input type="password" id="settingsRazorpayKeySecretInput" class="form-control" placeholder="••••••••••••••••" style="margin-top:6px; margin-bottom:12px;" />
+              </div>
+              <div class="form-group" style="border-top:1px solid var(--border); padding-top:20px;">
+                <label>Razorpay Webhook Secret</label>
+                <input type="password" id="settingsRazorpayWebhookSecretInput" class="form-control" placeholder="••••••••••••••••" style="margin-top:6px; margin-bottom:16px;" />
+              </div>
+              <div style="display:flex; gap:8px; justify-content:flex-end; border-top:1px solid var(--border); padding-top:20px;">
+                <button onclick="saveRazorpaySettings()" class="btn btn-primary btn-sm">Save Razorpay Settings</button>
               </div>
             </div>
           </div>
@@ -2354,6 +2409,39 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
     </div>
   </div>
 
+  <!-- ─── Subscription Pack Modal ──────────────────────────── -->
+  <div id="subscriptionPackModal" class="modal-overlay">
+    <div class="modal" style="max-width:480px;">
+      <div class="modal-header">
+        <h3 id="subscriptionPackModalTitle">Add Subscription Pack</h3>
+        <button onclick="closeModal('subscriptionPackModal')" class="modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="subscriptionPackFormId" />
+        <div class="form-row">
+          <div class="form-group"><label>Plan Name</label><input type="text" class="form-control" id="subscriptionPackName" placeholder="e.g. Standard Premium" /></div>
+          <div class="form-group"><label>Price (₹)</label><input type="number" step="1" class="form-control" id="subscriptionPackPrice" placeholder="e.g. 199" /></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>Trial Days</label><input type="number" class="form-control" id="subscriptionPackTrialDays" value="2" /></div>
+          <div class="form-group"><label>Daily Message Limit</label><input type="number" class="form-control" id="subscriptionPackLimit" placeholder="e.g. 50" /></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>Sort Order</label><input type="number" class="form-control" id="subscriptionPackSortOrder" value="0" /></div>
+          <div class="form-group">
+            <label style="display:flex; align-items:center; gap:8px; text-transform:none; font-size:13px; color:var(--text); margin-top:28px;">
+              <input type="checkbox" id="subscriptionPackIsActive" checked style="width:auto; margin:0;" /> ✅ Active
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="closeModal('subscriptionPackModal')" class="btn btn-secondary">Cancel</button>
+        <button onclick="saveSubscriptionPack()" class="btn btn-primary">💾 Save Subscription Pack</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ─── Limited Offer Modal ──────────────────────────────── -->
   <div id="limitedOfferModal" class="modal-overlay">
     <div class="modal" style="max-width:520px;">
@@ -2673,7 +2761,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       }
     }
     // ── Tab Router ─────────────────────────────────────────────────────────
-    const ALL_TABS = ['dashboard', 'stories', 'storyguide', 'challengemode', 'challengeguide', 'characters', 'genres', 'homecontent', 'coinpacks', 'limitedoffers', 'users', 'analytics', 'comments', 'payments', 'settings'];
+    const ALL_TABS = ['dashboard', 'stories', 'storyguide', 'challengemode', 'challengeguide', 'characters', 'genres', 'homecontent', 'coinpacks', 'subscriptionpacks', 'limitedoffers', 'users', 'analytics', 'comments', 'payments', 'settings'];
     const TAB_TITLES = {
       dashboard: 'Dashboard Overview',
       stories: 'Stories Catalog',
@@ -2684,6 +2772,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       genres: 'Popular Genres',
       homecontent: 'Home Page Content',
       coinpacks: 'Coin Packs',
+      subscriptionpacks: 'Subscription Packs',
       limitedoffers: 'Limited Offers',
       users: 'User Management',
       analytics: 'Platform Analytics',
@@ -2786,6 +2875,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       else if (currentTab === 'genres') loadGenres();
       else if (currentTab === 'homecontent') { loadHomeContent(); loadOfferBanner(); }
       else if (currentTab === 'coinpacks') loadCoinPacks();
+      else if (currentTab === 'subscriptionpacks') loadSubscriptionPacks();
       else if (currentTab === 'limitedoffers') loadLimitedOffers();
       else if (currentTab === 'users') loadUsers();
       else if (currentTab === 'analytics') loadAnalytics();
@@ -4988,7 +5078,8 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
     async function loadSettings() {
       await Promise.all([
         loadOpenRouterModel(),
-        loadOpenRouterKeys()
+        loadOpenRouterKeys(),
+        loadRazorpaySettings()
       ]);
     }
 
@@ -5054,6 +5145,155 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         await apiFetch(`/admin/settings/openrouter-keys/${idx}`, { method: 'DELETE' });
         showToast('✅ OpenRouter key deleted');
         loadOpenRouterKeys();
+      } catch (e) {}
+    }
+
+    // ── Razorpay settings ───────────────────────────────────────────────────
+    async function loadRazorpaySettings() {
+      try {
+        const settings = await apiFetch('/admin/settings');
+        const keyIdEl = document.getElementById('settingsRazorpayKeyIdInput');
+        const keySecretEl = document.getElementById('settingsRazorpayKeySecretInput');
+        const webhookSecretEl = document.getElementById('settingsRazorpayWebhookSecretInput');
+        
+        if (!keyIdEl || !keySecretEl || !webhookSecretEl) return;
+
+        keyIdEl.value = '';
+        keySecretEl.value = '';
+        webhookSecretEl.value = '';
+        keySecretEl.placeholder = '••••••••••••••••';
+        webhookSecretEl.placeholder = '••••••••••••••••';
+
+        settings.forEach(s => {
+          if (s.key === 'razorpay_key_id') {
+            keyIdEl.value = s.value || '';
+          } else if (s.key === 'razorpay_key_secret' && s.value) {
+            keySecretEl.placeholder = '•••••••••••••••• (Saved)';
+          } else if (s.key === 'razorpay_webhook_secret' && s.value) {
+            webhookSecretEl.placeholder = '•••••••••••••••• (Saved)';
+          }
+        });
+      } catch (e) {
+        showToast('⚠️ Could not load Razorpay settings', true);
+      }
+    }
+
+    async function saveRazorpaySettings() {
+      const keyId = document.getElementById('settingsRazorpayKeyIdInput').value.trim();
+      const keySecret = document.getElementById('settingsRazorpayKeySecretInput').value.trim();
+      const webhookSecret = document.getElementById('settingsRazorpayWebhookSecretInput').value.trim();
+      
+      try {
+        if (keyId) {
+          await apiFetch('/admin/settings', {
+            method: 'POST',
+            body: JSON.stringify({ key: 'razorpay_key_id', value: keyId })
+          });
+        }
+        if (keySecret) {
+          await apiFetch('/admin/settings', {
+            method: 'POST',
+            body: JSON.stringify({ key: 'razorpay_key_secret', value: keySecret })
+          });
+        }
+        if (webhookSecret) {
+          await apiFetch('/admin/settings', {
+            method: 'POST',
+            body: JSON.stringify({ key: 'razorpay_webhook_secret', value: webhookSecret })
+          });
+        }
+        showToast('✅ Razorpay settings updated successfully');
+        loadRazorpaySettings();
+      } catch (e) {
+        showToast('❌ Failed to save Razorpay settings', true);
+      }
+    }
+
+    // ── Subscription Packs ──────────────────────────────────────────────────
+    let allSubscriptionPacksCache = [];
+
+    async function loadSubscriptionPacks() {
+      try {
+        allSubscriptionPacksCache = await apiFetch('/admin/subscription-packs');
+        renderSubscriptionPackTable();
+      } catch (e) {}
+    }
+
+    function renderSubscriptionPackTable() {
+      const tbody = document.getElementById('subscriptionPackTableBody');
+      if (!tbody) return;
+      if (allSubscriptionPacksCache.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px;">No subscription packs yet — add one to populate the Wallet / Store screen.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = '';
+      [...allSubscriptionPacksCache].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)).forEach(p => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${p.sort_order ?? 0}</td>
+          <td><b>${escapeHtml(p.name)}</b></td>
+          <td>₹${Number(p.price).toFixed(0)}</td>
+          <td>${p.trial_days} days</td>
+          <td>${p.limit} daily msgs</td>
+          <td><code>${p.razorpay_plan_id || 'Not Synced'}</code></td>
+          <td>${p.is_active ? '<span class="badge badge-success">Active</span>' : '<span class="badge">Hidden</span>'}</td>
+          <td>
+            <button onclick="openSubscriptionPackModal('${p.id}')" class="btn btn-secondary btn-sm">✏️</button>
+            <button onclick="deleteSubscriptionPack('${p.id}')" class="btn btn-danger btn-sm">🗑</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function openSubscriptionPackModal(idOrData = null) {
+      const data = (typeof idOrData === 'string' || typeof idOrData === 'number')
+        ? allSubscriptionPacksCache.find(p => String(p.id) === String(idOrData))
+        : idOrData;
+      document.getElementById('subscriptionPackFormId').value = data?.id || '';
+      document.getElementById('subscriptionPackModalTitle').innerText = data ? 'Edit Subscription Pack' : 'Add Subscription Pack';
+      setVal('subscriptionPackName', data?.name ?? '');
+      setVal('subscriptionPackPrice', data?.price ?? '');
+      setVal('subscriptionPackTrialDays', data?.trial_days ?? '2');
+      setVal('subscriptionPackLimit', data?.limit ?? '');
+      setVal('subscriptionPackSortOrder', data?.sort_order ?? allSubscriptionPacksCache.length);
+      document.getElementById('subscriptionPackIsActive').checked = data ? data.is_active !== false : true;
+      document.getElementById('subscriptionPackModal').classList.add('active');
+    }
+
+    async function saveSubscriptionPack() {
+      const id = document.getElementById('subscriptionPackFormId').value;
+      const payload = {
+        name: getVal('subscriptionPackName').trim(),
+        price: parseFloat(getVal('subscriptionPackPrice')) || 0,
+        trial_days: parseInt(getVal('subscriptionPackTrialDays')) || 0,
+        limit: parseInt(getVal('subscriptionPackLimit')) || 0,
+        is_active: document.getElementById('subscriptionPackIsActive').checked,
+        sort_order: parseInt(getVal('subscriptionPackSortOrder')) || 0,
+      };
+      if (!payload.name) { showToast('Plan Name is required', true); return; }
+      if (!payload.price) { showToast('Price is required', true); return; }
+      if (!payload.limit) { showToast('Daily Message Limit is required', true); return; }
+      
+      try {
+        if (id) {
+          await apiFetch(`/admin/subscription-packs/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+          showToast('✅ Subscription pack updated & synced with Razorpay');
+        } else {
+          await apiFetch('/admin/subscription-packs', { method: 'POST', body: JSON.stringify(payload) });
+          showToast('✅ Subscription pack created & registered on Razorpay');
+        }
+        closeModal('subscriptionPackModal');
+        loadSubscriptionPacks();
+      } catch (e) {}
+    }
+
+    async function deleteSubscriptionPack(id) {
+      if (!confirm('Deactivate this subscription pack? It will no longer be offered to users.')) return;
+      try {
+        await apiFetch(`/admin/subscription-packs/${id}`, { method: 'DELETE' });
+        showToast('Subscription pack deactivated');
+        loadSubscriptionPacks();
       } catch (e) {}
     }
   </script>

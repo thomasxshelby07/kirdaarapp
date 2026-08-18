@@ -100,8 +100,12 @@ class ChallengeSocketService {
     }
   }
 
-  void sendMessage(String challengeConversationId, String text) {
-    _socket?.emit('challenge_message', {'challenge_conversation_id': challengeConversationId, 'text': text});
+  void sendMessage(String challengeConversationId, String text, {bool? useCoinsBypass}) {
+    _socket?.emit('challenge_message', {
+      'challenge_conversation_id': challengeConversationId,
+      'text': text,
+      if (useCoinsBypass != null) 'use_coins_bypass': useCoinsBypass,
+    });
   }
 
   void onChallengeIntro(Function(Map<String, dynamic>) callback) {

@@ -56,6 +56,24 @@ export class UserEntity {
   @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
 
+  @Column({ type: 'varchar', length: 16, default: 'none' })
+  subscription_plan: string; // 'none' | '199' | '299'
+
+  @Column({ type: 'varchar', length: 16, default: 'inactive' })
+  subscription_status: string; // 'inactive' | 'trial' | 'active'
+
+  @Column({ type: 'timestamptz', nullable: true })
+  subscription_ends_at?: Date;
+
+  @Column({ type: 'integer', default: 0 })
+  daily_messages_sent: number;
+
+  @Column({ type: 'integer', default: 0 })
+  subscription_limit: number;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  last_message_reset_at?: Date;
+
   @Column({ type: 'timestamptz', nullable: true })
   last_active?: Date;
 

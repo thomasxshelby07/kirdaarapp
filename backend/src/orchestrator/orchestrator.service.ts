@@ -9,6 +9,7 @@ import { MessageEntity } from '../database/entities/message.entity';
 import { UserEntity } from '../database/entities/user.entity';
 import { TransactionEntity } from '../database/entities/transaction.entity';
 import { LlmClientService } from '../llm/llm-client.service';
+import { BillingService } from '../billing/billing.service';
 
 // ─── Live Chat Language Profiles ────────────────────────────────────────────
 // Every story now carries a `language` column (StoryEntity) — set by the
@@ -256,6 +257,7 @@ export class OrchestratorService {
     @InjectRepository(TransactionEntity)
     private readonly transactionRepo: Repository<TransactionEntity>,
     private readonly llmClient: LlmClientService,
+    private readonly billingService: BillingService,
   ) {}
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -268,6 +270,7 @@ export class OrchestratorService {
     userText?: string;
     isRegenerate?: boolean;
     isFastForward?: boolean;
+    useCoinsBypass?: boolean;
     onChunk: (chunk: string) => void;
     onStart: (messageId: string) => void;
     onEnd: (data: TurnResult) => void;
@@ -296,14 +299,15 @@ export class OrchestratorService {
       // visible token, so independent lookups run concurrently rather than
       // as sequential round-trips. conversation/user depend only on the
       // incoming params, not on each other's result.
-      const [conversation, user] = await Promise.all([
+      const [conversation, initialUser] = await Promise.all([
         this.conversationRepo.findOne({
           where: { id: conversationId, user_id: userId },
         }),
         this.userRepo.findOne({ where: { id: userId } }),
       ]);
       if (!conversation) return onError('Conversation not found');
-      if (!user) return onError('User not found');
+      if (!initialUser) return onError('User not found');
+      let user = initialUser;
 
       // story→characters is a genuine dependency chain (characters are
       // filtered by story.id), but the recent-messages fetch only needs
@@ -361,11 +365,28 @@ export class OrchestratorService {
         story.content_type === 'challenge' || story.is_challenge;
 
       // ─── Step 2: Pre-generation Guards ──────────────────────────────────
-      // Coin check
-      if (user.coin_balance < story.cost_per_message) {
-        return onError(
-          `Insufficient coins. Requires ${story.cost_per_message} coins per turn.`,
-        );
+      // Dynamic daily limit reset & check
+      user = await this.billingService.checkAndResetDailyLimit(user);
+
+      let isSubscribed = user.subscription_status === 'trial' || user.subscription_status === 'active';
+      let limit = user.subscription_limit || 0;
+      let hasLimitRemaining = isSubscribed && (user.daily_messages_sent < limit);
+
+      if (!hasLimitRemaining) {
+        // If daily limit has been exhausted (or they are not subscribed), they must use coins.
+        // We verify if they authorized coin deduction via useCoinsBypass flag.
+        if (isSubscribed && !params.useCoinsBypass) {
+          return onError(
+            `LIMIT_EXHAUSTED: Daily limit of ${limit} messages reached. Requires ${story.cost_per_message} coins per turn.`,
+          );
+        }
+
+        // Coin check
+        if (user.coin_balance < story.cost_per_message) {
+          return onError(
+            `Insufficient coins. Requires ${story.cost_per_message} coins per turn.`,
+          );
+        }
       }
 
       // ─── Step 3: Recent Messages (L1 Memory) ─────────────────────────────
@@ -973,22 +994,27 @@ export class OrchestratorService {
         conversation.timeline = timeline;
       }
 
-      // Deduct coins — unconditional, runs the exact same way whether this
-      // turn came from a typed message, Fast Forward, or Regenerate. Fast
-      // Forward deliberately gets no discount: it's still "one message" as
-      // far as story.cost_per_message is concerned, so repeatedly tapping
-      // it can't be used to advance a story for free.
-      user.coin_balance -= story.cost_per_message;
-      await this.userRepo.save(user);
-      await this.transactionRepo.save(
-        this.transactionRepo.create({
-          user_id: user.id,
-          type: 'spend',
-          amount: -story.cost_per_message,
-          reason: `Turn in "${story.title}"`,
-          conversation_id: conversation.id,
-        }),
-      );
+      // Deduct coins or increment daily messages limit count
+      isSubscribed = user.subscription_status === 'trial' || user.subscription_status === 'active';
+      limit = user.subscription_limit || 0;
+      hasLimitRemaining = isSubscribed && (user.daily_messages_sent < limit);
+
+      if (hasLimitRemaining) {
+        user.daily_messages_sent += 1;
+        await this.userRepo.save(user);
+      } else {
+        user.coin_balance -= story.cost_per_message;
+        await this.userRepo.save(user);
+        await this.transactionRepo.save(
+          this.transactionRepo.create({
+            user_id: user.id,
+            type: 'spend',
+            amount: -story.cost_per_message,
+            reason: `Turn in "${story.title}"`,
+            conversation_id: conversation.id,
+          }),
+        );
+      }
 
       // Save assistant message — structured_content lets the client render
       // this turn as one grouped card on reload without regex-parsing

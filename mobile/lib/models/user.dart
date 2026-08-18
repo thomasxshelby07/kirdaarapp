@@ -13,6 +13,11 @@ class User {
   final int? age;
   final String? gender;
   final String? phone;
+  final String? subscriptionPlan;
+  final String? subscriptionStatus;
+  final DateTime? subscriptionEndsAt;
+  final int dailyMessagesSent;
+  final DateTime? lastMessageResetAt;
 
   User({
     required this.id,
@@ -25,6 +30,11 @@ class User {
     this.age,
     this.gender,
     this.phone,
+    this.subscriptionPlan = 'none',
+    this.subscriptionStatus = 'inactive',
+    this.subscriptionEndsAt,
+    this.dailyMessagesSent = 0,
+    this.lastMessageResetAt,
   });
 
   factory User.fromJson(Map<String, dynamic> json) {
@@ -39,6 +49,11 @@ class User {
       age: json['age'],
       gender: json['gender'],
       phone: json['phone']?.toString(),
+      subscriptionPlan: json['subscription_plan'] ?? 'none',
+      subscriptionStatus: json['subscription_status'] ?? 'inactive',
+      subscriptionEndsAt: json['subscription_ends_at'] != null ? DateTime.tryParse(json['subscription_ends_at'].toString()) : null,
+      dailyMessagesSent: json['daily_messages_sent'] ?? 0,
+      lastMessageResetAt: json['last_message_reset_at'] != null ? DateTime.tryParse(json['last_message_reset_at'].toString()) : null,
     );
   }
 
@@ -49,6 +64,11 @@ class User {
     int? age,
     String? gender,
     String? phone,
+    String? subscriptionPlan,
+    String? subscriptionStatus,
+    DateTime? subscriptionEndsAt,
+    int? dailyMessagesSent,
+    DateTime? lastMessageResetAt,
   }) {
     return User(
       id: id,
@@ -61,6 +81,11 @@ class User {
       age: age ?? this.age,
       gender: gender ?? this.gender,
       phone: phone ?? this.phone,
+      subscriptionPlan: subscriptionPlan ?? this.subscriptionPlan,
+      subscriptionStatus: subscriptionStatus ?? this.subscriptionStatus,
+      subscriptionEndsAt: subscriptionEndsAt ?? this.subscriptionEndsAt,
+      dailyMessagesSent: dailyMessagesSent ?? this.dailyMessagesSent,
+      lastMessageResetAt: lastMessageResetAt ?? this.lastMessageResetAt,
     );
   }
 }

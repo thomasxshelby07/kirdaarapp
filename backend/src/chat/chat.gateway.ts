@@ -441,13 +441,14 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @SubscribeMessage('user_message')
   async handleUserMessage(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { conversation_id: string; text: string },
+    @MessageBody() data: { conversation_id: string; text: string; use_coins_bypass?: boolean },
   ) {
     const userId = client.data.userId;
     if (!userId) return;
     if (!this.checkSpamGuard(client, userId)) return;
     this.triggerAITurn(client, data.conversation_id, userId, {
       userText: data.text,
+      useCoinsBypass: data.use_coins_bypass,
     });
   }
 
@@ -485,13 +486,14 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @SubscribeMessage('fast_forward')
   async handleFastForward(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { conversation_id: string },
+    @MessageBody() data: { conversation_id: string; use_coins_bypass?: boolean },
   ) {
     const userId = client.data.userId;
     if (!userId) return;
     if (!this.checkSpamGuard(client, userId)) return;
     this.triggerAITurn(client, data.conversation_id, userId, {
       isFastForward: true,
+      useCoinsBypass: data.use_coins_bypass,
     });
   }
 
@@ -535,6 +537,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       isRegenerate?: boolean;
       isFastForward?: boolean;
       isFirstTurn?: boolean;
+      useCoinsBypass?: boolean;
     },
   ) {
     const existingLockAt = this.inFlightTurns.get(conversationId);
@@ -618,6 +621,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       userText: options.userText,
       isRegenerate: options.isRegenerate,
       isFastForward: options.isFastForward,
+      useCoinsBypass: options.useCoinsBypass,
       signal: abortController.signal,
       onStart: (messageId) => {
         client.emit('ai_message_start', {

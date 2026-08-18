@@ -138,16 +138,23 @@ class SocketService {
     }
   }
 
-  void sendMessage(String conversationId, String text) {
-    _socket?.emit('user_message', {'conversation_id': conversationId, 'text': text});
+  void sendMessage(String conversationId, String text, {bool? useCoinsBypass}) {
+    _socket?.emit('user_message', {
+      'conversation_id': conversationId,
+      'text': text,
+      if (useCoinsBypass != null) 'use_coins_bypass': useCoinsBypass,
+    });
   }
 
   void regenerate(String conversationId) {
     _socket?.emit('regenerate', {'conversation_id': conversationId});
   }
 
-  void fastForward(String conversationId) {
-    _socket?.emit('fast_forward', {'conversation_id': conversationId});
+  void fastForward(String conversationId, {bool? useCoinsBypass}) {
+    _socket?.emit('fast_forward', {
+      'conversation_id': conversationId,
+      if (useCoinsBypass != null) 'use_coins_bypass': useCoinsBypass,
+    });
   }
 
   void onStoryIntro(Function(Map<String, dynamic>) callback) {

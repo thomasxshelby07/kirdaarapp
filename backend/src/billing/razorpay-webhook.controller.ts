@@ -46,7 +46,7 @@ export class RazorpayWebhookController {
 
     if (
       !signature ||
-      !this.razorpay.verifyWebhookSignature(rawBody, signature)
+      !(await this.razorpay.verifyWebhookSignature(rawBody, signature))
     ) {
       this.logger.warn(
         'Rejected Razorpay webhook — invalid or missing signature',
@@ -85,6 +85,34 @@ export class RazorpayWebhookController {
         if (orderId) {
           await this.billing.handleWebhookPaymentFailed(orderId);
           this.logger.log(`Webhook payment.failed for order ${orderId}`);
+        }
+      } else if (event === 'subscription.authenticated') {
+        const subscriptionId = payload?.payload?.subscription?.entity?.id;
+        const paymentId = payload?.payload?.payment?.entity?.id;
+        if (subscriptionId && paymentId) {
+          const result = await this.billing.handleWebhookSubscriptionAuthenticated(
+            subscriptionId,
+            paymentId,
+          );
+          this.logger.log(`Webhook subscription.authenticated: ${JSON.stringify(result)}`);
+        }
+      } else if (event === 'subscription.charged') {
+        const subscriptionId = payload?.payload?.subscription?.entity?.id;
+        const paymentId = payload?.payload?.payment?.entity?.id;
+        const currentEnd = payload?.payload?.subscription?.entity?.current_end;
+        if (subscriptionId && paymentId && currentEnd) {
+          const result = await this.billing.handleWebhookSubscriptionCharged(
+            subscriptionId,
+            currentEnd,
+            paymentId,
+          );
+          this.logger.log(`Webhook subscription.charged: ${JSON.stringify(result)}`);
+        }
+      } else if (event === 'subscription.cancelled' || event === 'subscription.halted') {
+        const subscriptionId = payload?.payload?.subscription?.entity?.id;
+        if (subscriptionId) {
+          const result = await this.billing.handleWebhookSubscriptionCancelled(subscriptionId);
+          this.logger.log(`Webhook subscription cancelled/halted: ${JSON.stringify(result)}`);
         }
       }
       // Other events (refund.*, etc.) are acknowledged but not acted on —

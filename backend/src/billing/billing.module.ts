@@ -5,6 +5,9 @@ import { TransactionEntity } from '../database/entities/transaction.entity';
 import { CoinPackEntity } from '../database/entities/coin-pack.entity';
 import { LimitedOfferEntity } from '../database/entities/limited-offer.entity';
 import { PaymentOrderEntity } from '../database/entities/payment-order.entity';
+import { UserSubscriptionEntity } from '../database/entities/user-subscription.entity';
+import { AdminSettingEntity } from '../database/entities/admin-setting.entity';
+import { SubscriptionPackEntity } from '../database/entities/subscription-pack.entity';
 import { BillingService } from './billing.service';
 import { BillingController } from './billing.controller';
 import { RazorpayWebhookController } from './razorpay-webhook.controller';
@@ -18,6 +21,9 @@ import { RazorpayService } from './razorpay.service';
       CoinPackEntity,
       LimitedOfferEntity,
       PaymentOrderEntity,
+      UserSubscriptionEntity,
+      AdminSettingEntity,
+      SubscriptionPackEntity,
     ]),
   ],
   controllers: [BillingController, RazorpayWebhookController],

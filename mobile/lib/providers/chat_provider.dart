@@ -969,7 +969,7 @@ class ChatProvider extends ChangeNotifier {
 
   // ── User Actions ─────────────────────────────────────────────────────────────
 
-  void sendMessage(String text) {
+  void sendMessage(String text, {bool? useCoinsBypass}) {
     // Guard against double-sends (double-tap, spamming Enter while a reply
     // is still streaming) — without this a second turn could start before
     // the first finishes and their events would interleave on screen.
@@ -1009,7 +1009,7 @@ class ChatProvider extends ChangeNotifier {
     // instant the message is dispatched, not after the round trip.
     _isGenerating = true;
     _startGenerationWatchdog();
-    _socketService.sendMessage(_conversationId!, text.trim());
+    _socketService.sendMessage(_conversationId!, text.trim(), useCoinsBypass: useCoinsBypass);
     notifyListeners();
   }
 
@@ -1036,9 +1036,14 @@ class ChatProvider extends ChangeNotifier {
   // every other turn type goes through server-side still prevents two
   // overlapping Fast Forwards on one conversation from racing each other;
   // this just no longer adds extra pacing on top of that.
-  void fastForward() {
+  void fastForward({bool? useCoinsBypass}) {
     if (_conversationId == null || _isGenerating || isSpamLocked) return;
-    _socketService.fastForward(_conversationId!);
+    _socketService.fastForward(_conversationId!, useCoinsBypass: useCoinsBypass);
+  }
+
+  void clearErrorMessage() {
+    _errorMessage = null;
+    notifyListeners();
   }
 
   @override

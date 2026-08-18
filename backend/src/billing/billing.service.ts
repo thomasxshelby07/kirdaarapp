@@ -13,6 +13,8 @@ import { TransactionEntity } from '../database/entities/transaction.entity';
 import { CoinPackEntity } from '../database/entities/coin-pack.entity';
 import { LimitedOfferEntity } from '../database/entities/limited-offer.entity';
 import { PaymentOrderEntity } from '../database/entities/payment-order.entity';
+import { UserSubscriptionEntity } from '../database/entities/user-subscription.entity';
+import { SubscriptionPackEntity } from '../database/entities/subscription-pack.entity';
 import { RazorpayService } from './razorpay.service';
 
 @Injectable()
@@ -30,6 +32,10 @@ export class BillingService implements OnModuleInit {
     private readonly limitedOfferRepo: Repository<LimitedOfferEntity>,
     @InjectRepository(PaymentOrderEntity)
     private readonly paymentOrderRepo: Repository<PaymentOrderEntity>,
+    @InjectRepository(UserSubscriptionEntity)
+    private readonly userSubscriptionRepo: Repository<UserSubscriptionEntity>,
+    @InjectRepository(SubscriptionPackEntity)
+    private readonly subscriptionPackRepo: Repository<SubscriptionPackEntity>,
     private readonly razorpay: RazorpayService,
   ) {}
 
@@ -72,6 +78,13 @@ export class BillingService implements OnModuleInit {
 
   async getCoinPacks() {
     return this.coinPackRepo.find({
+      where: { is_active: true },
+      order: { sort_order: 'ASC' } as any,
+    });
+  }
+
+  async getActiveSubscriptionPacks() {
+    return this.subscriptionPackRepo.find({
       where: { is_active: true },
       order: { sort_order: 'ASC' } as any,
     });
@@ -364,6 +377,89 @@ export class BillingService implements OnModuleInit {
     return { handled: true };
   }
 
+  async handleWebhookSubscriptionAuthenticated(subscriptionId: string, paymentId: string) {
+    const sub = await this.userSubscriptionRepo.findOne({
+      where: { razorpay_subscription_id: subscriptionId },
+    });
+    if (!sub) return { handled: false, reason: 'subscription_not_found' };
+    if (sub.status === 'authenticated' || sub.status === 'active') {
+      return { handled: true, reason: 'already_authenticated' };
+    }
+
+    sub.status = 'authenticated';
+    sub.razorpay_payment_id = paymentId;
+    const trialEndDate = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    sub.trial_ends_at = trialEndDate;
+    sub.current_period_end = trialEndDate;
+    await this.userSubscriptionRepo.save(sub);
+
+    const user = await this.userRepo.findOne({ where: { id: sub.user_id } });
+    if (user) {
+      user.subscription_plan = sub.plan_id === process.env.RAZORPAY_PLAN_299_ID ? '299' : '199';
+      user.subscription_status = 'trial';
+      user.subscription_ends_at = trialEndDate;
+      user.daily_messages_sent = 0;
+      user.last_message_reset_at = new Date();
+      await this.userRepo.save(user);
+    }
+    return { handled: true, reason: 'authenticated' };
+  }
+
+  async handleWebhookSubscriptionCharged(
+    subscriptionId: string,
+    currentEndSeconds: number,
+    paymentId: string,
+  ) {
+    const sub = await this.userSubscriptionRepo.findOne({
+      where: { razorpay_subscription_id: subscriptionId },
+    });
+    if (!sub) return { handled: false, reason: 'subscription_not_found' };
+
+    sub.status = 'active';
+    sub.razorpay_payment_id = paymentId;
+    const endPeriod = new Date(currentEndSeconds * 1000);
+    sub.current_period_end = endPeriod;
+    await this.userSubscriptionRepo.save(sub);
+
+    const user = await this.userRepo.findOne({ where: { id: sub.user_id } });
+    if (user) {
+      const pack = await this.subscriptionPackRepo.findOne({
+        where: { razorpay_plan_id: sub.plan_id },
+      });
+      if (pack) {
+        user.subscription_plan = pack.name;
+        user.subscription_limit = pack.limit;
+      } else {
+        user.subscription_plan = sub.plan_id === process.env.RAZORPAY_PLAN_299_ID ? '299' : '199';
+        user.subscription_limit = sub.plan_id === process.env.RAZORPAY_PLAN_299_ID ? 100 : 50;
+      }
+      user.subscription_status = 'active';
+      user.subscription_ends_at = endPeriod;
+      await this.userRepo.save(user);
+    }
+    return { handled: true, reason: 'charged' };
+  }
+
+  async handleWebhookSubscriptionCancelled(subscriptionId: string) {
+    const sub = await this.userSubscriptionRepo.findOne({
+      where: { razorpay_subscription_id: subscriptionId },
+    });
+    if (!sub) return { handled: false, reason: 'subscription_not_found' };
+
+    sub.status = 'cancelled';
+    await this.userSubscriptionRepo.save(sub);
+
+    const user = await this.userRepo.findOne({ where: { id: sub.user_id } });
+    if (user) {
+      user.subscription_plan = 'none';
+      user.subscription_status = 'inactive';
+      user.subscription_limit = 0;
+      user.subscription_ends_at = undefined;
+      await this.userRepo.save(user);
+    }
+    return { handled: true, reason: 'cancelled' };
+  }
+
   // Marks an order as failed when the client reports a cancelled/failed
   // Razorpay checkout (PaymentFailureResponse). Best-effort bookkeeping
   // only — no coins are credited on this path either way, this just keeps
@@ -389,5 +485,159 @@ export class BillingService implements OnModuleInit {
       order: { created_at: 'DESC' },
       take: 100,
     });
+  }
+
+  // ─── Subscriptions (UPI AutoPay) ───────────────────────────────────────
+
+  async createRazorpaySubscription(userId: string, packId: string) {
+    const pack = await this.subscriptionPackRepo.findOne({
+      where: { id: packId },
+    });
+    if (!pack) {
+      throw new BadRequestException('Subscription pack not found.');
+    }
+    const planId = pack.razorpay_plan_id;
+    if (!planId) {
+      throw new BadRequestException(`Subscription Plan "${pack.name}" is not synced on Razorpay.`);
+    }
+
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+
+    const startAt = Math.floor(Date.now() / 1000) + (pack.trial_days * 24 * 60 * 60);
+    const addonAmount = 200;
+
+    const subResult = await this.razorpay.createSubscription({
+      planId,
+      totalCount: 12,
+      startAt,
+      addonAmount,
+      notes: { user_id: String(user.id), plan_type: pack.name },
+    });
+
+    const subscriptionLog = await this.userSubscriptionRepo.save(
+      this.userSubscriptionRepo.create({
+        user_id: user.id,
+        razorpay_subscription_id: subResult.id,
+        plan_id: planId,
+        status: 'created',
+        trial_ends_at: new Date(startAt * 1000),
+      }),
+    );
+
+    const creds = await this.razorpay.getCredentials();
+
+    return {
+      subscription_id: subResult.id,
+      key_id: creds.keyId,
+      plan_id: planId,
+      status: subscriptionLog.status,
+    };
+  }
+
+  async verifyAndActivateSubscription(
+    userId: string,
+    params: {
+      razorpay_subscription_id: string;
+      razorpay_payment_id: string;
+      razorpay_signature: string;
+    },
+  ) {
+    const { razorpay_subscription_id, razorpay_payment_id, razorpay_signature } =
+      params;
+    if (!razorpay_subscription_id || !razorpay_payment_id || !razorpay_signature) {
+      throw new BadRequestException('Missing subscription verification details');
+    }
+
+    const sub = await this.userSubscriptionRepo.findOne({
+      where: { razorpay_subscription_id, user_id: userId },
+    });
+    if (!sub) throw new NotFoundException('Subscription record not found');
+
+    if (sub.status === 'active' || sub.status === 'authenticated') {
+      const user = await this.userRepo.findOne({ where: { id: userId } });
+      return {
+        message: 'Subscription already active',
+        subscription_status: user?.subscription_status || 'inactive',
+        subscription_plan: user?.subscription_plan || 'none',
+      };
+    }
+
+    // Verify signature
+    const creds = await this.razorpay.getCredentials();
+    const expected = crypto
+      .createHmac('sha256', creds.keySecret)
+      .update(`${razorpay_subscription_id}|${razorpay_payment_id}`)
+      .digest('hex');
+
+    const expectedBuf = Buffer.from(expected, 'hex');
+    const actualBuf = Buffer.from(razorpay_signature, 'hex');
+    const isValid = expectedBuf.length === actualBuf.length &&
+      crypto.timingSafeEqual(expectedBuf, actualBuf);
+
+    if (!isValid) {
+      sub.status = 'failed';
+      sub.razorpay_payment_id = razorpay_payment_id;
+      await this.userSubscriptionRepo.save(sub);
+      throw new BadRequestException('Subscription verification failed');
+    }
+
+    // Update database logs
+    sub.status = 'authenticated';
+    sub.razorpay_payment_id = razorpay_payment_id;
+    // Set first billing cycle end corresponding to the 2-day trial
+    const trialEndDate = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    sub.trial_ends_at = trialEndDate;
+    sub.current_period_end = trialEndDate;
+    await this.userSubscriptionRepo.save(sub);
+
+    // Update user profile status
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+
+    const pack = await this.subscriptionPackRepo.findOne({
+      where: { razorpay_plan_id: sub.plan_id },
+    });
+    if (pack) {
+      user.subscription_plan = pack.name;
+      user.subscription_limit = pack.limit;
+    } else {
+      user.subscription_plan = sub.plan_id === process.env.RAZORPAY_PLAN_299_ID ? '299' : '199';
+      user.subscription_limit = sub.plan_id === process.env.RAZORPAY_PLAN_299_ID ? 100 : 50;
+    }
+    user.subscription_status = 'trial';
+    user.subscription_ends_at = trialEndDate;
+    user.daily_messages_sent = 0;
+    user.last_message_reset_at = new Date();
+    await this.userRepo.save(user);
+
+    return {
+      message: 'Subscription activated successfully',
+      subscription_status: user.subscription_status,
+      subscription_plan: user.subscription_plan,
+    };
+  }
+
+  async checkAndResetDailyLimit(user: UserEntity): Promise<UserEntity> {
+    const getISTDateString = (date: Date): string => {
+      return date.toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata' });
+    };
+
+    const now = new Date();
+    if (!user.last_message_reset_at) {
+      user.daily_messages_sent = 0;
+      user.last_message_reset_at = now;
+      return this.userRepo.save(user);
+    }
+
+    const todayStr = getISTDateString(now);
+    const lastResetStr = getISTDateString(user.last_message_reset_at);
+    if (todayStr !== lastResetStr) {
+      user.daily_messages_sent = 0;
+      user.last_message_reset_at = now;
+      return this.userRepo.save(user);
+    }
+
+    return user;
   }
 }

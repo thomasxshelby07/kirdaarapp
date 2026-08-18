@@ -242,7 +242,7 @@ class ChallengeProvider with ChangeNotifier {
     _socketService.restartChallenge(challenge.id);
   }
 
-  void sendMessage(String text) {
+  void sendMessage(String text, {bool? useCoinsBypass}) {
     if (_challengeConversationId == null || _isGenerating || isSpamLocked) return;
     _messages.add(ChallengeChatMessage(role: 'user', content: text));
     _isGenerating = true;
@@ -250,7 +250,7 @@ class ChallengeProvider with ChangeNotifier {
     _errorMessage = null;
     _activeOptions = [];
     notifyListeners();
-    _socketService.sendMessage(_challengeConversationId!, text);
+    _socketService.sendMessage(_challengeConversationId!, text, useCoinsBypass: useCoinsBypass);
   }
 
   void sendTimeout() {
@@ -283,6 +283,11 @@ class ChallengeProvider with ChangeNotifier {
 
   void dismissHint() {
     _activeHint = null;
+    notifyListeners();
+  }
+
+  void clearErrorMessage() {
+    _errorMessage = null;
     notifyListeners();
   }
 

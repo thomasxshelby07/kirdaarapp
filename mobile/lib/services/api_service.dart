@@ -399,6 +399,66 @@ class ApiService {
     );
   }
 
+  static Future<Map<String, dynamic>> createRazorpaySubscription(String token, String packId) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/store/razorpay/subscription/create'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'pack_id': packId,
+      }),
+    );
+    final data = jsonDecode(response.body);
+    if (response.statusCode == 201 || response.statusCode == 200) {
+      return data;
+    } else {
+      throw Exception(data['message'] ?? 'Failed to start subscription');
+    }
+  }
+
+  static Future<List<dynamic>> getSubscriptionPacks(String token) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/store/subscription/packs'),
+      headers: {
+        'Authorization': 'Bearer $token',
+      },
+    );
+    final data = jsonDecode(response.body);
+    if (response.statusCode == 200) {
+      return data as List<dynamic>;
+    } else {
+      throw Exception(data['message'] ?? 'Failed to load subscription packs');
+    }
+  }
+
+  static Future<Map<String, dynamic>> verifyRazorpaySubscription(
+    String token, {
+    required String razorpaySubscriptionId,
+    required String razorpayPaymentId,
+    required String razorpaySignature,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/store/razorpay/subscription/verify'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'razorpay_subscription_id': razorpaySubscriptionId,
+        'razorpay_payment_id': razorpayPaymentId,
+        'razorpay_signature': razorpaySignature,
+      }),
+    );
+    final data = jsonDecode(response.body);
+    if (response.statusCode == 201 || response.statusCode == 200) {
+      return data;
+    } else {
+      throw Exception(data['message'] ?? 'Subscription verification failed');
+    }
+  }
+
   // Authoritative profile fetch — GET /users/me. Used on app cold-start to
   // refresh/repair the locally cached User (display_name, avatar_index,
   // age, gender) from the backend, since the backend is the source of
