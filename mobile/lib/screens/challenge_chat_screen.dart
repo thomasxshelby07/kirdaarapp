@@ -713,97 +713,43 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> with SingleTi
                       );
                     }),
                   ] else ...[
-                    // Plan Option 199
-                    GestureDetector(
-                      onTap: () => setModalState(() => selectedPlan = '199'),
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: selectedPlan == '199' ? AppTheme.primary.withOpacity(0.08) : Colors.white.withOpacity(0.02),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: selectedPlan == '199' ? AppTheme.primary : Colors.white.withOpacity(0.08),
-                            width: selectedPlan == '199' ? 1.5 : 1.0,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              selectedPlan == '199' ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
-                              color: selectedPlan == '199' ? AppTheme.primary : Colors.white24,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 12),
-                            const Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('Standard Premium', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
-                                  SizedBox(height: 2),
-                                  Text('50 messages per day • ₹199/month', style: TextStyle(color: AppTheme.textMuted, fontSize: 11)),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-
-                    // Plan Option 299
-                    GestureDetector(
-                      onTap: () => setModalState(() => selectedPlan = '299'),
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: selectedPlan == '299' ? AppTheme.primary.withOpacity(0.08) : Colors.white.withOpacity(0.02),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: selectedPlan == '299' ? AppTheme.primary : Colors.white.withOpacity(0.08),
-                            width: selectedPlan == '299' ? 1.5 : 1.0,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              selectedPlan == '299' ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
-                              color: selectedPlan == '299' ? AppTheme.primary : Colors.white24,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 12),
-                            const Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('Super Premium', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
-                                  SizedBox(height: 2),
-                                  Text('100 messages per day • ₹299/month', style: TextStyle(color: AppTheme.textMuted, fontSize: 11)),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+                    const Center(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: CircularProgressIndicator(color: AppTheme.primary),
                       ),
                     ),
                   ],
                   const SizedBox(height: 24),
-                  
                   SizedBox(
                     width: double.infinity,
                     height: 44,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: Colors.black,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: _subscriptionPacks.isNotEmpty ? AppTheme.goldGradient : null,
+                        borderRadius: BorderRadius.circular(12),
+                        color: _subscriptionPacks.isEmpty ? Colors.white24 : null,
                       ),
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        _purchaseSubscription(selectedPlan);
-                      },
-                      child: const Text(
-                        'Start 2-Day Trial for ₹2',
-                        style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.transparent,
+                          shadowColor: Colors.transparent,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: _subscriptionPacks.isEmpty
+                            ? null
+                            : () {
+                                Navigator.pop(ctx);
+                                _purchaseSubscription(selectedPlan);
+                              },
+                        child: Text(
+                          'Start 2-Day Trial for ₹2',
+                          style: TextStyle(
+                            color: _subscriptionPacks.isEmpty ? Colors.white54 : Colors.black,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 14,
+                          ),
+                        ),
                       ),
                     ),
                   ),
