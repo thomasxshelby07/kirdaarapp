@@ -137,6 +137,25 @@ export class RazorpayService {
     return crypto.timingSafeEqual(expectedBuf, actualBuf);
   }
 
+  // Verifies the signature Razorpay's Checkout SDK hands back to the client
+  // on successful subscription authorization.
+  async verifySubscriptionSignature(params: {
+    subscriptionId: string;
+    paymentId: string;
+    signature: string;
+  }): Promise<boolean> {
+    const creds = await this.getCredentials();
+    const expected = crypto
+      .createHmac('sha256', creds.keySecret)
+      .update(`${params.paymentId}|${params.subscriptionId}`)
+      .digest('hex');
+
+    const expectedBuf = Buffer.from(expected, 'hex');
+    const actualBuf = Buffer.from(params.signature || '', 'hex');
+    if (expectedBuf.length !== actualBuf.length) return false;
+    return crypto.timingSafeEqual(expectedBuf, actualBuf);
+  }
+
   // Creates a Razorpay subscription mandate dynamically.
   async createSubscription(params: {
     planId: string;

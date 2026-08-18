@@ -597,16 +597,11 @@ export class BillingService implements OnModuleInit {
     }
 
     // Verify signature
-    const creds = await this.razorpay.getCredentials();
-    const expected = crypto
-      .createHmac('sha256', creds.keySecret)
-      .update(`${razorpay_subscription_id}|${razorpay_payment_id}`)
-      .digest('hex');
-
-    const expectedBuf = Buffer.from(expected, 'hex');
-    const actualBuf = Buffer.from(razorpay_signature, 'hex');
-    const isValid = expectedBuf.length === actualBuf.length &&
-      crypto.timingSafeEqual(expectedBuf, actualBuf);
+    const isValid = await this.razorpay.verifySubscriptionSignature({
+      subscriptionId: razorpay_subscription_id,
+      paymentId: razorpay_payment_id,
+      signature: razorpay_signature,
+    });
 
     if (!isValid) {
       sub.status = 'failed';
