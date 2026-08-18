@@ -8,6 +8,7 @@ import '../services/deep_link_service.dart';
 import '../services/socket_service.dart';
 import '../services/challenge_socket_service.dart';
 import '../screens/auth_screen.dart';
+import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider, User;
 
 class AuthProvider with ChangeNotifier {
   static AuthProvider? _instance;
@@ -542,6 +543,11 @@ class AuthProvider with ChangeNotifier {
   Future<void> logout() async {
     stopProfilePolling();
     stopTokenFreshnessTimer();
+    try {
+      await FirebaseAuth.instance.signOut();
+    } catch (e) {
+      debugPrint('Error signing out of Firebase: $e');
+    }
     _accessToken = null;
     _refreshToken = null;
     _user = null;

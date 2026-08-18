@@ -21,6 +21,8 @@ import { OfferBannerEntity } from '../database/entities/offer-banner.entity';
 import { AdminSettingEntity } from '../database/entities/admin-setting.entity';
 import { SubscriptionPackEntity } from '../database/entities/subscription-pack.entity';
 import { RazorpayAccountEntity } from '../database/entities/razorpay-account.entity';
+import { BookEntity } from '../database/entities/book.entity';
+import { ChapterEntity } from '../database/entities/chapter.entity';
 import { RedisCacheService } from '../redis/redis-cache.service';
 import { RazorpayService } from '../billing/razorpay.service';
 
@@ -59,6 +61,10 @@ export class AdminService {
     private readonly subscriptionPackRepo: Repository<SubscriptionPackEntity>,
     @InjectRepository(RazorpayAccountEntity)
     private readonly razorpayAccountRepo: Repository<RazorpayAccountEntity>,
+    @InjectRepository(BookEntity)
+    private readonly bookRepo: Repository<BookEntity>,
+    @InjectRepository(ChapterEntity)
+    private readonly chapterRepo: Repository<ChapterEntity>,
     private readonly cache: RedisCacheService,
     private readonly razorpay: RazorpayService,
   ) {}
@@ -1092,5 +1098,68 @@ export class AdminService {
     await this.razorpayAccountRepo.save(account);
 
     return { success: true, message: `Razorpay account "${account.label}" activated` };
+  }
+
+  // ─── Books & Chapters CRUD ──────────────────────────────────────────────
+
+  async listBooks() {
+    return this.bookRepo.find({ order: { created_at: 'DESC' } });
+  }
+
+  async getBook(id: string) {
+    const book = await this.bookRepo.findOne({ where: { id } });
+    if (!book) throw new NotFoundException('Book not found');
+    const chapters = await this.chapterRepo.find({
+      where: { book_id: id },
+      order: { chapter_number: 'ASC' },
+    });
+    return { ...book, chapters };
+  }
+
+  async createBook(body: any) {
+    const book = await this.bookRepo.save(this.bookRepo.create(body));
+    this.invalidateCatalogCache();
+    return book;
+  }
+
+  async updateBook(id: string, body: any) {
+    const existing = await this.bookRepo.findOne({ where: { id } });
+    if (!existing) throw new NotFoundException('Book not found');
+    await this.bookRepo.update(id, body);
+    this.invalidateCatalogCache();
+    return this.bookRepo.findOne({ where: { id } });
+  }
+
+  async deleteBook(id: string) {
+    const existing = await this.bookRepo.findOne({ where: { id } });
+    if (!existing) throw new NotFoundException('Book not found');
+    await this.bookRepo.remove(existing);
+    this.invalidateCatalogCache();
+    return { success: true };
+  }
+
+  async addChapter(bookId: string, body: any) {
+    const book = await this.bookRepo.findOne({ where: { id: bookId } });
+    if (!book) throw new NotFoundException('Book not found');
+    const chapter = this.chapterRepo.create({ ...body, book_id: bookId });
+    const saved = await this.chapterRepo.save(chapter);
+    this.invalidateCatalogCache();
+    return saved;
+  }
+
+  async updateChapter(id: string, body: any) {
+    const existing = await this.chapterRepo.findOne({ where: { id } });
+    if (!existing) throw new NotFoundException('Chapter not found');
+    await this.chapterRepo.update(id, body);
+    this.invalidateCatalogCache();
+    return this.chapterRepo.findOne({ where: { id } });
+  }
+
+  async deleteChapter(id: string) {
+    const existing = await this.chapterRepo.findOne({ where: { id } });
+    if (!existing) throw new NotFoundException('Chapter not found');
+    await this.chapterRepo.remove(existing);
+    this.invalidateCatalogCache();
+    return { success: true };
   }
 }

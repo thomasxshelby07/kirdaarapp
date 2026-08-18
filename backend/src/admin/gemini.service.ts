@@ -939,6 +939,85 @@ export class GeminiService {
         : 10,
     };
   }
+
+  async generateBookOutline(params: { prompt: string; language?: string }): Promise<any> {
+    const apiKey = await this.getApiKey();
+    if (!apiKey) {
+      throw new ServiceUnavailableException('No Gemini API key configured. Add one in the Admin Panel first.');
+    }
+    const profile = getLanguageProfile(params.language);
+    const systemPrompt = `You are a professional novelist. Given a book theme/prompt, generate a book outline in ${profile.descriptor} containing the book title, synopsis, genres list, and a list of chapters (each with chapter_number, title, and synopsis).`;
+    const userPrompt = `Generate a book outline for: "${params.prompt.trim()}"`;
+    const body = {
+      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: BOOK_OUTLINE_SCHEMA,
+        temperature: 0.7,
+      },
+    };
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    );
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      this.logger.error(`Gemini API error: ${JSON.stringify(err)}`);
+      throw new ServiceUnavailableException('AI book outline generation failed.');
+    }
+    const data = await res.json();
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) throw new ServiceUnavailableException('No content returned.');
+    return JSON.parse(text);
+  }
+
+  async generateChapterContent(params: {
+    bookTitle: string;
+    synopsis: string;
+    chapterNumber: number;
+    chapterTitle: string;
+    chapterSummary: string;
+    language?: string;
+  }): Promise<any> {
+    const apiKey = await this.getApiKey();
+    if (!apiKey) {
+      throw new ServiceUnavailableException('No Gemini API key configured. Add one in the Admin Panel first.');
+    }
+    const profile = getLanguageProfile(params.language);
+    const systemPrompt = `You are a creative book author. Write the full text content of a chapter for a book. Write in natural ${profile.descriptor} prose. Keep the descriptions rich, dialogue natural, and flow engaging. Return only the JSON object with the "content" property. Do not use asterisks or markdown styling.`;
+    const userPrompt = `Book Title: "${params.bookTitle}"\nBook Synopsis: "${params.synopsis}"\nChapter ${params.chapterNumber}: "${params.chapterTitle}"\nChapter Summary: "${params.chapterSummary}"\n\nGenerate the complete reading text for this chapter.`;
+    const body = {
+      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: CHAPTER_CONTENT_SCHEMA,
+        temperature: 0.65,
+      },
+    };
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    );
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      this.logger.error(`Gemini API error: ${JSON.stringify(err)}`);
+      throw new ServiceUnavailableException('AI chapter generation failed.');
+    }
+    const data = await res.json();
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) throw new ServiceUnavailableException('No content returned.');
+    return JSON.parse(text);
+  }
 }
 
 // Gemini structured-output schema — mirrors the Story Creation form fields
@@ -1274,3 +1353,40 @@ const CHALLENGE_RESPONSE_SCHEMA = {
     'max_messages',
   ],
 };
+
+const BOOK_OUTLINE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    title: { type: 'STRING' },
+    synopsis: { type: 'STRING' },
+    genres: { type: 'ARRAY', items: { type: 'STRING' } },
+    chapters: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          chapter_number: { type: 'NUMBER' },
+          title: { type: 'STRING' },
+          synopsis: { type: 'STRING' },
+        },
+        required: ['chapter_number', 'title', 'synopsis'],
+      },
+    },
+  },
+  required: ['title', 'synopsis', 'genres', 'chapters'],
+};
+
+const CHAPTER_CONTENT_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    content: { type: 'STRING' },
+  },
+  required: ['content'],
+};
+
+@Injectable()
+export class GeminiServiceBookExtension {
+  // Methods will be appended to the existing GeminiService class directly,
+  // we do not need a separate class wrapper. The class is extended in gemini.service.ts.
+}
+

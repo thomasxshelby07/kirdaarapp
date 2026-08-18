@@ -6,6 +6,7 @@ import 'providers/auth_provider.dart';
 import 'providers/catalog_provider.dart';
 import 'providers/chat_provider.dart';
 import 'providers/challenge_provider.dart';
+import 'providers/library_provider.dart';
 import 'theme/app_theme.dart';
 import 'screens/splash_screen.dart';
 import 'services/deep_link_service.dart';
@@ -69,6 +70,7 @@ Future<void> main() async {
             ChangeNotifierProvider(create: (_) => CatalogProvider()),
             ChangeNotifierProvider(create: (_) => ChatProvider()),
             ChangeNotifierProvider(create: (_) => ChallengeProvider()),
+            ChangeNotifierProvider(create: (_) => LibraryProvider()),
           ],
           child: const KirdarApp(),
         ),

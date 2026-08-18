@@ -22,8 +22,12 @@ import { OfferBannerEntity } from './database/entities/offer-banner.entity';
 import { AdminSettingEntity } from './database/entities/admin-setting.entity';
 import { SubscriptionPackEntity } from './database/entities/subscription-pack.entity';
 import { RazorpayAccountEntity } from './database/entities/razorpay-account.entity';
+import { BookEntity } from './database/entities/book.entity';
+import { ChapterEntity } from './database/entities/chapter.entity';
+import { UserLibraryProgressEntity } from './database/entities/user-library-progress.entity';
 import { AuthModule } from './auth/auth.module';
 import { CatalogModule } from './catalog/catalog.module';
+import { LibraryModule } from './library/library.module';
 import { OrchestratorModule } from './orchestrator/orchestrator.module';
 import { ChatModule } from './chat/chat.module';
 import { BillingModule } from './billing/billing.module';
@@ -134,6 +138,9 @@ const LOAD_CHAT_MODULES = WORKLOAD_ROLE === 'all' || WORKLOAD_ROLE === 'chat';
               AdminSettingEntity,
               SubscriptionPackEntity,
               RazorpayAccountEntity,
+              BookEntity,
+              ChapterEntity,
+              UserLibraryProgressEntity,
             ],
             synchronize: true, // Auto-create tables for development
             ssl:
@@ -177,6 +184,9 @@ const LOAD_CHAT_MODULES = WORKLOAD_ROLE === 'all' || WORKLOAD_ROLE === 'chat';
               AdminSettingEntity,
               SubscriptionPackEntity,
               RazorpayAccountEntity,
+              BookEntity,
+              ChapterEntity,
+              UserLibraryProgressEntity,
             ],
             synchronize: true,
             extra: pgPoolExtra,
@@ -209,6 +219,9 @@ const LOAD_CHAT_MODULES = WORKLOAD_ROLE === 'all' || WORKLOAD_ROLE === 'chat';
             AdminSettingEntity,
             SubscriptionPackEntity,
             RazorpayAccountEntity,
+            BookEntity,
+            ChapterEntity,
+            UserLibraryProgressEntity,
           ],
           synchronize: true,
         };
@@ -221,7 +234,7 @@ const LOAD_CHAT_MODULES = WORKLOAD_ROLE === 'all' || WORKLOAD_ROLE === 'chat';
 
     // ── Core API modules ────────────────────────────────────────────────
     ...(LOAD_CORE_MODULES
-      ? [CatalogModule, BillingModule, UsersModule, AdminModule, CommentsModule]
+      ? [CatalogModule, BillingModule, UsersModule, AdminModule, CommentsModule, LibraryModule]
       : []),
 
     // ── Chat API modules ────────────────────────────────────────────────

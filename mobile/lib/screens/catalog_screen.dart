@@ -33,6 +33,7 @@ import 'profile_screen.dart';
 import 'challenge_chat_screen.dart';
 import 'challenge_detail_screen.dart';
 import 'deep_link_resolver_screen.dart';
+import 'library_screen.dart';
 
 class CatalogScreen extends StatefulWidget {
   const CatalogScreen({super.key});
@@ -360,7 +361,7 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
     final value = banner.ctaValue?.trim() ?? '';
     switch (banner.ctaType) {
       case 'wallet':
-        setState(() => _currentNavIndex = 3);
+        setState(() => _currentNavIndex = 4);
         break;
       case 'story':
         if (value.isEmpty) return;
@@ -394,6 +395,7 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
         children: [
           _buildHomeTab(context),
           _buildSearchTab(context),
+          const LibraryScreen(),
           _buildChatsTab(context),
           const CoinStoreScreen(),
         ],
@@ -460,6 +462,11 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
                           icon: Icon(Icons.search_rounded),
                           activeIcon: Icon(Icons.search_rounded),
                           label: 'Search',
+                        ),
+                        BottomNavigationBarItem(
+                          icon: Icon(Icons.auto_stories_outlined),
+                          activeIcon: Icon(Icons.auto_stories_rounded),
+                          label: 'Books',
                         ),
                         BottomNavigationBarItem(
                           icon: Icon(Icons.chat_bubble_outline_rounded),

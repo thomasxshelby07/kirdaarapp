@@ -572,4 +572,79 @@ class ApiService {
     final List<dynamic> data = jsonDecode(response.body);
     return data.map((j) => CoinTransaction.fromJson(Map<String, dynamic>.from(j))).toList();
   }
+
+  // ─── 📚 Book Library Endpoints ──────────────────────────────────────────
+
+  static Future<Map<String, dynamic>> getLibraryCatalog(String token) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/library/catalog'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode != 200) {
+      throw Exception('Failed to load library catalog');
+    }
+    return jsonDecode(response.body);
+  }
+
+  static Future<Map<String, dynamic>> getBookDetail(String token, String bookId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/library/books/$bookId'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode != 200) {
+      throw Exception('Failed to load book details');
+    }
+    return jsonDecode(response.body);
+  }
+
+  static Future<Map<String, dynamic>> getChapterContent(String token, String chapterId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/library/chapters/$chapterId'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode != 200) {
+      throw Exception('Failed to load chapter content');
+    }
+    return jsonDecode(response.body);
+  }
+
+  static Future<void> toggleSavedBook(String token, String bookId, bool isSaved) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/library/save-progress'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'book_id': bookId,
+        'is_saved': isSaved,
+      }),
+    );
+    if (response.statusCode != 201 && response.statusCode != 200) {
+      throw Exception('Failed to update saved book status');
+    }
+  }
+
+  static Future<void> saveReadingProgress(
+    String token,
+    String bookId,
+    int currentChapter,
+    double scrollPosition,
+  ) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/library/save-progress'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'book_id': bookId,
+        'current_chapter': currentChapter,
+        'scroll_position': scrollPosition,
+      }),
+    );
+    if (response.statusCode != 201 && response.statusCode != 200) {
+      throw Exception('Failed to save reading progress');
+    }
+  }
 }

@@ -77,6 +77,36 @@ export class GenerateAiChallengeDto {
   rosterMode?: string;
 }
 
+export class GenerateAiBookDto {
+  @IsString()
+  prompt: string;
+
+  @IsEnum(['hinglish', 'hindi', 'english'])
+  @IsOptional()
+  language?: string;
+}
+
+export class GenerateAiChapterDto {
+  @IsString()
+  book_title: string;
+
+  @IsString()
+  book_synopsis: string;
+
+  @IsInt()
+  chapter_number: number;
+
+  @IsString()
+  chapter_title: string;
+
+  @IsString()
+  chapter_summary: string;
+
+  @IsEnum(['hinglish', 'hindi', 'english'])
+  @IsOptional()
+  language?: string;
+}
+
 export class SetGeminiKeyDto {
   @IsString()
   key: string;
@@ -740,5 +770,107 @@ export class AdminController {
   ) {
     this.checkAuth(secret);
     return this.adminService.activateRazorpayAccount(id);
+  }
+
+  // ─── Books & Chapters CRUD & AI Generation ─────────────────────────────────
+
+  @Get('books')
+  async listBooks(@Headers('x-admin-secret') secret: string) {
+    this.checkAuth(secret);
+    return this.adminService.listBooks();
+  }
+
+  @Get('books/:id')
+  async getBookDetail(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.getBook(id);
+  }
+
+  @Post('books')
+  async createBook(
+    @Headers('x-admin-secret') secret: string,
+    @Body() body: any,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.createBook(body);
+  }
+
+  @Put('books/:id')
+  async updateBook(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+    @Body() body: any,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.updateBook(id, body);
+  }
+
+  @Delete('books/:id')
+  async deleteBook(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.deleteBook(id);
+  }
+
+  @Post('books/:id/chapters')
+  async addChapter(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') bookId: string,
+    @Body() body: any,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.addChapter(bookId, body);
+  }
+
+  @Put('books/chapters/:id')
+  async updateChapter(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+    @Body() body: any,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.updateChapter(id, body);
+  }
+
+  @Delete('books/chapters/:id')
+  async deleteChapter(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.deleteChapter(id);
+  }
+
+  @Post('ai/generate-book-outline')
+  async generateBookOutline(
+    @Headers('x-admin-secret') secret: string,
+    @Body() body: GenerateAiBookDto,
+  ) {
+    this.checkAuth(secret);
+    return this.geminiService.generateBookOutline({
+      prompt: body.prompt,
+      language: body.language || 'hinglish',
+    });
+  }
+
+  @Post('ai/generate-book-chapter')
+  async generateBookChapter(
+    @Headers('x-admin-secret') secret: string,
+    @Body() body: GenerateAiChapterDto,
+  ) {
+    this.checkAuth(secret);
+    return this.geminiService.generateChapterContent({
+      bookTitle: body.book_title,
+      synopsis: body.book_synopsis,
+      chapterNumber: body.chapter_number,
+      chapterTitle: body.chapter_title,
+      chapterSummary: body.chapter_summary,
+      language: body.language || 'hinglish',
+    });
   }
 }
