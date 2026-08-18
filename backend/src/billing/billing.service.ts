@@ -226,11 +226,13 @@ export class BillingService implements OnModuleInit {
       }),
     );
 
+    const creds = await this.razorpay.getCredentials();
+
     return {
       order_id: razorpayOrder.id,
       amount: amountPaise,
       currency: 'INR',
-      key_id: process.env.RAZORPAY_KEY_ID || '',
+      key_id: creds.keyId,
       coins,
       label,
     };

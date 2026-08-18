@@ -521,39 +521,13 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
                   );
                 }),
               ] else if (!_loading) ...[
-                FadeSlideIn(
-                  delay: const Duration(milliseconds: 60),
-                  child: _SubscriptionPlanCard(
-                    planType: '199',
-                    title: 'Standard Premium',
-                    price: 199.0,
-                    messagesLimit: '50',
-                    isPurchasing: _purchasingId == 'subscription_199',
-                    onSelect: () => _purchaseSubscription(
-                      packId: '199',
-                      name: 'Standard Premium',
-                      price: 199.0,
-                      limit: 50,
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 20),
+                  child: Center(
+                    child: Text(
+                      'No subscription plans available right now',
+                      style: TextStyle(color: AppTheme.textMuted, fontSize: 13),
                     ),
-                    isActive: (user?.subscriptionPlan == '199' || user?.subscriptionPlan == 'Standard Premium') && user?.subscriptionStatus != 'inactive',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                FadeSlideIn(
-                  delay: const Duration(milliseconds: 70),
-                  child: _SubscriptionPlanCard(
-                    planType: '299',
-                    title: 'Super Premium',
-                    price: 299.0,
-                    messagesLimit: '100',
-                    isPurchasing: _purchasingId == 'subscription_299',
-                    onSelect: () => _purchaseSubscription(
-                      packId: '299',
-                      name: 'Super Premium',
-                      price: 299.0,
-                      limit: 100,
-                    ),
-                    isActive: (user?.subscriptionPlan == '299' || user?.subscriptionPlan == 'Super Premium') && user?.subscriptionStatus != 'inactive',
                   ),
                 ),
               ],
@@ -756,36 +730,56 @@ class _LimitedOfferCard extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         Container(
-          padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
+          padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [Color(0xFF1B1B1B), Color(0xFF0C0C0C)],
+              colors: [Color(0xFF2C220E), Color(0xFF14120D), Color(0xFF0C0C0C)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppTheme.primary.withOpacity(0.35)),
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: AppTheme.primary.withOpacity(0.05),
+                blurRadius: 16,
+                offset: const Offset(0, 8),
+              ),
+            ],
+            border: Border.all(color: AppTheme.primary.withOpacity(0.4), width: 1.2),
           ),
           child: Row(
             children: [
-              const GlowCoin(size: 56),
-              const SizedBox(width: 10),
+              const GlowCoin(size: 64),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      offer.title.toUpperCase(),
-                      style: TextStyle(color: AppTheme.textMuted.withOpacity(0.8), fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primary.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        offer.title.toUpperCase(),
+                        style: const TextStyle(color: AppTheme.primary, fontSize: 8.5, fontWeight: FontWeight.w900, letterSpacing: 0.8),
+                      ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 6),
                     ShaderMask(
                       shaderCallback: (bounds) => AppTheme.goldGradient.createShader(bounds),
-                      child: Text('${offer.coins} coins', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+                      child: Text('${offer.coins} coins', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900, height: 1.0)),
                     ),
                     if (expiryLabel != null) ...[
-                      const SizedBox(height: 3),
-                      Text(expiryLabel, style: TextStyle(color: AppTheme.primary.withOpacity(0.85), fontSize: 9.5, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          const Icon(Icons.timer_outlined, color: AppTheme.primary, size: 11),
+                          const SizedBox(width: 4),
+                          Text(expiryLabel, style: const TextStyle(color: AppTheme.primary, fontSize: 10, fontWeight: FontWeight.w800)),
+                        ],
+                      ),
                     ],
                   ],
                 ),
@@ -797,24 +791,27 @@ class _LimitedOfferCard extends StatelessWidget {
                   if (offer.originalPrice != null) ...[
                     Text(
                       '₹${offer.originalPrice!.toStringAsFixed(0)}',
-                      style: TextStyle(color: AppTheme.textHigh.withOpacity(0.55), fontSize: 11, decoration: TextDecoration.lineThrough, decorationColor: AppTheme.textHigh.withOpacity(0.55)),
+                      style: TextStyle(color: AppTheme.textHigh.withOpacity(0.4), fontSize: 12, decoration: TextDecoration.lineThrough, decorationColor: AppTheme.textHigh.withOpacity(0.4), fontWeight: FontWeight.w600),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 6),
                   ],
-                  SizedBox(
-                    height: 30,
+                  Container(
+                    height: 34,
+                    decoration: BoxDecoration(
+                      gradient: AppTheme.goldGradient,
+                      borderRadius: BorderRadius.circular(17),
+                    ),
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: Colors.black,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        backgroundColor: Colors.transparent,
+                        shadowColor: Colors.transparent,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
                       ),
                       onPressed: isPurchasing ? null : onBuy,
                       child: isPurchasing
                           ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
-                          : Text('₹${offer.price.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+                          : Text('₹${offer.price.toStringAsFixed(0)}', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w950, fontSize: 13.5)),
                     ),
                   ),
                 ],
@@ -823,17 +820,24 @@ class _LimitedOfferCard extends StatelessWidget {
           ),
         ),
         Positioned(
-          top: -6,
-          left: 14,
+          top: -8,
+          left: 20,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
               color: AppTheme.success,
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(6),
+              boxShadow: [
+                BoxShadow(
+                  color: AppTheme.success.withOpacity(0.3),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
             ),
             child: Text(
               '${offer.discountPercent ?? 126}% BONUS + 1 MONTH AD FREE',
-              style: const TextStyle(color: Colors.black, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: 0.3),
+              style: const TextStyle(color: Colors.black, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: 0.5),
             ),
           ),
         ),
@@ -1230,20 +1234,27 @@ class _SubscriptionPlanCard extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: isActive 
-              ? [AppTheme.primary.withOpacity(0.12), const Color(0xFF1B1B1B)] 
-              : [const Color(0xFF1B1B1B), const Color(0xFF0C0C0C)],
+              ? [AppTheme.primary.withOpacity(0.15), const Color(0xFF161618)] 
+              : [const Color(0xFF1E1E22), const Color(0xFF0F0F11)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: isActive ? [
+          BoxShadow(
+            color: AppTheme.primary.withOpacity(0.1),
+            blurRadius: 16,
+            offset: const Offset(0, 8),
+          ),
+        ] : [],
         border: Border.all(
           color: isActive 
-              ? AppTheme.success.withOpacity(0.5) 
+              ? AppTheme.primary.withOpacity(0.6) 
               : Colors.white.withOpacity(0.08),
           width: isActive ? 1.5 : 1.0,
         ),
       ),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1252,68 +1263,122 @@ class _SubscriptionPlanCard extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800),
+                style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900),
               ),
               if (isActive)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
-                    color: AppTheme.success.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: AppTheme.success.withOpacity(0.3), width: 0.5),
+                    gradient: AppTheme.goldGradient,
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Text(
                     'ACTIVE PLAN',
-                    style: TextStyle(color: AppTheme.success, fontSize: 9, fontWeight: FontWeight.bold),
+                    style: TextStyle(color: Colors.black, fontSize: 9, fontWeight: FontWeight.w900),
                   ),
                 ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            '₹${price.toStringAsFixed(0)}/month after trial',
-            style: const TextStyle(color: AppTheme.textMuted, fontSize: 13, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              const Icon(Icons.check_circle_outline_rounded, color: AppTheme.primary, size: 14),
-              const SizedBox(width: 6),
-              Text('$messagesLimit daily messages', style: const TextStyle(color: AppTheme.textHigh, fontSize: 12.5)),
-            ],
-          ),
           const SizedBox(height: 6),
           Row(
+            baseline: TextBaseline.alphabetic,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
             children: [
-              const Icon(Icons.check_circle_outline_rounded, color: AppTheme.primary, size: 14),
-              const SizedBox(width: 6),
-              const Text('Mandate setup for ₹2 upfront', style: TextStyle(color: AppTheme.textHigh, fontSize: 12.5)),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              const Icon(Icons.check_circle_outline_rounded, color: AppTheme.primary, size: 14),
-              const SizedBox(width: 6),
-              const Text('Fallback to coins when daily limit ends', style: TextStyle(color: AppTheme.textHigh, fontSize: 12.5)),
+              Text(
+                '₹${price.toStringAsFixed(0)}',
+                style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900),
+              ),
+              Text(
+                '/month after trial',
+                style: TextStyle(color: AppTheme.textMuted.withOpacity(0.8), fontSize: 12, fontWeight: FontWeight.w500),
+              ),
             ],
           ),
           const SizedBox(height: 16),
+          Divider(color: Colors.white.withOpacity(0.06), height: 1),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: AppTheme.primary.withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.check, color: AppTheme.primary, size: 12),
+              ),
+              const SizedBox(width: 8),
+              Text('$messagesLimit daily messages', style: const TextStyle(color: AppTheme.textHigh, fontSize: 13, fontWeight: FontWeight.w500)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: AppTheme.primary.withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.check, color: AppTheme.primary, size: 12),
+              ),
+              const SizedBox(width: 8),
+              const Text('Mandate setup for ₹2 upfront', style: TextStyle(color: AppTheme.textHigh, fontSize: 13, fontWeight: FontWeight.w500)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: AppTheme.primary.withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.check, color: AppTheme.primary, size: 12),
+              ),
+              const SizedBox(width: 8),
+              const Text('Fallback to coins when limit ends', style: TextStyle(color: AppTheme.textHigh, fontSize: 13, fontWeight: FontWeight.w500)),
+            ],
+          ),
+          const SizedBox(height: 20),
           SizedBox(
             width: double.infinity,
-            height: 38,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isActive ? AppTheme.surface : Colors.white,
-                foregroundColor: isActive ? Colors.white60 : Colors.black,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                elevation: 0,
-              ),
-              onPressed: (isActive || isPurchasing) ? null : onSelect,
-              child: isPurchasing
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
-                  : Text(isActive ? 'Currently Active' : 'Start 2-Day Trial for ₹2', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5)),
-            ),
+            height: 42,
+            child: isActive
+                ? Container(
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.04),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.white.withOpacity(0.08)),
+                    ),
+                    child: const Text('Currently Active', style: TextStyle(color: Colors.white38, fontWeight: FontWeight.w700, fontSize: 13)),
+                  )
+                : Container(
+                    decoration: BoxDecoration(
+                      gradient: AppTheme.goldGradient,
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppTheme.primary.withOpacity(0.2),
+                          blurRadius: 8,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        shadowColor: Colors.transparent,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onPressed: isPurchasing ? null : onSelect,
+                      child: isPurchasing
+                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
+                          : const Text('Start 2-Day Trial for ₹2', style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 13.5)),
+                    ),
+                  ),
           ),
         ],
       ),
@@ -1332,73 +1397,116 @@ class _CoinPackBox extends StatelessWidget {
     required this.onBuy,
   });
 
+  int? get _discountPercent {
+    final original = pack.originalPrice;
+    if (original == null || original <= pack.price) return null;
+    return (((original - pack.price) / original) * 100).round();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF1B1B1B), Color(0xFF0C0C0C)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: pack.isPopular ? AppTheme.primary.withOpacity(0.5) : Colors.white.withOpacity(0.08),
-        ),
-      ),
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Row(
+    final hasBadge = pack.isPopular || _discountPercent != null;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF1B1B1F), Color(0xFF0F0F11)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: pack.isPopular ? AppTheme.primary.withOpacity(0.4) : Colors.white.withOpacity(0.06),
+              width: pack.isPopular ? 1.2 : 1.0,
+            ),
+          ),
+          padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+          child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const CoinIcon(size: 22),
-              const SizedBox(width: 6),
-              ShaderMask(
-                shaderCallback: (bounds) => AppTheme.goldGradient.createShader(bounds),
-                child: Text('${pack.coins}', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+              const Spacer(),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const CoinIcon(size: 22),
+                  const SizedBox(width: 6),
+                  ShaderMask(
+                    shaderCallback: (bounds) => AppTheme.goldGradient.createShader(bounds),
+                    child: Text('${pack.coins}', style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'COINS',
+                style: TextStyle(color: AppTheme.textMuted.withOpacity(0.6), fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: 0.8),
+              ),
+              const Spacer(),
+              if (pack.originalPrice != null) ...[
+                Text(
+                  '₹${pack.originalPrice!.toStringAsFixed(0)}',
+                  style: TextStyle(
+                    color: Colors.white.withOpacity(0.35),
+                    fontSize: 10,
+                    decoration: TextDecoration.lineThrough,
+                    decorationColor: Colors.white.withOpacity(0.35),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+              ],
+              SizedBox(
+                width: double.infinity,
+                height: 30,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: Colors.black,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                    elevation: 0,
+                    padding: EdgeInsets.zero,
+                  ),
+                  onPressed: isPurchasing ? null : onBuy,
+                  child: isPurchasing
+                      ? const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 1.5))
+                      : Text('₹${pack.price.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w950, fontSize: 12.5)),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            'COINS',
-            style: TextStyle(color: AppTheme.textMuted.withOpacity(0.7), fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: 0.8),
-          ),
-          const Spacer(),
-          if (pack.originalPrice != null) ...[
-            Text(
-              '₹${pack.originalPrice!.toStringAsFixed(0)}',
-              style: TextStyle(
-                color: Colors.white.withOpacity(0.45),
-                fontSize: 10,
-                decoration: TextDecoration.lineThrough,
-                decorationColor: Colors.white.withOpacity(0.45),
-                fontWeight: FontWeight.w600,
+        ),
+        if (hasBadge)
+          Positioned(
+            top: -6,
+            left: 10,
+            right: 10,
+            child: Container(
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              decoration: BoxDecoration(
+                color: pack.isPopular ? AppTheme.primary : AppTheme.success,
+                borderRadius: BorderRadius.circular(5),
+                boxShadow: [
+                  BoxShadow(
+                    color: (pack.isPopular ? AppTheme.primary : AppTheme.success).withOpacity(0.2),
+                    blurRadius: 4,
+                    offset: const Offset(0, 1.5),
+                  ),
+                ],
+              ),
+              child: Text(
+                pack.isPopular
+                    ? '200% BONUS'
+                    : '${_discountPercent ?? 50}% BONUS',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.black, fontSize: 7.5, fontWeight: FontWeight.w950, letterSpacing: 0.3),
               ),
             ),
-            const SizedBox(height: 2),
-          ],
-          SizedBox(
-            width: double.infinity,
-            height: 28,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: Colors.black,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                elevation: 0,
-                padding: EdgeInsets.zero,
-              ),
-              onPressed: isPurchasing ? null : onBuy,
-              child: isPurchasing
-                  ? const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 1.5))
-                  : Text('₹${pack.price.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
-            ),
           ),
-        ],
-      ),
+      ],
     );
   }
 }
