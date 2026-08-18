@@ -490,9 +490,40 @@ export class BillingService implements OnModuleInit {
   // ─── Subscriptions (UPI AutoPay) ───────────────────────────────────────
 
   async createRazorpaySubscription(userId: string, packId: string) {
-    const pack = await this.subscriptionPackRepo.findOne({
-      where: { id: packId },
-    });
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(packId);
+    let pack: any = null;
+    if (isUuid) {
+      pack = await this.subscriptionPackRepo.findOne({
+        where: { id: packId },
+      });
+    } else {
+      const numericPrice = parseFloat(packId);
+      if (!isNaN(numericPrice)) {
+        pack = await this.subscriptionPackRepo.findOne({
+          where: { price: numericPrice, is_active: true },
+        });
+      }
+      if (!pack) {
+        pack = await this.subscriptionPackRepo.findOne({
+          where: [
+            { name: packId },
+            { razorpay_plan_id: packId }
+          ]
+        });
+      }
+    }
+
+    if (!pack && (packId === '199' || packId === '299')) {
+      const planId = packId === '299' ? process.env.RAZORPAY_PLAN_299_ID : process.env.RAZORPAY_PLAN_199_ID;
+      pack = {
+        name: packId === '299' ? 'Super Premium' : 'Standard Premium',
+        price: parseFloat(packId),
+        trial_days: 2,
+        limit: packId === '299' ? 100 : 50,
+        razorpay_plan_id: planId,
+      };
+    }
+
     if (!pack) {
       throw new BadRequestException('Subscription pack not found.');
     }

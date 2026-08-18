@@ -7,12 +7,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as crypto from 'crypto';
 import { AdminSettingEntity } from '../database/entities/admin-setting.entity';
+import { RazorpayAccountEntity } from '../database/entities/razorpay-account.entity';
 
 // ─────────────────────────────────────────────────────────────────────────
 // Dynamic Razorpay client — fetches credentials and webhook secrets
-// dynamically from the database (admin_settings table) falling back to
-// environment variables if not present. Supports automated plan creation
-// on Razorpay's API when subscription packs are registered.
+// dynamically from the database (admin_settings table or active accounts)
+// falling back to environment variables if not present. Supports automated
+// plan creation on Razorpay's API when subscription packs are registered.
 // ─────────────────────────────────────────────────────────────────────────
 @Injectable()
 export class RazorpayService {
@@ -21,9 +22,19 @@ export class RazorpayService {
   constructor(
     @InjectRepository(AdminSettingEntity)
     private readonly adminSettingRepo: Repository<AdminSettingEntity>,
+    @InjectRepository(RazorpayAccountEntity)
+    private readonly razorpayAccountRepo: Repository<RazorpayAccountEntity>,
   ) {}
 
   async getCredentials() {
+    const activeAccount = await this.razorpayAccountRepo.findOne({ where: { is_active: true } });
+    if (activeAccount) {
+      return {
+        keyId: activeAccount.key_id,
+        keySecret: activeAccount.key_secret,
+      };
+    }
+
     const [keyIdSetting, keySecretSetting] = await Promise.all([
       this.adminSettingRepo.findOne({ where: { key: 'razorpay_key_id' } }),
       this.adminSettingRepo.findOne({ where: { key: 'razorpay_key_secret' } }),
@@ -206,10 +217,16 @@ export class RazorpayService {
 
   // Verifies webhook server-to-server calls using dynamic webhook secret
   async verifyWebhookSignature(rawBody: string, signature: string): Promise<boolean> {
-    const secretSetting = await this.adminSettingRepo.findOne({
-      where: { key: 'razorpay_webhook_secret' },
-    });
-    const secret = secretSetting?.value || process.env.RAZORPAY_WEBHOOK_SECRET || '';
+    const activeAccount = await this.razorpayAccountRepo.findOne({ where: { is_active: true } });
+    let secret = '';
+    if (activeAccount?.webhook_secret) {
+      secret = activeAccount.webhook_secret;
+    } else {
+      const secretSetting = await this.adminSettingRepo.findOne({
+        where: { key: 'razorpay_webhook_secret' },
+      });
+      secret = secretSetting?.value || process.env.RAZORPAY_WEBHOOK_SECRET || '';
+    }
     if (!secret) return false;
     const expected = crypto
       .createHmac('sha256', secret)

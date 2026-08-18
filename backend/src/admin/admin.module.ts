@@ -17,6 +17,7 @@ import { PaymentOrderEntity } from '../database/entities/payment-order.entity';
 import { OfferBannerEntity } from '../database/entities/offer-banner.entity';
 import { AdminSettingEntity } from '../database/entities/admin-setting.entity';
 import { SubscriptionPackEntity } from '../database/entities/subscription-pack.entity';
+import { RazorpayAccountEntity } from '../database/entities/razorpay-account.entity';
 import { RedisModule } from '../redis/redis.module';
 import { GeminiService } from './gemini.service';
 import { BillingModule } from '../billing/billing.module';
@@ -40,6 +41,7 @@ import { BillingModule } from '../billing/billing.module';
       OfferBannerEntity,
       AdminSettingEntity,
       SubscriptionPackEntity,
+      RazorpayAccountEntity,
     ]),
     RedisModule,
   ],

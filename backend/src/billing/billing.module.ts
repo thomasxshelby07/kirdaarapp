@@ -8,6 +8,7 @@ import { PaymentOrderEntity } from '../database/entities/payment-order.entity';
 import { UserSubscriptionEntity } from '../database/entities/user-subscription.entity';
 import { AdminSettingEntity } from '../database/entities/admin-setting.entity';
 import { SubscriptionPackEntity } from '../database/entities/subscription-pack.entity';
+import { RazorpayAccountEntity } from '../database/entities/razorpay-account.entity';
 import { BillingService } from './billing.service';
 import { BillingController } from './billing.controller';
 import { RazorpayWebhookController } from './razorpay-webhook.controller';
@@ -24,6 +25,7 @@ import { RazorpayService } from './razorpay.service';
       UserSubscriptionEntity,
       AdminSettingEntity,
       SubscriptionPackEntity,
+      RazorpayAccountEntity,
     ]),
   ],
   controllers: [BillingController, RazorpayWebhookController],

@@ -20,6 +20,7 @@ import { PaymentOrderEntity } from '../database/entities/payment-order.entity';
 import { OfferBannerEntity } from '../database/entities/offer-banner.entity';
 import { AdminSettingEntity } from '../database/entities/admin-setting.entity';
 import { SubscriptionPackEntity } from '../database/entities/subscription-pack.entity';
+import { RazorpayAccountEntity } from '../database/entities/razorpay-account.entity';
 import { RedisCacheService } from '../redis/redis-cache.service';
 import { RazorpayService } from '../billing/razorpay.service';
 
@@ -56,6 +57,8 @@ export class AdminService {
     private readonly settingsRepo: Repository<AdminSettingEntity>,
     @InjectRepository(SubscriptionPackEntity)
     private readonly subscriptionPackRepo: Repository<SubscriptionPackEntity>,
+    @InjectRepository(RazorpayAccountEntity)
+    private readonly razorpayAccountRepo: Repository<RazorpayAccountEntity>,
     private readonly cache: RedisCacheService,
     private readonly razorpay: RazorpayService,
   ) {}
@@ -989,16 +992,19 @@ export class AdminService {
     }
 
     const pack = this.subscriptionPackRepo.create(data);
-    const amountPaise = Math.round(Number(data.price) * 100);
-
-    // Call Razorpay to create the plan dynamically
-    const razorpayPlan = await this.razorpay.createPlan({
-      name: data.name,
-      amountPaise,
-      description: `${data.limit} daily messages limit`,
-    });
-
-    pack.razorpay_plan_id = razorpayPlan.id;
+    
+    if (data.razorpay_plan_id) {
+      pack.razorpay_plan_id = data.razorpay_plan_id;
+    } else {
+      const amountPaise = Math.round(Number(data.price) * 100);
+      // Call Razorpay to create the plan dynamically
+      const razorpayPlan = await this.razorpay.createPlan({
+        name: data.name,
+        amountPaise,
+        description: `${data.limit} daily messages limit`,
+      });
+      pack.razorpay_plan_id = razorpayPlan.id;
+    }
     return this.subscriptionPackRepo.save(pack);
   }
 
@@ -1011,7 +1017,9 @@ export class AdminService {
 
     Object.assign(pack, data);
 
-    if (priceChanged || nameChanged) {
+    if (data.razorpay_plan_id !== undefined) {
+      pack.razorpay_plan_id = data.razorpay_plan_id;
+    } else if (priceChanged || nameChanged) {
       const amountPaise = Math.round(Number(pack.price) * 100);
       // Re-create the plan on Razorpay (since plans are immutable on Razorpay)
       const razorpayPlan = await this.razorpay.createPlan({
@@ -1029,8 +1037,60 @@ export class AdminService {
     const pack = await this.subscriptionPackRepo.findOne({ where: { id } });
     if (!pack) throw new NotFoundException('Subscription pack not found');
 
-    pack.is_active = false;
-    await this.subscriptionPackRepo.save(pack);
-    return { success: true, message: `Subscription pack "${pack.name}" deactivated` };
+    await this.subscriptionPackRepo.remove(pack);
+    return { success: true, message: `Subscription pack "${pack.name}" deleted` };
+  }
+
+  // ─── Razorpay Accounts CRUD ───────────────────────────────────────────────
+
+  async listRazorpayAccounts() {
+    return this.razorpayAccountRepo.find({ order: { created_at: 'DESC' } });
+  }
+
+  async createRazorpayAccount(data: Partial<RazorpayAccountEntity>) {
+    if (!data.label || !data.key_id || !data.key_secret) {
+      throw new BadRequestException('Missing required account fields (label, key_id, key_secret)');
+    }
+    const account = this.razorpayAccountRepo.create(data);
+    
+    // If it's active, set all other accounts to inactive first
+    if (account.is_active) {
+      await this.razorpayAccountRepo.update({}, { is_active: false });
+    }
+
+    return this.razorpayAccountRepo.save(account);
+  }
+
+  async updateRazorpayAccount(id: string, data: Partial<RazorpayAccountEntity>) {
+    const account = await this.razorpayAccountRepo.findOne({ where: { id } });
+    if (!account) throw new NotFoundException('Razorpay account not found');
+
+    Object.assign(account, data);
+
+    if (data.is_active) {
+      await this.razorpayAccountRepo.update({}, { is_active: false });
+      account.is_active = true;
+    }
+
+    return this.razorpayAccountRepo.save(account);
+  }
+
+  async deleteRazorpayAccount(id: string) {
+    const account = await this.razorpayAccountRepo.findOne({ where: { id } });
+    if (!account) throw new NotFoundException('Razorpay account not found');
+
+    await this.razorpayAccountRepo.remove(account);
+    return { success: true, message: `Razorpay account "${account.label}" deleted` };
+  }
+
+  async activateRazorpayAccount(id: string) {
+    const account = await this.razorpayAccountRepo.findOne({ where: { id } });
+    if (!account) throw new NotFoundException('Razorpay account not found');
+
+    await this.razorpayAccountRepo.update({}, { is_active: false });
+    account.is_active = true;
+    await this.razorpayAccountRepo.save(account);
+
+    return { success: true, message: `Razorpay account "${account.label}" activated` };
   }
 }

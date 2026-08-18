@@ -696,4 +696,49 @@ export class AdminController {
     this.checkAuth(secret);
     return this.adminService.deleteSubscriptionPack(id);
   }
+
+  // ─── Razorpay Accounts Routing ────────────────────────────────────────────
+
+  @Get('razorpay-accounts')
+  async getRazorpayAccounts(@Headers('x-admin-secret') secret: string) {
+    this.checkAuth(secret);
+    return this.adminService.listRazorpayAccounts();
+  }
+
+  @Post('razorpay-accounts')
+  async createRazorpayAccount(
+    @Headers('x-admin-secret') secret: string,
+    @Body() body: any,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.createRazorpayAccount(body);
+  }
+
+  @Put('razorpay-accounts/:id')
+  async updateRazorpayAccount(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+    @Body() body: any,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.updateRazorpayAccount(id, body);
+  }
+
+  @Delete('razorpay-accounts/:id')
+  async deleteRazorpayAccount(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.deleteRazorpayAccount(id);
+  }
+
+  @Post('razorpay-accounts/:id/activate')
+  async activateRazorpayAccount(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.activateRazorpayAccount(id);
+  }
 }

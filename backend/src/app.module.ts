@@ -21,6 +21,7 @@ import { CommentEntity } from './database/entities/comment.entity';
 import { OfferBannerEntity } from './database/entities/offer-banner.entity';
 import { AdminSettingEntity } from './database/entities/admin-setting.entity';
 import { SubscriptionPackEntity } from './database/entities/subscription-pack.entity';
+import { RazorpayAccountEntity } from './database/entities/razorpay-account.entity';
 import { AuthModule } from './auth/auth.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { OrchestratorModule } from './orchestrator/orchestrator.module';
@@ -132,6 +133,7 @@ const LOAD_CHAT_MODULES = WORKLOAD_ROLE === 'all' || WORKLOAD_ROLE === 'chat';
               OfferBannerEntity,
               AdminSettingEntity,
               SubscriptionPackEntity,
+              RazorpayAccountEntity,
             ],
             synchronize: true, // Auto-create tables for development
             ssl:
@@ -174,6 +176,7 @@ const LOAD_CHAT_MODULES = WORKLOAD_ROLE === 'all' || WORKLOAD_ROLE === 'chat';
               OfferBannerEntity,
               AdminSettingEntity,
               SubscriptionPackEntity,
+              RazorpayAccountEntity,
             ],
             synchronize: true,
             extra: pgPoolExtra,
@@ -205,6 +208,7 @@ const LOAD_CHAT_MODULES = WORKLOAD_ROLE === 'all' || WORKLOAD_ROLE === 'chat';
             OfferBannerEntity,
             AdminSettingEntity,
             SubscriptionPackEntity,
+            RazorpayAccountEntity,
           ],
           synchronize: true,
         };

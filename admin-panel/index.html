@@ -1440,24 +1440,32 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
             </div>
 
             <div class="table-card" style="padding:24px;">
-              <h3 style="margin-bottom:12px; display:flex; align-items:center; gap:8px;">💳 Razorpay Payment Gateway</h3>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <h3 style="display:flex; align-items:center; gap:8px;">💳 Razorpay Accounts</h3>
+                <button onclick="openRazorpayAccountModal()" class="btn btn-primary btn-sm">➕ Add Account</button>
+              </div>
               <p style="color:var(--muted); font-size:13px; line-height:1.6; margin-bottom:20px;">
-                Configure your active Razorpay credentials dynamically. These settings override environment variables. Keep keys secure.
+                Register and manage multiple Razorpay account credentials (e.g. Test, Production). The active account is used to process payments.
               </p>
-              <div class="form-group">
-                <label>Razorpay Key ID</label>
-                <input type="text" id="settingsRazorpayKeyIdInput" class="form-control" placeholder="rzp_live_..." style="margin-top:6px; margin-bottom:12px;" />
-              </div>
-              <div class="form-group" style="border-top:1px solid var(--border); padding-top:20px;">
-                <label>Razorpay Key Secret</label>
-                <input type="password" id="settingsRazorpayKeySecretInput" class="form-control" placeholder="••••••••••••••••" style="margin-top:6px; margin-bottom:12px;" />
-              </div>
-              <div class="form-group" style="border-top:1px solid var(--border); padding-top:20px;">
-                <label>Razorpay Webhook Secret</label>
-                <input type="password" id="settingsRazorpayWebhookSecretInput" class="form-control" placeholder="••••••••••••••••" style="margin-top:6px; margin-bottom:16px;" />
-              </div>
-              <div style="display:flex; gap:8px; justify-content:flex-end; border-top:1px solid var(--border); padding-top:20px;">
-                <button onclick="saveRazorpaySettings()" class="btn btn-primary btn-sm">Save Razorpay Settings</button>
+              <div id="razorpayAccountsList" style="margin-bottom:20px;"></div>
+              
+              <div style="border-top:1px solid var(--border); padding-top:20px; margin-top:20px;">
+                <h4 style="font-size:13px; font-weight:700; margin-bottom:10px;">Fallback Settings (Legacy)</h4>
+                <div class="form-group">
+                  <label style="font-size:11px;">Razorpay Key ID</label>
+                  <input type="text" id="settingsRazorpayKeyIdInput" class="form-control" placeholder="rzp_live_..." style="margin-top:4px; margin-bottom:12px;" />
+                </div>
+                <div class="form-group">
+                  <label style="font-size:11px;">Razorpay Key Secret</label>
+                  <input type="password" id="settingsRazorpayKeySecretInput" class="form-control" placeholder="••••••••••••••••" style="margin-top:4px; margin-bottom:12px;" />
+                </div>
+                <div class="form-group">
+                  <label style="font-size:11px;">Razorpay Webhook Secret</label>
+                  <input type="password" id="settingsRazorpayWebhookSecretInput" class="form-control" placeholder="••••••••••••••••" style="margin-top:4px; margin-bottom:16px;" />
+                </div>
+                <div style="display:flex; gap:8px; justify-content:flex-end;">
+                  <button onclick="saveRazorpaySettings()" class="btn btn-secondary btn-sm">Save Fallbacks</button>
+                </div>
               </div>
             </div>
           </div>
@@ -2426,6 +2434,10 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           <div class="form-group"><label>Trial Days</label><input type="number" class="form-control" id="subscriptionPackTrialDays" value="2" /></div>
           <div class="form-group"><label>Daily Message Limit</label><input type="number" class="form-control" id="subscriptionPackLimit" placeholder="e.g. 50" /></div>
         </div>
+        <div class="form-group">
+          <label>Razorpay Plan ID (Optional)</label>
+          <input type="text" class="form-control" id="subscriptionPackRazorpayPlanId" placeholder="plan_... (Leave blank to generate automatically)" />
+        </div>
         <div class="form-row">
           <div class="form-group"><label>Sort Order</label><input type="number" class="form-control" id="subscriptionPackSortOrder" value="0" /></div>
           <div class="form-group">
@@ -2438,6 +2450,44 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       <div class="modal-footer">
         <button onclick="closeModal('subscriptionPackModal')" class="btn btn-secondary">Cancel</button>
         <button onclick="saveSubscriptionPack()" class="btn btn-primary">💾 Save Subscription Pack</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── Razorpay Account Modal ───────────────────────────── -->
+  <div id="razorpayAccountModal" class="modal-overlay">
+    <div class="modal" style="max-width:480px;">
+      <div class="modal-header">
+        <h3 id="razorpayAccountModalTitle">Add Razorpay Account</h3>
+        <button onclick="closeModal('razorpayAccountModal')" class="modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="razorpayAccountFormId" />
+        <div class="form-group">
+          <label>Account Label</label>
+          <input type="text" class="form-control" id="razorpayAccountLabel" placeholder="e.g. Test Account / Production" />
+        </div>
+        <div class="form-group">
+          <label>Key ID</label>
+          <input type="text" class="form-control" id="razorpayAccountKeyId" placeholder="rzp_test_... or rzp_live_..." />
+        </div>
+        <div class="form-group">
+          <label>Key Secret</label>
+          <input type="password" class="form-control" id="razorpayAccountKeySecret" placeholder="Enter key secret" />
+        </div>
+        <div class="form-group">
+          <label>Webhook Secret</label>
+          <input type="password" class="form-control" id="razorpayAccountWebhookSecret" placeholder="Enter webhook secret" />
+        </div>
+        <div class="form-group">
+          <label style="display:flex; align-items:center; gap:8px; text-transform:none; font-size:13px; color:var(--text); margin-top:16px;">
+            <input type="checkbox" id="razorpayAccountIsActive" style="width:auto; margin:0;" /> Set as Active Account
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="closeModal('razorpayAccountModal')" class="btn btn-secondary">Cancel</button>
+        <button onclick="saveRazorpayAccount()" class="btn btn-primary">💾 Save Account</button>
       </div>
     </div>
   </div>
@@ -5079,7 +5129,8 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       await Promise.all([
         loadOpenRouterModel(),
         loadOpenRouterKeys(),
-        loadRazorpaySettings()
+        loadRazorpaySettings(),
+        loadRazorpayAccounts()
       ]);
     }
 
@@ -5209,6 +5260,118 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       }
     }
 
+    // ── Razorpay Accounts CRUD ──────────────────────────────────────────────
+    let allRazorpayAccountsCache = [];
+
+    async function loadRazorpayAccounts() {
+      const container = document.getElementById('razorpayAccountsList');
+      if (!container) return;
+      try {
+        allRazorpayAccountsCache = await apiFetch('/admin/razorpay-accounts');
+        renderRazorpayAccounts();
+      } catch (e) {
+        container.innerHTML = '<div style="color:var(--danger);font-size:13px;padding:8px 0;">⚠️ Failed to load Razorpay accounts</div>';
+      }
+    }
+
+    function renderRazorpayAccounts() {
+      const container = document.getElementById('razorpayAccountsList');
+      if (!container) return;
+      if (allRazorpayAccountsCache.length === 0) {
+        container.innerHTML = '<div style="color:var(--muted);font-size:13px;padding:12px 0;">No profiles configured. Tap "Add Account" to configure your credentials.</div>';
+        return;
+      }
+      container.innerHTML = allRazorpayAccountsCache.map(acc => `
+        <div style="display:flex; flex-direction:column; gap:8px; padding:16px; border:1px solid var(--border); border-radius:12px; margin-bottom:12px; background:var(--card);">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-weight:700; font-size:14px; color:var(--text);">${escapeHtml(acc.label)}</span>
+            <div style="display:flex; gap:8px; align-items:center;">
+              ${acc.is_active 
+                ? '<span class="badge badge-success" style="font-size:11px;">● Active</span>' 
+                : `<button onclick="activateRazorpayAccount('${acc.id}')" class="btn btn-secondary btn-sm" style="font-size:11px; padding:2px 8px;">Activate</button>`
+              }
+              <button onclick="openRazorpayAccountModal('${acc.id}')" class="btn btn-secondary btn-sm" style="padding:2px 6px;">✏️</button>
+              <button onclick="deleteRazorpayAccount('${acc.id}')" class="btn btn-danger btn-sm" style="padding:2px 6px;">🗑</button>
+            </div>
+          </div>
+          <div style="font-size:12px; color:var(--muted); display:flex; flex-direction:column; gap:4px; margin-top:4px;">
+            <div><b>Key ID:</b> <code>${escapeHtml(acc.key_id)}</code></div>
+            <div><b>Webhook Secret:</b> <code>${acc.webhook_secret ? '•••••••••••••••• (Saved)' : '—'}</code></div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function openRazorpayAccountModal(idOrData = null) {
+      const data = (typeof idOrData === 'string')
+        ? allRazorpayAccountsCache.find(acc => acc.id === idOrData)
+        : idOrData;
+      document.getElementById('razorpayAccountFormId').value = data?.id || '';
+      document.getElementById('razorpayAccountModalTitle').innerText = data ? 'Edit Razorpay Account' : 'Add Razorpay Account';
+      setVal('razorpayAccountLabel', data?.label ?? '');
+      setVal('razorpayAccountKeyId', data?.key_id ?? '');
+      
+      const keySecretEl = document.getElementById('razorpayAccountKeySecret');
+      const webhookSecretEl = document.getElementById('razorpayAccountWebhookSecret');
+      keySecretEl.value = '';
+      webhookSecretEl.value = '';
+      keySecretEl.placeholder = data ? '•••••••••••••••• (Saved)' : 'Enter key secret';
+      webhookSecretEl.placeholder = data && data.webhook_secret ? '•••••••••••••••• (Saved)' : 'Enter webhook secret';
+
+      document.getElementById('razorpayAccountIsActive').checked = !!data?.is_active;
+      document.getElementById('razorpayAccountModal').classList.add('active');
+    }
+
+    async function saveRazorpayAccount() {
+      const id = document.getElementById('razorpayAccountFormId').value;
+      const label = getVal('razorpayAccountLabel').trim();
+      const keyId = getVal('razorpayAccountKeyId').trim();
+      const keySecret = getVal('razorpayAccountKeySecret').trim();
+      const webhookSecret = getVal('razorpayAccountWebhookSecret').trim();
+      const isActive = document.getElementById('razorpayAccountIsActive').checked;
+
+      if (!label) { showToast('Account Label is required', true); return; }
+      if (!keyId) { showToast('Key ID is required', true); return; }
+      if (!id && !keySecret) { showToast('Key Secret is required for new accounts', true); return; }
+
+      const payload = {
+        label,
+        key_id: keyId,
+        is_active: isActive,
+      };
+      if (keySecret) payload.key_secret = keySecret;
+      if (webhookSecret) payload.webhook_secret = webhookSecret;
+
+      try {
+        if (id) {
+          await apiFetch(`/admin/razorpay-accounts/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+          showToast('✅ Razorpay account updated');
+        } else {
+          await apiFetch('/admin/razorpay-accounts', { method: 'POST', body: JSON.stringify(payload) });
+          showToast('✅ Razorpay account created');
+        }
+        closeModal('razorpayAccountModal');
+        loadRazorpayAccounts();
+      } catch (e) {}
+    }
+
+    async function deleteRazorpayAccount(id) {
+      if (!confirm('Are you sure you want to delete this Razorpay account?')) return;
+      try {
+        await apiFetch(`/admin/razorpay-accounts/${id}`, { method: 'DELETE' });
+        showToast('Razorpay account deleted');
+        loadRazorpayAccounts();
+      } catch (e) {}
+    }
+
+    async function activateRazorpayAccount(id) {
+      try {
+        await apiFetch(`/admin/razorpay-accounts/${id}/activate`, { method: 'POST' });
+        showToast('✅ Razorpay account activated');
+        loadRazorpayAccounts();
+      } catch (e) {}
+    }
+
     // ── Subscription Packs ──────────────────────────────────────────────────
     let allSubscriptionPacksCache = [];
 
@@ -5256,6 +5419,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       setVal('subscriptionPackPrice', data?.price ?? '');
       setVal('subscriptionPackTrialDays', data?.trial_days ?? '2');
       setVal('subscriptionPackLimit', data?.limit ?? '');
+      setVal('subscriptionPackRazorpayPlanId', data?.razorpay_plan_id ?? '');
       setVal('subscriptionPackSortOrder', data?.sort_order ?? allSubscriptionPacksCache.length);
       document.getElementById('subscriptionPackIsActive').checked = data ? data.is_active !== false : true;
       document.getElementById('subscriptionPackModal').classList.add('active');
@@ -5268,6 +5432,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         price: parseFloat(getVal('subscriptionPackPrice')) || 0,
         trial_days: parseInt(getVal('subscriptionPackTrialDays')) || 0,
         limit: parseInt(getVal('subscriptionPackLimit')) || 0,
+        razorpay_plan_id: getVal('subscriptionPackRazorpayPlanId').trim() || null,
         is_active: document.getElementById('subscriptionPackIsActive').checked,
         sort_order: parseInt(getVal('subscriptionPackSortOrder')) || 0,
       };
@@ -5278,10 +5443,10 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       try {
         if (id) {
           await apiFetch(`/admin/subscription-packs/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
-          showToast('✅ Subscription pack updated & synced with Razorpay');
+          showToast('✅ Subscription pack saved');
         } else {
           await apiFetch('/admin/subscription-packs', { method: 'POST', body: JSON.stringify(payload) });
-          showToast('✅ Subscription pack created & registered on Razorpay');
+          showToast('✅ Subscription pack saved');
         }
         closeModal('subscriptionPackModal');
         loadSubscriptionPacks();
