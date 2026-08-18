@@ -954,7 +954,7 @@ export class GeminiService {
       throw new ServiceUnavailableException('No Gemini API key configured. Add one in the Admin Panel first.');
     }
     const profile = getLanguageProfile(params.language);
-    const systemPrompt = `You are a professional novelist. Given a book theme/prompt, generate a book outline in ${profile.descriptor} containing the book title, synopsis, genres list, and a list of exactly ${params.chaptersCount || 5} chapters (each with chapter_number, title, and synopsis).`;
+    const systemPrompt = `You are a professional novelist. Given a book theme/prompt, generate a book outline in ${profile.descriptor} containing the book title, synopsis, genres list, and a list of exactly ${params.chaptersCount || 5} chapters (each with chapter_number, title, and synopsis). The story arc must span all ${params.chaptersCount || 5} chapters, and the narrative must progress in a flow such that the plot reaches a complete, satisfying final conclusion/ending exactly in the last chapter (chapter ${params.chaptersCount || 5}). It should not feel open-ended or cut short.`;
     
     let userPrompt = `Generate a book outline for: "${params.prompt.trim()}"`;
     if (params.tone) {

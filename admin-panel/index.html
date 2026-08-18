@@ -1580,6 +1580,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
                 <option value="hinglish">Hinglish</option>
                 <option value="hindi">Hindi</option>
                 <option value="english">English</option>
+                <option value="kannada">Kannada</option>
               </select>
             </div>
             <div class="form-group" style="flex: 1;">
@@ -1664,8 +1665,15 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
             <input type="text" id="bookGenres" class="form-control">
           </div>
           <div class="form-group" style="flex: 1;">
-            <label class="form-label">Cover Image URL</label>
-            <input type="text" id="bookCoverUrl" class="form-control">
+            <label class="form-label">Cover Image (Vertical Cover - 2:3)</label>
+            <div class="img-upload">
+              <div class="img-upload-preview-wrap" id="bookCoverUrl_previewWrap">
+                <span class="placeholder">No image</span>
+              </div>
+              <input type="file" accept="image/*" onchange="handleImageUpload(event, 'bookCoverUrl')" />
+              <div class="img-upload-status" id="bookCoverUrl_status"></div>
+              <input type="hidden" id="bookCoverUrl" />
+            </div>
           </div>
         </div>
         <div class="form-row" style="display: flex; gap: 16px; margin-top: 12px;">
@@ -1681,12 +1689,26 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         
         <div class="form-row" style="display: flex; gap: 16px; margin-top: 12px;">
           <div class="form-group" style="flex: 1;">
-            <label class="form-label">Background Image URL</label>
-            <input type="text" id="bookBackgroundUrl" class="form-control">
+            <label class="form-label">Background Image (Full-size overlay - 9:16)</label>
+            <div class="img-upload">
+              <div class="img-upload-preview-wrap" id="bookBackgroundUrl_previewWrap">
+                <span class="placeholder">No image</span>
+              </div>
+              <input type="file" accept="image/*" onchange="handleImageUpload(event, 'bookBackgroundUrl')" />
+              <div class="img-upload-status" id="bookBackgroundUrl_status"></div>
+              <input type="hidden" id="bookBackgroundUrl" />
+            </div>
           </div>
           <div class="form-group" style="flex: 1;">
-            <label class="form-label">Square Icon URL</label>
-            <input type="text" id="bookSquareUrl" class="form-control">
+            <label class="form-label">Square Icon Image (Thumbnail - 1:1)</label>
+            <div class="img-upload">
+              <div class="img-upload-preview-wrap" id="bookSquareUrl_previewWrap">
+                <span class="placeholder">No image</span>
+              </div>
+              <input type="file" accept="image/*" onchange="handleImageUpload(event, 'bookSquareUrl')" />
+              <div class="img-upload-status" id="bookSquareUrl_status"></div>
+              <input type="hidden" id="bookSquareUrl" />
+            </div>
           </div>
         </div>
         <div class="form-row" style="display: flex; gap: 16px; margin-top: 12px;">
@@ -1708,7 +1730,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         <!-- Chapters List inside Details Modal -->
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
           <h4 style="font-weight: 700; font-size: 15px;">Chapters</h4>
-          <button onclick="openChapterModal(null)" class="btn btn-secondary btn-sm">➕ Add Chapter</button>
+          <button onclick="openChapterModal(null)" class="btn btn-secondary btn-sm" id="btnBookAddChapter">➕ Add Chapter</button>
         </div>
         <div id="bookChaptersList" class="story-grid" style="grid-template-columns: 1fr; gap: 10px;">
           <div class="empty-state" style="padding: 16px;"><div style="font-size:12px; color:var(--muted);">No chapters in this book yet</div></div>
@@ -1737,8 +1759,15 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           </div>
         </div>
         <div class="form-group" style="margin-top: 12px;">
-          <label class="form-label">Illustration Image URL (Optional)</label>
-          <input type="text" id="chapterIllustrationUrl" class="form-control" placeholder="https://example.com/illustration.jpg">
+          <label class="form-label">Illustration Image (Landscape - 16:9) (Optional)</label>
+          <div class="img-upload">
+            <div class="img-upload-preview-wrap" id="chapterIllustrationUrl_previewWrap">
+              <span class="placeholder">No image</span>
+            </div>
+            <input type="file" accept="image/*" onchange="handleImageUpload(event, 'chapterIllustrationUrl')" />
+            <div class="img-upload-status" id="chapterIllustrationUrl_status"></div>
+            <input type="hidden" id="chapterIllustrationUrl" />
+          </div>
         </div>
         <div class="form-group" style="margin-top: 12px;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
@@ -2565,7 +2594,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         <input type="hidden" id="genreFormId" />
         <div class="form-group"><label>Name</label><input type="text" class="form-control" id="genreName" placeholder="Romance" /></div>
         <div class="form-group">
-          <label>Icon</label>
+          <label>Icon (Square - 1:1)</label>
           <div class="hint" style="margin-bottom:6px;">Small square icon shown in the chip. Recommended size: 128 × 128px</div>
           <div class="img-upload">
             <div class="img-upload-preview-wrap" id="genreIcon_previewWrap"><span class="placeholder">No image</span></div>
@@ -2723,8 +2752,8 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           <div class="form-group"><label>Original Price (₹)</label><input type="number" step="1" class="form-control" id="offerOriginalPrice" placeholder="Optional" /></div>
         </div>
         <div class="form-group">
-          <label>Image</label>
-          <div class="hint" style="margin-bottom:6px;">Shown on the offer card in the Wallet / Store screen.</div>
+          <label>Image (Square - 1:1)</label>
+          <div class="hint" style="margin-bottom:6px;">Shown on the offer card in the Wallet / Store screen. Recommended size: 256 × 256px</div>
           <div class="img-upload">
             <div class="img-upload-preview-wrap" id="offerImage_previewWrap"><span class="placeholder">No image</span></div>
             <input type="file" accept="image/*" onchange="handleImageUpload(event, 'offerImage')" />
@@ -5896,6 +5925,18 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       document.getElementById('bookEditId').value = id || '';
       document.getElementById('bookModalTitle').innerText = id ? 'Edit Book Details' : 'Create Book';
       
+      // Conditionally show/hide the Add Chapter button based on whether it is an existing book
+      const addChBtn = document.getElementById('btnBookAddChapter');
+      if (addChBtn) {
+        addChBtn.style.display = id ? 'none' : 'block';
+      }
+
+      // Reset image upload status displays
+      ['bookCoverUrl_status', 'bookBackgroundUrl_status', 'bookSquareUrl_status'].forEach(statusId => {
+        const el = document.getElementById(statusId);
+        if (el) el.innerHTML = '';
+      });
+
       if (!id) {
         setVal('bookTitle', '');
         setVal('bookSynopsis', '');
@@ -5906,6 +5947,11 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setVal('bookViews', '0');
         setVal('bookAuthor', 'AI Generated');
         setVal('bookRating', '5.0');
+        
+        setImagePreview(document.getElementById('bookCoverUrl_previewWrap'), '');
+        setImagePreview(document.getElementById('bookBackgroundUrl_previewWrap'), '');
+        setImagePreview(document.getElementById('bookSquareUrl_previewWrap'), '');
+
         document.getElementById('bookChaptersList').innerHTML = '<div class="empty-state" style="padding: 16px;"><div style="font-size:12px; color:var(--muted);">Save the book details first to add chapters</div></div>';
         openModal('bookModal');
         return;
@@ -5922,6 +5968,10 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setVal('bookViews', currentBookDetail.views ?? '0');
         setVal('bookAuthor', currentBookDetail.author ?? 'AI Generated');
         setVal('bookRating', currentBookDetail.rating ?? '5.0');
+
+        setImagePreview(document.getElementById('bookCoverUrl_previewWrap'), currentBookDetail.cover_url ?? '');
+        setImagePreview(document.getElementById('bookBackgroundUrl_previewWrap'), currentBookDetail.background_url ?? '');
+        setImagePreview(document.getElementById('bookSquareUrl_previewWrap'), currentBookDetail.square_url ?? '');
         
         renderBookChapters();
         openModal('bookModal');
@@ -6007,6 +6057,10 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       document.getElementById('chapterEditId').value = id || '';
       document.getElementById('chapterModalTitle').innerText = id ? 'Edit Chapter Content' : 'Add Chapter';
 
+      // Reset image upload status display
+      const statusEl = document.getElementById('chapterIllustrationUrl_status');
+      if (statusEl) statusEl.innerHTML = '';
+
       if (!id) {
         // Calculate next chapter number
         const nextNum = (currentBookDetail.chapters || []).reduce((max, ch) => Math.max(max, ch.chapter_number), 0) + 1;
@@ -6014,6 +6068,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setVal('chapterNumber', nextNum);
         setVal('chapterIllustrationUrl', '');
         setVal('chapterContent', '');
+        setImagePreview(document.getElementById('chapterIllustrationUrl_previewWrap'), '');
         openModal('chapterModal');
         return;
       }
@@ -6025,6 +6080,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       setVal('chapterNumber', ch.chapter_number ?? 1);
       setVal('chapterIllustrationUrl', ch.illustration_url ?? '');
       setVal('chapterContent', ch.content ?? '');
+      setImagePreview(document.getElementById('chapterIllustrationUrl_previewWrap'), ch.illustration_url ?? '');
       openModal('chapterModal');
     }
 

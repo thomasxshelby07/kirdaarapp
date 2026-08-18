@@ -108,7 +108,6 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
       _currentChapter = fullChapter;
       _isLoading = false;
     });
-
     // Wait a brief frame, then scroll to saved position if starting on initial chapter
     if (_currentChapterNumber == widget.initialChapterNumber && widget.book.scrollPosition > 0.0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {

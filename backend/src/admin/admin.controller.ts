@@ -81,7 +81,7 @@ export class GenerateAiBookDto {
   @IsString()
   prompt: string;
 
-  @IsEnum(['hinglish', 'hindi', 'english'])
+  @IsEnum(['hinglish', 'hindi', 'english', 'kannada'])
   @IsOptional()
   language?: string;
 

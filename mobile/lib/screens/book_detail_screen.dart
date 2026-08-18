@@ -43,6 +43,11 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     }
   }
 
+  String _formatViews(int views) {
+    if (views >= 1000) return '${(views / 1000).toStringAsFixed(1)}K reads';
+    return '$views reads';
+  }
+
   @override
   Widget build(BuildContext context) {
     final library = Provider.of<LibraryProvider>(context);
@@ -371,12 +376,10 @@ class _ChapterListTile extends StatelessWidget {
       ),
     );
   }
-
-  String _formatViews(int views) {
-    if (views >= 1000) return '${(views / 1000).toStringAsFixed(1)}K reads';
-    return '$views reads';
-  }
 }
+
+
+
 extension on Row {
   Row get gap => this; // Dummy spacer helper extension since we don't have built-in gap on row
 }
