@@ -600,9 +600,11 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
                           child: _LimitedOfferCard(
                             offer: entry.value,
                             isPurchasing: _purchasingId == entry.value.id,
-                            onBuy: () => _purchase(
+                            onBuy: () => _showPaymentMethodSelector(
                               offerId: entry.value.id,
                               coins: entry.value.coins,
+                              price: entry.value.price,
+                              title: entry.value.title ?? 'Limited Offer',
                             ),
                           ),
                         ),
@@ -639,9 +641,11 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
                         return _CoinPackBox(
                           pack: pack,
                           isPurchasing: _purchasingId == pack.id,
-                          onBuy: () => _purchase(
+                          onBuy: () => _showPaymentMethodSelector(
                             packId: pack.id,
                             coins: pack.coins,
+                            price: pack.price,
+                            title: '${pack.coins} Coins Pack',
                           ),
                         );
                       },
