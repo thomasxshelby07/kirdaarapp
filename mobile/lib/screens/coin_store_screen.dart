@@ -811,7 +811,7 @@ class _LimitedOfferCard extends StatelessWidget {
                       onPressed: isPurchasing ? null : onBuy,
                       child: isPurchasing
                           ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
-                          : Text('₹${offer.price.toStringAsFixed(0)}', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w950, fontSize: 13.5)),
+                          : Text('₹${offer.price.toStringAsFixed(0)}', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 13.5)),
                     ),
                   ),
                 ],
@@ -1281,7 +1281,7 @@ class _SubscriptionPlanCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Row(
-            baseline: TextBaseline.alphabetic,
+            textBaseline: TextBaseline.alphabetic,
             crossAxisAlignment: CrossAxisAlignment.baseline,
             children: [
               Text(
@@ -1471,7 +1471,7 @@ class _CoinPackBox extends StatelessWidget {
                   onPressed: isPurchasing ? null : onBuy,
                   child: isPurchasing
                       ? const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 1.5))
-                      : Text('₹${pack.price.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w950, fontSize: 12.5)),
+                      : Text('₹${pack.price.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5)),
                 ),
               ),
             ],
@@ -1502,7 +1502,7 @@ class _CoinPackBox extends StatelessWidget {
                     : '${_discountPercent ?? 50}% BONUS',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.black, fontSize: 7.5, fontWeight: FontWeight.w950, letterSpacing: 0.3),
+                style: const TextStyle(color: Colors.black, fontSize: 7.5, fontWeight: FontWeight.w900, letterSpacing: 0.3),
               ),
             ),
           ),
