@@ -251,7 +251,7 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
       if (_pendingSubscriptionId != null) {
         final res = await ApiService.verifyRazorpaySubscription(
           token,
-          razorpaySubscriptionId: response.subscriptionId ?? _pendingSubscriptionId!,
+          razorpaySubscriptionId: _pendingSubscriptionId!,
           razorpayPaymentId: response.paymentId ?? '',
           razorpaySignature: response.signature ?? '',
         );

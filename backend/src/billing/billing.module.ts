@@ -28,6 +28,6 @@ import { RazorpayService } from './razorpay.service';
   ],
   controllers: [BillingController, RazorpayWebhookController],
   providers: [BillingService, RazorpayService],
-  exports: [BillingService],
+  exports: [BillingService, RazorpayService],
 })
 export class BillingModule {}

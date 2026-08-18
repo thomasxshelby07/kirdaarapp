@@ -18,6 +18,7 @@ import '../services/api_service.dart';
 import 'challenge_mode_result_screen.dart';
 import 'coin_store_screen.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
+import '../utils/page_transitions.dart';
 
 // Independent from chat_screen.dart on purpose — its own layout for its
 // own game mode, not a shared widget tree with `if (isChallenge)` branches.
@@ -359,7 +360,16 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> with SingleTi
                                 child: Text(provider.errorMessage!, style: const TextStyle(color: AppTheme.danger, fontSize: 12)),
                               ),
                             if (provider.completionResult == 'active' && !provider.isSpamLocked && !provider.isGenerating)
-                              _InlineOptionsCard(provider: provider, onSend: _scrollToBottom),
+                              _InlineOptionsCard(
+                                provider: provider,
+                                onSend: _scrollToBottom,
+                                onSelectOption: (text) {
+                                  setState(() {
+                                    _lastSentText = text;
+                                  });
+                                  provider.sendMessage(text, useCoinsBypass: _useCoinsBypass);
+                                },
+                              ),
                           ],
                         ),
                 ),
@@ -586,7 +596,7 @@ class _ChallengeChatScreenState extends State<ChallengeChatScreen> with SingleTi
       if (_pendingSubscriptionId != null) {
         await ApiService.verifyRazorpaySubscription(
           token,
-          razorpaySubscriptionId: response.subscriptionId ?? _pendingSubscriptionId!,
+          razorpaySubscriptionId: _pendingSubscriptionId!,
           razorpayPaymentId: response.paymentId ?? '',
           razorpaySignature: response.signature ?? '',
         );
@@ -1347,8 +1357,13 @@ class _TypingDotsState extends State<_TypingDots> with SingleTickerProviderState
 class _InlineOptionsCard extends StatelessWidget {
   final ChallengeProvider provider;
   final VoidCallback onSend;
+  final Function(String) onSelectOption;
 
-  const _InlineOptionsCard({required this.provider, required this.onSend});
+  const _InlineOptionsCard({
+    required this.provider,
+    required this.onSend,
+    required this.onSelectOption,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1437,10 +1452,7 @@ class _InlineOptionsCard extends StatelessWidget {
                 onTap: provider.isGenerating
                     ? null
                     : () {
-                        setState(() {
-                          _lastSentText = text;
-                        });
-                        provider.sendMessage(text, useCoinsBypass: _useCoinsBypass);
+                        onSelectOption(text);
                         onSend();
                       },
                 child: ClipRRect(

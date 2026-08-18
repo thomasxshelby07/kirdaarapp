@@ -2032,7 +2032,7 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
       if (_pendingSubscriptionId != null) {
         await ApiService.verifyRazorpaySubscription(
           token,
-          razorpaySubscriptionId: response.subscriptionId ?? _pendingSubscriptionId!,
+          razorpaySubscriptionId: _pendingSubscriptionId!,
           razorpayPaymentId: response.paymentId ?? '',
           razorpaySignature: response.signature ?? '',
         );

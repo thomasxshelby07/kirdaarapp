@@ -19,9 +19,11 @@ import { AdminSettingEntity } from '../database/entities/admin-setting.entity';
 import { SubscriptionPackEntity } from '../database/entities/subscription-pack.entity';
 import { RedisModule } from '../redis/redis.module';
 import { GeminiService } from './gemini.service';
+import { BillingModule } from '../billing/billing.module';
 
 @Module({
   imports: [
+    BillingModule,
     TypeOrmModule.forFeature([
       StoryEntity,
       CharacterEntity,
