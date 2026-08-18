@@ -1587,6 +1587,37 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
               <input type="number" id="aiBookChaptersCount" class="form-control" value="5" min="1" max="15">
             </div>
           </div>
+          <div class="form-row" style="display: flex; gap: 16px; margin-top: 12px;">
+            <div class="form-group" style="flex: 1;">
+              <label class="form-label">Tone & Mood</label>
+              <select id="aiBookTone" class="form-control">
+                <option value="">Default Novelist Style</option>
+                <option value="Suspenseful & Mysterious">Suspenseful & Mysterious</option>
+                <option value="Dark & Thrilling">Dark & Thrilling</option>
+                <option value="Romantic & Emotional">Romantic & Emotional</option>
+                <option value="Lighthearted & Cozy">Lighthearted & Cozy</option>
+                <option value="Epic & Adventurous">Epic & Adventurous</option>
+                <option value="Witty & Comic">Witty & Comic</option>
+              </select>
+            </div>
+            <div class="form-group" style="flex: 1;">
+              <label class="form-label">Target Audience</label>
+              <select id="aiBookTargetAudience" class="form-control">
+                <option value="">General</option>
+                <option value="Young Adult">Young Adult</option>
+                <option value="Adult">Adult</option>
+                <option value="All Ages">All Ages</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group" style="margin-top: 12px;">
+            <label class="form-label">Key Characters (Optional)</label>
+            <input type="text" id="aiBookCharacters" class="form-control" placeholder="e.g. Detective Vikram (cynical, smart), Maya (mysterious librarian)">
+          </div>
+          <div class="form-group" style="margin-top: 12px;">
+            <label class="form-label">Key Plot Points / Twists (Optional)</label>
+            <input type="text" id="aiBookPlotPoints" class="form-control" placeholder="e.g. Maya is Vikram's long-lost sister; the book contains a hidden map">
+          </div>
           <div class="form-group" style="margin-top: 12px;">
             <label class="form-label">Genres (Comma separated)</label>
             <input type="text" id="aiBookGenres" class="form-control" placeholder="Mystery, Thriller, Suspense">
@@ -5269,6 +5300,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
     }
 
     // ── Utilities ──────────────────────────────────────────────────────────
+    function openModal(id) { document.getElementById(id).classList.add('active'); }
     function closeModal(id) { document.getElementById(id).classList.remove('active'); }
     function getVal(id) { return (document.getElementById(id)?.value || '').trim(); }
     function setVal(id, val) { const el = document.getElementById(id); if (el) el.value = val ?? ''; }
@@ -5676,6 +5708,10 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       document.getElementById('aiBookGenres').value = 'Mystery, Thriller';
       document.getElementById('aiBookLanguage').value = 'hinglish';
       document.getElementById('aiBookChaptersCount').value = '5';
+      document.getElementById('aiBookTone').value = '';
+      document.getElementById('aiBookTargetAudience').value = '';
+      document.getElementById('aiBookCharacters').value = '';
+      document.getElementById('aiBookPlotPoints').value = '';
       document.getElementById('aiBookForm').style.display = 'block';
       document.getElementById('aiBookOutlineContainer').style.display = 'none';
       tempGeneratedBook = null;
@@ -5688,6 +5724,10 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       const language = document.getElementById('aiBookLanguage').value;
       const count = parseInt(document.getElementById('aiBookChaptersCount').value) || 5;
       const genresStr = document.getElementById('aiBookGenres').value.trim();
+      const tone = document.getElementById('aiBookTone').value;
+      const targetAudience = document.getElementById('aiBookTargetAudience').value;
+      const customCharacters = document.getElementById('aiBookCharacters').value.trim();
+      const plotPoints = document.getElementById('aiBookPlotPoints').value.trim();
 
       if (!prompt) { showToast('Please enter a book concept prompt', true); return; }
       
@@ -5699,13 +5739,21 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       try {
         const res = await apiFetch('/admin/ai/generate-book-outline', {
           method: 'POST',
-          body: JSON.stringify({ prompt, language })
+          body: JSON.stringify({ 
+            prompt, 
+            language,
+            chaptersCount: count,
+            tone,
+            targetAudience,
+            customCharacters,
+            plotPoints
+          })
         });
         
         tempGeneratedBook = {
           title: res.title,
           synopsis: res.synopsis,
-          genres: genresStr.split(',').map(g => g.trim()).filter(Boolean),
+          genres: genresStr ? genresStr.split(',').map(g => g.trim()).filter(Boolean) : (res.genres || []),
           language,
           chapters: res.chapters || []
         };

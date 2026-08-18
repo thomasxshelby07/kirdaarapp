@@ -84,6 +84,26 @@ export class GenerateAiBookDto {
   @IsEnum(['hinglish', 'hindi', 'english'])
   @IsOptional()
   language?: string;
+
+  @IsInt()
+  @IsOptional()
+  chaptersCount?: number;
+
+  @IsString()
+  @IsOptional()
+  tone?: string;
+
+  @IsString()
+  @IsOptional()
+  targetAudience?: string;
+
+  @IsString()
+  @IsOptional()
+  customCharacters?: string;
+
+  @IsString()
+  @IsOptional()
+  plotPoints?: string;
 }
 
 export class GenerateAiChapterDto {
@@ -855,6 +875,11 @@ export class AdminController {
     return this.geminiService.generateBookOutline({
       prompt: body.prompt,
       language: body.language || 'hinglish',
+      chaptersCount: body.chaptersCount,
+      tone: body.tone,
+      targetAudience: body.targetAudience,
+      customCharacters: body.customCharacters,
+      plotPoints: body.plotPoints,
     });
   }
 

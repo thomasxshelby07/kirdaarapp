@@ -117,7 +117,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ),
               ),
               title: const Text(
-                'AI Library',
+                'Stories Books',
                 style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900),
               ),
               centerTitle: false,

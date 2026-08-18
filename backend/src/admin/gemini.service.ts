@@ -940,21 +940,43 @@ export class GeminiService {
     };
   }
 
-  async generateBookOutline(params: { prompt: string; language?: string }): Promise<any> {
+  async generateBookOutline(params: {
+    prompt: string;
+    language?: string;
+    chaptersCount?: number;
+    tone?: string;
+    targetAudience?: string;
+    customCharacters?: string;
+    plotPoints?: string;
+  }): Promise<any> {
     const apiKey = await this.getApiKey();
     if (!apiKey) {
       throw new ServiceUnavailableException('No Gemini API key configured. Add one in the Admin Panel first.');
     }
     const profile = getLanguageProfile(params.language);
-    const systemPrompt = `You are a professional novelist. Given a book theme/prompt, generate a book outline in ${profile.descriptor} containing the book title, synopsis, genres list, and a list of chapters (each with chapter_number, title, and synopsis).`;
-    const userPrompt = `Generate a book outline for: "${params.prompt.trim()}"`;
+    const systemPrompt = `You are a professional novelist. Given a book theme/prompt, generate a book outline in ${profile.descriptor} containing the book title, synopsis, genres list, and a list of exactly ${params.chaptersCount || 5} chapters (each with chapter_number, title, and synopsis).`;
+    
+    let userPrompt = `Generate a book outline for: "${params.prompt.trim()}"`;
+    if (params.tone) {
+      userPrompt += `\nTone/Mood: ${params.tone}`;
+    }
+    if (params.targetAudience) {
+      userPrompt += `\nTarget Audience: ${params.targetAudience}`;
+    }
+    if (params.customCharacters) {
+      userPrompt += `\nInclude these key characters: ${params.customCharacters}`;
+    }
+    if (params.plotPoints) {
+      userPrompt += `\nInclude these key plot points or twists: ${params.plotPoints}`;
+    }
+
     const body = {
       contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
       systemInstruction: { parts: [{ text: systemPrompt }] },
       generationConfig: {
         responseMimeType: 'application/json',
         responseSchema: BOOK_OUTLINE_SCHEMA,
-        temperature: 0.7,
+        temperature: 0.75,
       },
     };
     const res = await fetch(
