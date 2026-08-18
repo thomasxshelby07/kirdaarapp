@@ -97,8 +97,15 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
       orElse: () => fullBook!.chapters.first,
     );
 
+    final fullChapter = await bookProvider.fetchChapter(auth, widget.book.id, _currentChapterNumber);
+
+    if (fullChapter == null || !mounted) {
+      setState(() => _isLoading = false);
+      return;
+    }
+
     setState(() {
-      _currentChapter = chapterMeta;
+      _currentChapter = fullChapter;
       _isLoading = false;
     });
 
@@ -188,117 +195,140 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
           ),
         ],
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: AppTheme.primary))
-          : _currentChapter == null
-              ? Center(
-                  child: Text(
-                    'Chapter content not available.',
-                    style: TextStyle(color: textColor.withOpacity(0.5)),
-                  ),
-                )
-              : SafeArea(
-                  child: ListView(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
-                    children: [
-                      // Illustration header
-                      if (_currentChapter!.illustrationUrl != null &&
-                          _currentChapter!.illustrationUrl!.isNotEmpty) ...[
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
-                          child: CachedNetworkImage(
-                            imageUrl: _currentChapter!.illustrationUrl!,
-                            height: 200,
-                            width: double.infinity,
-                            fit: BoxFit.cover,
-                            placeholder: (context, url) => Container(
-                              height: 200,
-                              color: isDark ? Colors.white.withOpacity(0.03) : Colors.black.withOpacity(0.03),
-                              child: const Center(child: CircularProgressIndicator()),
+      body: Stack(
+        children: [
+          if (widget.book.backgroundUrl != null && widget.book.backgroundUrl!.isNotEmpty)
+            Positioned.fill(
+              child: Opacity(
+                opacity: isDark ? 0.15 : 0.08,
+                child: CachedNetworkImage(
+                  imageUrl: widget.book.backgroundUrl!,
+                  fit: BoxFit.cover,
+                  errorWidget: (context, url, error) => const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          _isLoading
+              ? const Center(child: CircularProgressIndicator(color: AppTheme.primary))
+              : _currentChapter == null
+                  ? Center(
+                      child: Text(
+                        'Chapter content not available.',
+                        style: TextStyle(color: textColor.withOpacity(0.5)),
+                      ),
+                    )
+                  : SafeArea(
+                      child: ListView(
+                        controller: _scrollController,
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
+                        children: [
+                          // Illustration header
+                          if (_currentChapter!.illustrationUrl != null &&
+                              _currentChapter!.illustrationUrl!.isNotEmpty) ...[
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
+                              child: CachedNetworkImage(
+                                imageUrl: _currentChapter!.illustrationUrl!,
+                                height: 200,
+                                width: double.infinity,
+                                fit: BoxFit.cover,
+                                placeholder: (context, url) => Container(
+                                  height: 200,
+                                  color: isDark ? Colors.white.withOpacity(0.03) : Colors.black.withOpacity(0.03),
+                                  child: const Center(child: CircularProgressIndicator()),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                          ],
+
+                          // Chapter Header
+                          Text(
+                            'Chapter ${_currentChapter!.chapterNumber}',
+                            style: TextStyle(
+                              color: isDark ? AppTheme.primary : AppTheme.secondary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.0,
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 24),
-                      ],
+                          const SizedBox(height: 6),
+                          Text(
+                            _currentChapter!.title,
+                            style: TextStyle(
+                              color: isDark ? Colors.white : Colors.black,
+                              fontSize: 24,
+                              fontWeight: FontWeight.w900,
+                              height: 1.2,
+                            ),
+                          ),
+                          const SizedBox(height: 24),
 
-                      // Chapter Header
-                      Text(
-                        'Chapter ${_currentChapter!.chapterNumber}',
-                        style: TextStyle(
-                          color: isDark ? AppTheme.primary : AppTheme.secondary,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.0,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        _currentChapter!.title,
-                        style: TextStyle(
-                          color: isDark ? Colors.white : Colors.black,
-                          fontSize: 24,
-                          fontWeight: FontWeight.w900,
-                          height: 1.2,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
+                          // Chapter Content Text (formatted paragraphs)
+                          ..._currentChapter!.content
+                              .split('\n')
+                              .map((p) => p.trim())
+                              .where((p) => p.isNotEmpty)
+                              .map((para) => Padding(
+                                    padding: const EdgeInsets.only(bottom: 16.0),
+                                    child: Text(
+                                      para,
+                                      style: TextStyle(
+                                        color: textColor,
+                                        fontSize: _fontSize,
+                                        height: 1.65,
+                                        fontFamily: 'Outfit',
+                                        fontWeight: FontWeight.w400,
+                                      ),
+                                    ),
+                                  ))
+                              .toList(),
+                          const SizedBox(height: 32),
 
-                      // Chapter Content Text
-                      Text(
-                        _currentChapter!.content,
-                        style: TextStyle(
-                          color: textColor,
-                          fontSize: _fontSize,
-                          height: 1.65,
-                          fontFamily: 'Outfit',
-                          fontWeight: FontWeight.w400,
-                        ),
-                      ),
-                      const SizedBox(height: 48),
+                          // Chapter navigation row
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              if (_currentChapterNumber > 1)
+                                ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: isDark ? Colors.white.withOpacity(0.06) : Colors.black.withOpacity(0.04),
+                                    foregroundColor: isDark ? Colors.white : Colors.black87,
+                                    elevation: 0,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  onPressed: () => _changeChapter(_currentChapterNumber - 1),
+                                  child: const Text('← Prev Chapter'),
+                                )
+                              else
+                                const SizedBox.shrink(),
 
-                      // Chapter navigation row
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          if (_currentChapterNumber > 1)
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: isDark ? Colors.white.withOpacity(0.06) : Colors.black.withOpacity(0.04),
-                                foregroundColor: isDark ? Colors.white : Colors.black87,
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                              onPressed: () => _changeChapter(_currentChapterNumber - 1),
-                              child: const Text('← Prev Chapter'),
-                            )
-                          else
-                            const SizedBox.shrink(),
-
-                          // Next Chapter
-                          if (widget.book.chapters.isNotEmpty &&
-                              _currentChapterNumber < widget.book.chapters.length)
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppTheme.primary,
-                                foregroundColor: Colors.black,
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                              onPressed: () => _changeChapter(_currentChapterNumber + 1),
-                              child: const Text('Next Chapter →', style: TextStyle(fontWeight: FontWeight.w800)),
-                            )
-                          else
-                            const SizedBox.shrink(),
+                              // Next Chapter
+                              if (widget.book.chapters.isNotEmpty &&
+                                  _currentChapterNumber < widget.book.chapters.length)
+                                ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppTheme.primary,
+                                    foregroundColor: Colors.black,
+                                    elevation: 0,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  onPressed: () => _changeChapter(_currentChapterNumber + 1),
+                                  child: const Text('Next Chapter →', style: TextStyle(fontWeight: FontWeight.w800)),
+                                )
+                              else
+                                const SizedBox.shrink(),
+                            ],
+                          ),
                         ],
                       ),
-                    ],
-                  ),
-                ),
+                    ),
+        ],
+      ),
     );
   }
 

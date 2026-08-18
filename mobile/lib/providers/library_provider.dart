@@ -66,6 +66,19 @@ class LibraryProvider with ChangeNotifier {
     }
   }
 
+  Future<Chapter?> fetchChapter(AuthProvider auth, String bookId, int chapterNumber) async {
+    final token = await auth.getValidAccessToken();
+    if (token == null) return null;
+
+    try {
+      final res = await ApiService.getChapterContent(token, bookId, chapterNumber);
+      return Chapter.fromJson(res);
+    } catch (e) {
+      debugPrint('Error fetching chapter content: $e');
+      return null;
+    }
+  }
+
   Future<void> toggleSaveBook(AuthProvider auth, Book book) async {
     final token = await auth.getValidAccessToken();
     if (token == null) return;

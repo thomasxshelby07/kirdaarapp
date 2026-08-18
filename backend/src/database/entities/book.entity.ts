@@ -26,6 +26,15 @@ export class BookEntity {
   @Column({ type: 'text', nullable: true })
   cover_url?: string;
 
+  @Column({ type: 'text', nullable: true })
+  background_url?: string;
+
+  @Column({ type: 'text', nullable: true })
+  square_url?: string;
+
+  @Column({ type: 'int', default: 0 })
+  views: number;
+
   @Column({ type: 'decimal', precision: 3, scale: 2, default: 5.0 })
   rating: number;
 

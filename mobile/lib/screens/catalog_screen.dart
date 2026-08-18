@@ -448,34 +448,69 @@ class _CatalogScreenState extends State<CatalogScreen> with WidgetsBindingObserv
                       unselectedFontSize: 10.5,
                       selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.1),
                       unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500),
-                      selectedIconTheme: const IconThemeData(size: 25),
-                      unselectedIconTheme: const IconThemeData(size: 23),
+                      selectedIconTheme: const IconThemeData(size: 26),
+                      unselectedIconTheme: const IconThemeData(size: 24),
                       type: BottomNavigationBarType.fixed,
                       elevation: 0,
-                      items: const [
+                      items: [
                         BottomNavigationBarItem(
-                          icon: Icon(Icons.home_outlined),
-                          activeIcon: Icon(Icons.home_rounded),
+                          icon: const Icon(Icons.home_outlined),
+                          activeIcon: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.home_rounded, color: AppTheme.primary, size: 26),
+                              const SizedBox(height: 3),
+                              Container(width: 4, height: 4, decoration: const BoxDecoration(color: AppTheme.primary, shape: BoxShape.circle)),
+                            ],
+                          ),
                           label: 'Home',
                         ),
                         BottomNavigationBarItem(
-                          icon: Icon(Icons.search_rounded),
-                          activeIcon: Icon(Icons.search_rounded),
+                          icon: const Icon(Icons.search_rounded),
+                          activeIcon: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.search_rounded, color: AppTheme.primary, size: 26),
+                              const SizedBox(height: 3),
+                              Container(width: 4, height: 4, decoration: const BoxDecoration(color: AppTheme.primary, shape: BoxShape.circle)),
+                            ],
+                          ),
                           label: 'Search',
                         ),
                         BottomNavigationBarItem(
-                          icon: Icon(Icons.auto_stories_outlined),
-                          activeIcon: Icon(Icons.auto_stories_rounded),
-                          label: 'Books',
+                          icon: const Icon(Icons.auto_stories_outlined),
+                          activeIcon: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.auto_stories_rounded, color: AppTheme.primary, size: 26),
+                              const SizedBox(height: 3),
+                              Container(width: 4, height: 4, decoration: const BoxDecoration(color: AppTheme.primary, shape: BoxShape.circle)),
+                            ],
+                          ),
+                          label: 'Kirdaar',
                         ),
                         BottomNavigationBarItem(
-                          icon: Icon(Icons.chat_bubble_outline_rounded),
-                          activeIcon: Icon(Icons.chat_bubble_rounded),
+                          icon: const Icon(Icons.chat_bubble_outline_rounded),
+                          activeIcon: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.chat_bubble_rounded, color: AppTheme.primary, size: 26),
+                              const SizedBox(height: 3),
+                              Container(width: 4, height: 4, decoration: const BoxDecoration(color: AppTheme.primary, shape: BoxShape.circle)),
+                            ],
+                          ),
                           label: 'Chats',
                         ),
                         BottomNavigationBarItem(
-                          icon: Icon(Icons.account_balance_wallet_outlined),
-                          activeIcon: Icon(Icons.account_balance_wallet_rounded),
+                          icon: const Icon(Icons.account_balance_wallet_outlined),
+                          activeIcon: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.account_balance_wallet_rounded, color: AppTheme.primary, size: 26),
+                              const SizedBox(height: 3),
+                              Container(width: 4, height: 4, decoration: const BoxDecoration(color: AppTheme.primary, shape: BoxShape.circle)),
+                            ],
+                          ),
                           label: 'Wallet',
                         ),
                       ],

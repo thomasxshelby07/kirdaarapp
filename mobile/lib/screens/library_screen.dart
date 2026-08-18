@@ -409,11 +409,11 @@ class _BookCatalogItem extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'By ${book.author}',
-                    style: TextStyle(
-                      color: Colors.white.withOpacity(0.4),
+                    _formatViews(book.views),
+                    style: const TextStyle(
+                      color: AppTheme.primary,
                       fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -468,6 +468,11 @@ class _BookCatalogItem extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  String _formatViews(int views) {
+    if (views >= 1000) return '${(views / 1000).toStringAsFixed(1)}K reads';
+    return '$views reads';
   }
 }
 

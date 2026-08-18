@@ -37,6 +37,9 @@ class Book {
   final String synopsis;
   final List<String> genres;
   final String? coverUrl;
+  final String? backgroundUrl;
+  final String? squareUrl;
+  final int views;
   final double rating;
   final bool isSaved;
   final int currentChapter;
@@ -50,6 +53,9 @@ class Book {
     required this.synopsis,
     required this.genres,
     this.coverUrl,
+    this.backgroundUrl,
+    this.squareUrl,
+    required this.views,
     required this.rating,
     required this.isSaved,
     required this.currentChapter,
@@ -66,6 +72,9 @@ class Book {
       synopsis: json['synopsis'] ?? '',
       genres: List<String>.from(json['genres'] ?? []),
       coverUrl: json['cover_url'],
+      backgroundUrl: json['background_url'],
+      squareUrl: json['square_url'],
+      views: json['views'] ?? 0,
       rating: double.tryParse(json['rating']?.toString() ?? '5.0') ?? 5.0,
       isSaved: json['is_saved'] ?? false,
       currentChapter: json['current_chapter'] ?? 1,
@@ -86,6 +95,9 @@ class Book {
       synopsis: synopsis,
       genres: genres,
       coverUrl: coverUrl,
+      backgroundUrl: backgroundUrl,
+      squareUrl: squareUrl,
+      views: views,
       rating: rating,
       isSaved: isSaved ?? this.isSaved,
       currentChapter: currentChapter ?? this.currentChapter,

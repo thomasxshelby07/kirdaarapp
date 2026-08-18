@@ -1679,6 +1679,26 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           </div>
         </div>
         
+        <div class="form-row" style="display: flex; gap: 16px; margin-top: 12px;">
+          <div class="form-group" style="flex: 1;">
+            <label class="form-label">Background Image URL</label>
+            <input type="text" id="bookBackgroundUrl" class="form-control">
+          </div>
+          <div class="form-group" style="flex: 1;">
+            <label class="form-label">Square Icon URL</label>
+            <input type="text" id="bookSquareUrl" class="form-control">
+          </div>
+        </div>
+        <div class="form-row" style="display: flex; gap: 16px; margin-top: 12px;">
+          <div class="form-group" style="flex: 1;">
+            <label class="form-label">Number of Views (Reads)</label>
+            <input type="number" id="bookViews" class="form-control" value="0" min="0">
+          </div>
+          <div class="form-group" style="flex: 1;">
+            <!-- empty for balance -->
+          </div>
+        </div>
+        
         <div style="margin-top: 20px; display: flex; justify-content: flex-end;">
           <button onclick="saveBookDetails()" class="btn btn-primary">Save Book Details</button>
         </div>
@@ -5881,6 +5901,9 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setVal('bookSynopsis', '');
         setVal('bookGenres', 'Mystery, Thriller');
         setVal('bookCoverUrl', '');
+        setVal('bookBackgroundUrl', '');
+        setVal('bookSquareUrl', '');
+        setVal('bookViews', '0');
         setVal('bookAuthor', 'AI Generated');
         setVal('bookRating', '5.0');
         document.getElementById('bookChaptersList').innerHTML = '<div class="empty-state" style="padding: 16px;"><div style="font-size:12px; color:var(--muted);">Save the book details first to add chapters</div></div>';
@@ -5894,6 +5917,9 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setVal('bookSynopsis', currentBookDetail.synopsis ?? '');
         setVal('bookGenres', (currentBookDetail.genres || []).join(', '));
         setVal('bookCoverUrl', currentBookDetail.cover_url ?? '');
+        setVal('bookBackgroundUrl', currentBookDetail.background_url ?? '');
+        setVal('bookSquareUrl', currentBookDetail.square_url ?? '');
+        setVal('bookViews', currentBookDetail.views ?? '0');
         setVal('bookAuthor', currentBookDetail.author ?? 'AI Generated');
         setVal('bookRating', currentBookDetail.rating ?? '5.0');
         
@@ -5932,6 +5958,9 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         synopsis: getVal('bookSynopsis').trim(),
         genres: getVal('bookGenres').split(',').map(g => g.trim()).filter(Boolean),
         cover_url: getVal('bookCoverUrl').trim() || null,
+        background_url: getVal('bookBackgroundUrl').trim() || null,
+        square_url: getVal('bookSquareUrl').trim() || null,
+        views: parseInt(getVal('bookViews'), 10) || 0,
         author: getVal('bookAuthor').trim() || 'AI Generated',
         rating: parseFloat(getVal('bookRating')) || 5.0
       };

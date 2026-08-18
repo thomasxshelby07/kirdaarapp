@@ -115,10 +115,11 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                     Row(
                       children: [
                         Text(
-                          'By ${_book.author}',
-                          style: TextStyle(
-                            color: Colors.white.withOpacity(0.5),
+                          _formatViews(_book.views),
+                          style: const TextStyle(
+                            color: AppTheme.primary,
                             fontSize: 13,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                         const Spacer(),
@@ -369,6 +370,11 @@ class _ChapterListTile extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  String _formatViews(int views) {
+    if (views >= 1000) return '${(views / 1000).toStringAsFixed(1)}K reads';
+    return '$views reads';
   }
 }
 extension on Row {

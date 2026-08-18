@@ -597,9 +597,9 @@ class ApiService {
     return jsonDecode(response.body);
   }
 
-  static Future<Map<String, dynamic>> getChapterContent(String token, String chapterId) async {
+  static Future<Map<String, dynamic>> getChapterContent(String token, String bookId, int chapterNumber) async {
     final response = await http.get(
-      Uri.parse('$baseUrl/library/chapters/$chapterId'),
+      Uri.parse('$baseUrl/library/books/$bookId/chapters/$chapterNumber'),
       headers: {'Authorization': 'Bearer $token'},
     );
     if (response.statusCode != 200) {
@@ -609,16 +609,12 @@ class ApiService {
   }
 
   static Future<void> toggleSavedBook(String token, String bookId, bool isSaved) async {
+    final action = isSaved ? 'save' : 'unsave';
     final response = await http.post(
-      Uri.parse('$baseUrl/library/save-progress'),
+      Uri.parse('$baseUrl/library/books/$bookId/$action'),
       headers: {
-        'Content-Type': 'application/json',
         'Authorization': 'Bearer $token',
       },
-      body: jsonEncode({
-        'book_id': bookId,
-        'is_saved': isSaved,
-      }),
     );
     if (response.statusCode != 201 && response.statusCode != 200) {
       throw Exception('Failed to update saved book status');
@@ -632,14 +628,13 @@ class ApiService {
     double scrollPosition,
   ) async {
     final response = await http.post(
-      Uri.parse('$baseUrl/library/save-progress'),
+      Uri.parse('$baseUrl/library/books/$bookId/progress'),
       headers: {
         'Content-Type': 'application/json',
         'Authorization': 'Bearer $token',
       },
       body: jsonEncode({
-        'book_id': bookId,
-        'current_chapter': currentChapter,
+        'chapter_number': currentChapter,
         'scroll_position': scrollPosition,
       }),
     );

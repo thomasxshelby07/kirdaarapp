@@ -1011,8 +1011,8 @@ export class GeminiService {
       throw new ServiceUnavailableException('No Gemini API key configured. Add one in the Admin Panel first.');
     }
     const profile = getLanguageProfile(params.language);
-    const systemPrompt = `You are a creative book author. Write the full text content of a chapter for a book. Write in natural ${profile.descriptor} prose. Keep the descriptions rich, dialogue natural, and flow engaging. Return only the JSON object with the "content" property. Do not use asterisks or markdown styling.`;
-    const userPrompt = `Book Title: "${params.bookTitle}"\nBook Synopsis: "${params.synopsis}"\nChapter ${params.chapterNumber}: "${params.chapterTitle}"\nChapter Summary: "${params.chapterSummary}"\n\nGenerate the complete reading text for this chapter.`;
+    const systemPrompt = `You are a creative book author. Write the full text content of a chapter for a book. Write in natural ${profile.descriptor} prose. Keep the descriptions extremely rich, dialogue highly detailed, build strong atmospheres, and write immersive scenes. The text must be very long (at least 2000-3000 words) to provide a substantial, complete reading experience. Return only the JSON object with the "content" property. Do not use asterisks or markdown styling.`;
+    const userPrompt = `Book Title: "${params.bookTitle}"\nBook Synopsis: "${params.synopsis}"\nChapter ${params.chapterNumber}: "${params.chapterTitle}"\nChapter Summary: "${params.chapterSummary}"\n\nGenerate the complete, extremely detailed and long reading text for this chapter. Ensure it is written in rich narrative prose (no brief summaries) and is at least 5x larger than usual (minimum 2000 words).`;
     const body = {
       contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
       systemInstruction: { parts: [{ text: systemPrompt }] },

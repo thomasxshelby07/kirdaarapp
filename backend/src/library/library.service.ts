@@ -25,7 +25,7 @@ export class LibraryService {
     });
 
     const continueReading = rawProgress
-      .filter((p) => p.current_chapter > 0)
+      .filter((p) => p.book && p.current_chapter > 0)
       .map((p) => ({
         ...p.book,
         current_chapter: p.current_chapter,
@@ -36,7 +36,7 @@ export class LibraryService {
 
     // 2. Saved Books
     const savedBooks = rawProgress
-      .filter((p) => p.is_saved)
+      .filter((p) => p.book && p.is_saved)
       .map((p) => ({
         ...p.book,
         current_chapter: p.current_chapter,
@@ -63,10 +63,25 @@ export class LibraryService {
       };
     });
 
+    // 4. All Books (All books in catalog)
+    const allBooksRaw = await this.bookRepository.find({
+      order: { created_at: 'DESC' },
+    });
+    const allBooks = allBooksRaw.map((b) => {
+      const prog = progressMap.get(b.id);
+      return {
+        ...b,
+        is_saved: prog ? prog.is_saved : false,
+        current_chapter: prog ? prog.current_chapter : 1,
+        scroll_position: prog ? Number(prog.scroll_position) : 0.0,
+      };
+    });
+
     return {
-      continueReading,
-      savedBooks,
-      featuredBooks,
+      continue_reading: continueReading,
+      saved_books: savedBooks,
+      featured_books: featuredBooks,
+      all_books: allBooks,
     };
   }
 
