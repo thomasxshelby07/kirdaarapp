@@ -17,6 +17,7 @@ class User {
   final String? subscriptionStatus;
   final DateTime? subscriptionEndsAt;
   final int dailyMessagesSent;
+  final int subscriptionLimit;
   final DateTime? lastMessageResetAt;
 
   User({
@@ -34,6 +35,7 @@ class User {
     this.subscriptionStatus = 'inactive',
     this.subscriptionEndsAt,
     this.dailyMessagesSent = 0,
+    this.subscriptionLimit = 0,
     this.lastMessageResetAt,
   });
 
@@ -53,6 +55,7 @@ class User {
       subscriptionStatus: json['subscription_status'] ?? 'inactive',
       subscriptionEndsAt: json['subscription_ends_at'] != null ? DateTime.tryParse(json['subscription_ends_at'].toString()) : null,
       dailyMessagesSent: json['daily_messages_sent'] ?? 0,
+      subscriptionLimit: json['subscription_limit'] ?? 0,
       lastMessageResetAt: json['last_message_reset_at'] != null ? DateTime.tryParse(json['last_message_reset_at'].toString()) : null,
     );
   }
@@ -68,6 +71,7 @@ class User {
     String? subscriptionStatus,
     DateTime? subscriptionEndsAt,
     int? dailyMessagesSent,
+    int? subscriptionLimit,
     DateTime? lastMessageResetAt,
   }) {
     return User(
@@ -85,6 +89,7 @@ class User {
       subscriptionStatus: subscriptionStatus ?? this.subscriptionStatus,
       subscriptionEndsAt: subscriptionEndsAt ?? this.subscriptionEndsAt,
       dailyMessagesSent: dailyMessagesSent ?? this.dailyMessagesSent,
+      subscriptionLimit: subscriptionLimit ?? this.subscriptionLimit,
       lastMessageResetAt: lastMessageResetAt ?? this.lastMessageResetAt,
     );
   }

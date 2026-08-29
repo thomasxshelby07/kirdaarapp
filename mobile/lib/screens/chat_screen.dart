@@ -18,6 +18,7 @@ import 'story_detail_screen.dart';
 import 'coin_store_screen.dart';
 import '../widgets/coin_icon.dart';
 import '../widgets/payment_method_selector_sheet.dart';
+import '../widgets/subscription_mandate_sheet.dart';
 import '../utils/page_transitions.dart';
 import 'dart:io';
 
@@ -1987,13 +1988,19 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
   }
 
   void _showSubscriptionPaymentMethodSelector(String planType) {
-    final pack = _subscriptionPacks.firstWhere(
-      (p) => p['id'] == planType,
-      orElse: () => null,
-    );
-    final name = pack != null ? pack['name'] as String : 'Premium Plan';
-    final priceStr = pack != null ? pack['price'] as String? ?? '199.00' : '199.00';
-    final price = double.tryParse(priceStr) ?? 199.0;
+    // Every field here comes from the real pack record fetched from
+    // GET /store/subscription/packs — if the plan can't be resolved (a
+    // stale id, packs not loaded), we stop rather than showing an assumed
+    // price. See widgets/subscription_mandate_sheet.dart.
+    final pack = resolveSubscriptionPack(_subscriptionPacks, planType);
+    if (pack == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(backgroundColor: AppTheme.surface, content: Text('This plan is no longer available — please try again.', style: TextStyle(color: AppTheme.danger))),
+      );
+      return;
+    }
+    final name = subscriptionPackName(pack);
+    final price = subscriptionPackPrice(pack);
 
     showModalBottomSheet(
       context: context,
@@ -2022,13 +2029,8 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
       _pendingSubscriptionId = sub['subscription_id'] as String?;
       _pendingAmount = 2.0;
 
-      final pack = _subscriptionPacks.firstWhere(
-        (p) => p['id'] == planType,
-        orElse: () => null,
-      );
-      final desc = pack != null
-          ? "${pack['name']} (₹${double.tryParse(pack['price']?.toString() ?? '0')?.toStringAsFixed(0)}/month, ${pack['limit']} daily messages)"
-          : (planType == '199' ? '₹199/month (50 daily messages)' : '₹299/month (100 daily messages)');
+      final pack = resolveSubscriptionPack(_subscriptionPacks, planType);
+      final desc = subscriptionPurchaseDescription(pack);
 
       final options = <String, dynamic>{
         'key': sub['key_id'] ?? '',
@@ -2110,137 +2112,10 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
   }
 
   void _showSubscriptionMandateSheet(BuildContext context) {
-    String selectedPlan = _subscriptionPacks.isNotEmpty ? _subscriptionPacks.first['id'] : '199';
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return Container(
-              padding: const EdgeInsets.all(24),
-              decoration: const BoxDecoration(
-                color: Color(0xFF141414),
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(color: Colors.white.withOpacity(0.15), borderRadius: BorderRadius.circular(2)),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  const Text(
-                    'Start Your Free Trial!',
-                    style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Set up a UPI AutoPay subscription for ₹2 upfront (2-day trial) and get daily messages limit. Cancel anytime.',
-                    style: TextStyle(color: AppTheme.textMuted, fontSize: 13, height: 1.4),
-                  ),
-                  const SizedBox(height: 20),
-                  
-                  if (_subscriptionPacks.isNotEmpty) ...[
-                    ..._subscriptionPacks.map((pack) {
-                      final packId = pack['id'] as String;
-                      final name = pack['name'] as String;
-                      final priceStr = pack['price'] as String? ?? '0.00';
-                      final price = double.tryParse(priceStr) ?? 0.0;
-                      final limit = pack['limit'] as int? ?? 0;
-                      final isSelected = selectedPlan == packId;
-
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: GestureDetector(
-                          onTap: () => setModalState(() => selectedPlan = packId),
-                          child: Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: isSelected ? AppTheme.primary.withOpacity(0.08) : Colors.white.withOpacity(0.02),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: isSelected ? AppTheme.primary : Colors.white.withOpacity(0.08),
-                                width: isSelected ? 1.5 : 1.0,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  isSelected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
-                                  color: isSelected ? AppTheme.primary : Colors.white24,
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(name, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
-                                      const SizedBox(height: 2),
-                                      Text('$limit messages per day • ₹${price.toStringAsFixed(0)}/month', style: const TextStyle(color: AppTheme.textMuted, fontSize: 11)),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
-                  ] else ...[
-                    const Center(
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 24),
-                        child: CircularProgressIndicator(color: AppTheme.primary),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 24),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 44,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        gradient: _subscriptionPacks.isNotEmpty ? AppTheme.goldGradient : null,
-                        borderRadius: BorderRadius.circular(12),
-                        color: _subscriptionPacks.isEmpty ? Colors.white24 : null,
-                      ),
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.transparent,
-                          shadowColor: Colors.transparent,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                        onPressed: _subscriptionPacks.isEmpty
-                            ? null
-                            : () {
-                                Navigator.pop(ctx);
-                                _showSubscriptionPaymentMethodSelector(selectedPlan);
-                              },
-                        child: Text(
-                          'Start 2-Day Trial for ₹2',
-                          style: TextStyle(
-                            color: _subscriptionPacks.isEmpty ? Colors.white54 : Colors.black,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+    showSubscriptionMandateSheet(
+      context,
+      subscriptionPacks: _subscriptionPacks,
+      onSelectPlan: (planId) => _showSubscriptionPaymentMethodSelector(planId),
     );
   }
 

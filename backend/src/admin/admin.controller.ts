@@ -14,6 +14,7 @@ import {
 import { AdminService } from './admin.service';
 import { GeminiService } from './gemini.service';
 import {
+  IsArray,
   IsBoolean,
   IsEnum,
   IsInt,
@@ -125,6 +126,31 @@ export class GenerateAiChapterDto {
   @IsEnum(['hinglish', 'hindi', 'english'])
   @IsOptional()
   language?: string;
+
+  // When generating a chapter for a book that already exists in the DB,
+  // the controller auto-loads every earlier chapter's content for
+  // continuity — the admin panel doesn't need to send it. See
+  // AdminController.generateBookChapter below.
+  @IsString()
+  @IsOptional()
+  book_id?: string;
+
+  @IsInt()
+  @IsOptional()
+  total_chapters?: number;
+
+  // Used by the pre-save AI Book Outline flow, where chapters don't have a
+  // book_id yet — the admin panel sends whichever earlier chapters it has
+  // already generated client-side (see admin-panel/index.html
+  // generateSingleChapterText / generateAllChaptersSequentially).
+  @IsArray()
+  @IsOptional()
+  previous_chapters?: Array<{
+    chapter_number: number;
+    title?: string;
+    synopsis?: string;
+    content?: string;
+  }>;
 }
 
 export class SetGeminiKeyDto {
@@ -278,6 +304,18 @@ export class AdminController {
       Number(body.amount),
       body.reason,
     );
+  }
+
+  // Admin/Super Admin subscription controls — view is already covered by
+  // GET users/:id (returns subscriptionSummary + subscriptionHistory), this
+  // is the write side: immediately revoke a user's subscription.
+  @Post('users/:id/subscription/deactivate')
+  async deactivateUserSubscription(
+    @Headers('x-admin-secret') secret: string,
+    @Param('id') id: string,
+  ) {
+    this.checkAuth(secret);
+    return this.adminService.deactivateUserSubscription(id);
   }
 
   // ─── Payments (Razorpay, read-only) ────────────────────────────────────
@@ -889,6 +927,45 @@ export class AdminController {
     @Body() body: GenerateAiChapterDto,
   ) {
     this.checkAuth(secret);
+
+    // Continuity context: for a book that already exists, pull every
+    // earlier chapter straight from the DB (source of truth, always
+    // up to date) rather than trusting the client to have sent it. This is
+    // what fixes "regenerate chapter 3" from the book edit modal actually
+    // continuing from chapters 1-2 instead of starting the story over.
+    let previousChapters = body.previous_chapters;
+    let totalChapters = body.total_chapters;
+    if (body.book_id) {
+      const existingChapters = await this.adminService.getChaptersForContinuity(
+        body.book_id,
+        body.chapter_number,
+      );
+      if (existingChapters.length > 0) {
+        const fromDb = existingChapters.map((c) => ({
+          chapter_number: c.chapter_number,
+          title: c.title,
+          content: c.content,
+        }));
+        // Merge in anything the client sent that the DB doesn't have yet
+        // (e.g. a chapter generated moments ago in the same session that
+        // hasn't been saved) rather than one fully replacing the other.
+        const dbNumbers = new Set(fromDb.map((c) => c.chapter_number));
+        const extra = (previousChapters || []).filter(
+          (c) => !dbNumbers.has(c.chapter_number),
+        );
+        previousChapters = [...fromDb, ...extra];
+      }
+      if (!totalChapters) {
+        const book = await this.adminService.getBook(body.book_id).catch(() => null);
+        if (book?.chapters?.length) {
+          totalChapters = Math.max(
+            book.chapters.length,
+            body.chapter_number,
+          );
+        }
+      }
+    }
+
     return this.geminiService.generateChapterContent({
       bookTitle: body.book_title,
       synopsis: body.book_synopsis,
@@ -896,6 +973,8 @@ export class AdminController {
       chapterTitle: body.chapter_title,
       chapterSummary: body.chapter_summary,
       language: body.language || 'hinglish',
+      totalChapters,
+      previousChapters,
     });
   }
 }

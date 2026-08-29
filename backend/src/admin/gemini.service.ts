@@ -1005,14 +1005,38 @@ export class GeminiService {
     chapterTitle: string;
     chapterSummary: string;
     language?: string;
+    totalChapters?: number;
+    previousChapters?: Array<{
+      chapter_number: number;
+      title?: string;
+      synopsis?: string;
+      content?: string;
+    }>;
   }): Promise<any> {
     const apiKey = await this.getApiKey();
     if (!apiKey) {
       throw new ServiceUnavailableException('No Gemini API key configured. Add one in the Admin Panel first.');
     }
     const profile = getLanguageProfile(params.language);
-    const systemPrompt = `You are a creative book author. Write the full text content of a chapter for a book. Write in natural ${profile.descriptor} prose. Keep the descriptions extremely rich, dialogue highly detailed, build strong atmospheres, and write immersive scenes. The text must be very long (at least 2000-3000 words) to provide a substantial, complete reading experience. Return only the JSON object with the "content" property. Do not use asterisks or markdown styling.`;
-    const userPrompt = `Book Title: "${params.bookTitle}"\nBook Synopsis: "${params.synopsis}"\nChapter ${params.chapterNumber}: "${params.chapterTitle}"\nChapter Summary: "${params.chapterSummary}"\n\nGenerate the complete, extremely detailed and long reading text for this chapter. Ensure it is written in rich narrative prose (no brief summaries) and is at least 5x larger than usual (minimum 2000 words).`;
+    const continuityBlock = buildContinuityBlock(params.chapterNumber, params.previousChapters);
+    const isOpeningChapter = continuityBlock === '';
+
+    const systemPrompt = `You are a professional novelist writing one chapter of a single continuous, multi-chapter book — not a standalone piece. Write the full text content of this chapter in natural ${profile.descriptor} prose. Keep the descriptions rich, dialogue detailed, and atmosphere strong. The text must be substantial (at least 2000-3000 words) to provide a complete reading experience.
+
+PARAGRAPH FORMATTING — HARD RULE: Break the chapter into MANY short, well-formed paragraphs — never one giant block of text. Each paragraph should cover a single beat, moment, or idea and typically run 3-6 sentences (roughly 60-120 words). Start a new paragraph for every shift in scene, time, speaker, or focus, and always give dialogue its own paragraph — one speaker's line(s) per paragraph. Separate every paragraph from the next with a double newline (\n\n). A response that comes back as one long paragraph, or as only two or three paragraphs for 2000+ words, is a failed response — aim for roughly 15-30 paragraphs across the chapter.
+${isOpeningChapter ? '' : `
+CONTINUITY — HARD RULE, NOT A SUGGESTION: This is NOT the start of the book. It is chapter ${params.chapterNumber}${params.totalChapters ? ` of ${params.totalChapters}` : ''} of an already-ongoing story, and you are handed exactly where the story left off below. Continue DIRECTLY from that point — same characters, same immediate situation, same tone. Do NOT re-introduce the world, the premise, or any character who has already appeared, as if for the first time. Do NOT re-open with a fresh "establishing" scene that restates who everyone is or what the story is about. Do NOT repeat any scene, line of dialogue, or beat that already happened in an earlier chapter — move the story forward, never retell it. Only recap earlier events if a character would naturally and briefly reference them in dialogue or thought — never as narration re-explaining the plot to the reader.
+`}
+Do not use asterisks or markdown styling. Return only the JSON object with the "content" property.`;
+
+    const userPrompt = `Book Title: "${params.bookTitle}"
+Book Synopsis: "${params.synopsis}"
+${continuityBlock}
+Now write Chapter ${params.chapterNumber}: "${params.chapterTitle}"
+This chapter's intended beats: "${params.chapterSummary}"
+
+Generate the complete, detailed reading text for THIS chapter only (minimum 2000 words), written as many short paragraphs per the formatting rule above${isOpeningChapter ? '' : ', continuing directly and seamlessly from the end of the previous chapter shown above'}.`;
+
     const body = {
       contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
       systemInstruction: { parts: [{ text: systemPrompt }] },
@@ -1038,7 +1062,11 @@ export class GeminiService {
     const data = await res.json();
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!text) throw new ServiceUnavailableException('No content returned.');
-    return JSON.parse(text);
+    const parsed = JSON.parse(text);
+    if (parsed && typeof parsed.content === 'string') {
+      parsed.content = normalizeChapterParagraphs(parsed.content);
+    }
+    return parsed;
   }
 }
 
@@ -1405,6 +1433,131 @@ const CHAPTER_CONTENT_SCHEMA = {
   },
   required: ['content'],
 };
+
+// ─────────────────────────────────────────────────────────────────────────
+// Chapter continuity — without this, generateChapterContent had no idea
+// what any earlier chapter actually said, so every chapter (including
+// chapter 2, 3, ...) got generated as if it were the opening of the book,
+// which is exactly why chapters were silently "restarting" the story. This
+// builds one prompt block carrying: the immediately preceding chapter's own
+// ending (verbatim, so the model can pick up the exact scene/line it left
+// off on) plus a condensed synopsis of every chapter before that (so
+// earlier plot points aren't contradicted or re-discovered from scratch).
+// Returns '' when there is nothing to continue from (chapter 1 / no prior
+// chapters supplied) — callers treat that as "this genuinely is the
+// opening chapter."
+const PREV_CHAPTER_TAIL_CHARS = 3500; // ~600-700 words of the previous
+// chapter's ending — enough for the model to see exactly where the scene,
+// characters, and tone were, without resending the entire book every call.
+
+function buildContinuityBlock(
+  chapterNumber: number,
+  previousChapters?: Array<{
+    chapter_number: number;
+    title?: string;
+    synopsis?: string;
+    content?: string;
+  }>,
+): string {
+  if (!previousChapters || previousChapters.length === 0) return '';
+  const prior = previousChapters
+    .filter((c) => c && c.chapter_number < chapterNumber && (c.content || c.synopsis))
+    .sort((a, b) => a.chapter_number - b.chapter_number);
+  if (prior.length === 0) return '';
+
+  const immediatelyPrevious = prior[prior.length - 1];
+  const earlierOnes = prior.slice(0, -1);
+
+  let block = '\n--- STORY SO FAR (context only — do not repeat any of this, continue past it) ---\n';
+
+  if (earlierOnes.length > 0) {
+    block += earlierOnes
+      .map((c) => {
+        const summary = c.synopsis || (c.content ? c.content.slice(0, 400) : '');
+        return `Chapter ${c.chapter_number}${c.title ? ` ("${c.title}")` : ''} summary: ${summary}`;
+      })
+      .join('\n');
+    block += '\n';
+  }
+
+  if (immediatelyPrevious.content) {
+    const tail =
+      immediatelyPrevious.content.length > PREV_CHAPTER_TAIL_CHARS
+        ? `...${immediatelyPrevious.content.slice(-PREV_CHAPTER_TAIL_CHARS)}`
+        : immediatelyPrevious.content;
+    block += `\nEnd of Chapter ${immediatelyPrevious.chapter_number}${immediatelyPrevious.title ? ` ("${immediatelyPrevious.title}")` : ''} — the new chapter must continue directly from this exact point:\n"""\n${tail}\n"""\n`;
+  } else if (immediatelyPrevious.synopsis) {
+    block += `\nChapter ${immediatelyPrevious.chapter_number} (immediately before this one) covered: ${immediatelyPrevious.synopsis}\n`;
+  }
+
+  block += '--- END STORY SO FAR ---\n';
+  return block;
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Paragraph formatting safety net — even with the formatting rule in the
+// system prompt above, a model response can still come back as one giant
+// paragraph (the exact bug reported: "almost the entire story in a single
+// paragraph"). This normalizes stray single-newline breaks into real
+// paragraph breaks and, as a last resort, force-splits any paragraph that
+// is still too long on sentence boundaries, so the reader never sees an
+// unreadable wall of text regardless of what the model actually returned.
+const MAX_PARAGRAPH_CHARS = 700; // ~110-130 words — longer than this reads
+// as a wall of text on a phone screen no matter the font size.
+
+function splitIntoSentences(text: string): string[] {
+  // Splits on sentence-ending punctuation followed by whitespace, keeping
+  // the punctuation with the sentence it ends. Keys off ASCII . ! ? plus
+  // the Hindi purna viram '।' so it works across every language this app
+  // generates content in (Hinglish, Hindi/Devanagari, English, etc.)
+  // without needing a language-specific tokenizer.
+  const matches = text.match(/[^.!?।]+[.!?।]+(\s+|$)|[^.!?।]+$/g);
+  return (matches || [text]).map((s) => s.trim()).filter(Boolean);
+}
+
+function rewrapLongParagraph(paragraph: string): string[] {
+  if (paragraph.length <= MAX_PARAGRAPH_CHARS) return [paragraph];
+  const sentences = splitIntoSentences(paragraph);
+  if (sentences.length <= 1) return [paragraph]; // nothing to split on
+  const out: string[] = [];
+  let current = '';
+  for (const sentence of sentences) {
+    const candidate = current ? `${current} ${sentence}` : sentence;
+    if (current && candidate.length > MAX_PARAGRAPH_CHARS) {
+      out.push(current);
+      current = sentence;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) out.push(current);
+  return out;
+}
+
+// Exported (not just used internally) so admin.service.ts can run the same
+// normalization over chapter content saved/edited directly through the
+// admin panel (AI-generated or hand-typed), keeping every chapter's
+// formatting consistent regardless of how it was created.
+export function normalizeChapterParagraphs(raw: string): string {
+  const normalized = raw.replace(/\r\n/g, '\n').trim();
+  let paragraphs = normalized
+    .split(/\n{2,}/)
+    .map((p) => p.replace(/\n/g, ' ').replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+
+  // If the model returned effectively one block (no blank-line breaks at
+  // all), fall back to single newlines as paragraph breaks before giving up.
+  if (paragraphs.length <= 1) {
+    const bySingle = normalized.split(/\n/).map((p) => p.trim()).filter(Boolean);
+    if (bySingle.length > 1) paragraphs = bySingle;
+  }
+
+  const finalParagraphs: string[] = [];
+  for (const p of paragraphs) {
+    finalParagraphs.push(...rewrapLongParagraph(p));
+  }
+  return finalParagraphs.join('\n\n');
+}
 
 @Injectable()
 export class GeminiServiceBookExtension {

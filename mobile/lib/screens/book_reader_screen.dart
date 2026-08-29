@@ -1,14 +1,24 @@
 import 'dart:async';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../providers/auth_provider.dart';
 import '../providers/library_provider.dart';
 import '../models/book.dart';
 import '../theme/app_theme.dart';
 
 enum ReaderTheme { dark, sepia, light }
+
+const List<String> _readerFonts = [
+  'Outfit',
+  'Merriweather',
+  'Lora',
+  'Playfair Display',
+  'Inter',
+];
 
 class BookReaderScreen extends StatefulWidget {
   final Book book;
@@ -27,11 +37,14 @@ class BookReaderScreen extends StatefulWidget {
 class _BookReaderScreenState extends State<BookReaderScreen> {
   late int _currentChapterNumber;
   Chapter? _currentChapter;
+  Book? _fullBook; // widget.book with a guaranteed-populated chapters list
   bool _isLoading = true;
   double _fontSize = 16.0;
   ReaderTheme _theme = ReaderTheme.dark;
-  
+  String _selectedFontFamily = 'Outfit';
+
   final ScrollController _scrollController = ScrollController();
+  final ValueNotifier<double> _scrollProgress = ValueNotifier<double>(0.0);
   Timer? _scrollDebounce;
 
   @override
@@ -48,6 +61,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
     _scrollDebounce?.cancel();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
+    _scrollProgress.dispose();
     super.dispose();
   }
 
@@ -58,6 +72,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
         _fontSize = prefs.getDouble('reader_font_size') ?? 16.0;
         final themeIdx = prefs.getInt('reader_theme') ?? 0;
         _theme = ReaderTheme.values[themeIdx];
+        _selectedFontFamily = prefs.getString('reader_font_family') ?? 'Outfit';
       });
     }
   }
@@ -74,6 +89,12 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
     setState(() => _theme = theme);
   }
 
+  Future<void> _saveFontFamily(String family) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('reader_font_family', family);
+    setState(() => _selectedFontFamily = family);
+  }
+
   Future<void> _loadChapterContent() async {
     setState(() => _isLoading = true);
 
@@ -81,7 +102,10 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
     final bookProvider = Provider.of<LibraryProvider>(context, listen: false);
     final auth = Provider.of<AuthProvider>(context, listen: false);
 
-    // If full book details (with chapters list) aren't loaded, load them
+    // If full book details (with chapters list) aren't loaded, load them —
+    // widget.book alone can be a catalog-row Book with no chapters attached
+    // (e.g. opened straight from a Continue Reading card), so the chapter
+    // nav row below must not rely on it directly.
     Book? fullBook = widget.book;
     if (widget.book.chapters.isEmpty) {
       fullBook = await bookProvider.fetchBookDetail(auth, widget.book.id);
@@ -91,6 +115,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
       setState(() => _isLoading = false);
       return;
     }
+    _fullBook = fullBook;
 
     final chapterMeta = fullBook.chapters.firstWhere(
       (c) => c.chapterNumber == _currentChapterNumber,
@@ -119,6 +144,10 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
   }
 
   void _onScroll() {
+    if (_scrollController.hasClients && _scrollController.position.maxScrollExtent > 0) {
+      _scrollProgress.value = (_scrollController.offset / _scrollController.position.maxScrollExtent).clamp(0.0, 1.0);
+    }
+
     if (_scrollDebounce?.isActive ?? false) _scrollDebounce!.cancel();
     _scrollDebounce = Timer(const Duration(milliseconds: 1000), () {
       if (!mounted) return;
@@ -161,6 +190,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
     setState(() {
       _currentChapterNumber = num;
     });
+    _scrollProgress.value = 0.0;
     _loadChapterContent();
     if (_scrollController.hasClients) {
       _scrollController.jumpTo(0.0);
@@ -193,17 +223,38 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
             onPressed: () => _showSettingsSheet(),
           ),
         ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(2),
+          child: ValueListenableBuilder<double>(
+            valueListenable: _scrollProgress,
+            builder: (context, progress, _) => LinearProgressIndicator(
+              value: progress,
+              minHeight: 2,
+              backgroundColor: (isDark ? Colors.white : Colors.black).withOpacity(0.06),
+              valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.primary),
+            ),
+          ),
+        ),
       ),
       body: Stack(
         children: [
           if (widget.book.backgroundUrl != null && widget.book.backgroundUrl!.isNotEmpty)
             Positioned.fill(
               child: Opacity(
-                opacity: isDark ? 0.15 : 0.08,
+                opacity: isDark ? 0.35 : 0.22,
                 child: CachedNetworkImage(
                   imageUrl: widget.book.backgroundUrl!,
                   fit: BoxFit.cover,
                   errorWidget: (context, url, error) => const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          if (widget.book.backgroundUrl != null && widget.book.backgroundUrl!.isNotEmpty)
+            Positioned.fill(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                child: Container(
+                  color: bgColor.withOpacity(isDark ? 0.75 : 0.82),
                 ),
               ),
             ),
@@ -272,57 +323,91 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
                                     padding: const EdgeInsets.only(bottom: 16.0),
                                     child: Text(
                                       para,
-                                      style: TextStyle(
-                                        color: textColor,
-                                        fontSize: _fontSize,
-                                        height: 1.65,
-                                        fontFamily: 'Outfit',
-                                        fontWeight: FontWeight.w400,
+                                      textAlign: TextAlign.justify,
+                                      style: GoogleFonts.getFont(
+                                        _selectedFontFamily,
+                                        textStyle: TextStyle(
+                                          color: textColor,
+                                          fontSize: _fontSize,
+                                          height: 1.65,
+                                          fontWeight: FontWeight.w400,
+                                        ),
                                       ),
                                     ),
                                   ))
                               .toList(),
                           const SizedBox(height: 32),
+                          Container(height: 1, color: (isDark ? Colors.white : Colors.black).withOpacity(0.06)),
+                          const SizedBox(height: 20),
 
-                          // Chapter navigation row
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              if (_currentChapterNumber > 1)
-                                ElevatedButton(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: isDark ? Colors.white.withOpacity(0.06) : Colors.black.withOpacity(0.04),
-                                    foregroundColor: isDark ? Colors.white : Colors.black87,
-                                    elevation: 0,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
+                          // Chapter navigation — shows the actual prev/next
+                          // chapter title (not just a generic label) so the
+                          // reader knows where each button takes them, and
+                          // always reads from the fully-loaded chapters list
+                          // (_fullBook) rather than widget.book, which can
+                          // arrive here with an empty chapters list when
+                          // opened straight from a Continue Reading card.
+                          Builder(builder: (context) {
+                            final chapters = (_fullBook ?? widget.book).chapters;
+                            Chapter? findChapter(int number) {
+                              for (final c in chapters) {
+                                if (c.chapterNumber == number) return c;
+                              }
+                              return null;
+                            }
+
+                            final prevChapter = _currentChapterNumber > 1 ? findChapter(_currentChapterNumber - 1) : null;
+                            final nextChapter = chapters.isNotEmpty ? findChapter(_currentChapterNumber + 1) : null;
+                            final totalChapters = chapters.length;
+
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (totalChapters > 0) ...[
+                                  Center(
+                                    child: Text(
+                                      'Chapter $_currentChapterNumber of $totalChapters',
+                                      style: TextStyle(
+                                        color: (isDark ? Colors.white : Colors.black).withOpacity(0.35),
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 0.4,
+                                      ),
                                     ),
                                   ),
-                                  onPressed: () => _changeChapter(_currentChapterNumber - 1),
-                                  child: const Text('← Prev Chapter'),
-                                )
-                              else
-                                const SizedBox.shrink(),
-
-                              // Next Chapter
-                              if (widget.book.chapters.isNotEmpty &&
-                                  _currentChapterNumber < widget.book.chapters.length)
-                                ElevatedButton(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppTheme.primary,
-                                    foregroundColor: Colors.black,
-                                    elevation: 0,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                  ),
-                                  onPressed: () => _changeChapter(_currentChapterNumber + 1),
-                                  child: const Text('Next Chapter →', style: TextStyle(fontWeight: FontWeight.w800)),
-                                )
-                              else
-                                const SizedBox.shrink(),
-                            ],
-                          ),
+                                  const SizedBox(height: 14),
+                                ],
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (_currentChapterNumber > 1)
+                                      Expanded(
+                                        child: _ChapterNavButton(
+                                          isDark: isDark,
+                                          isPrimary: false,
+                                          icon: Icons.arrow_back_rounded,
+                                          label: 'Previous',
+                                          chapterTitle: prevChapter?.title,
+                                          onTap: () => _changeChapter(_currentChapterNumber - 1),
+                                        ),
+                                      ),
+                                    if (_currentChapterNumber > 1 && nextChapter != null) const SizedBox(width: 12),
+                                    if (nextChapter != null)
+                                      Expanded(
+                                        child: _ChapterNavButton(
+                                          isDark: isDark,
+                                          isPrimary: true,
+                                          icon: Icons.arrow_forward_rounded,
+                                          label: 'Next',
+                                          chapterTitle: nextChapter.title,
+                                          onTap: () => _changeChapter(_currentChapterNumber + 1),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            );
+                          }),
                         ],
                       ),
                     ),
@@ -381,6 +466,42 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
                             : null,
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Font selection
+                  const Text('Font Style', style: TextStyle(color: Colors.white70, fontSize: 14)),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 38,
+                    child: ListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _readerFonts.length,
+                      itemBuilder: (context, index) {
+                        final font = _readerFonts[index];
+                        final isSel = _selectedFontFamily == font;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8.0),
+                          child: ChoiceChip(
+                            label: Text(
+                              font,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: isSel ? Colors.black : Colors.white70,
+                                fontWeight: isSel ? FontWeight.w800 : FontWeight.w500,
+                              ),
+                            ),
+                            selected: isSel,
+                            selectedColor: AppTheme.primary,
+                            backgroundColor: Colors.white.withOpacity(0.04),
+                            onSelected: (selected) {
+                              _saveFontFamily(font);
+                              setSheetState(() {});
+                            },
+                          ),
+                        );
+                      },
+                    ),
                   ),
                   const SizedBox(height: 16),
 
@@ -472,6 +593,70 @@ class _ThemeOption extends StatelessWidget {
                 fontWeight: FontWeight.w800,
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// A single chapter navigation button showing both the destination
+// ("Previous"/"Next") and, when known, that chapter's real title — a plain
+// generic label doesn't tell the reader where the button actually takes
+// them, especially for "Previous" where the last-read content is easy to
+// forget mid-book.
+class _ChapterNavButton extends StatelessWidget {
+  final bool isDark;
+  final bool isPrimary;
+  final IconData icon;
+  final String label;
+  final String? chapterTitle;
+  final VoidCallback onTap;
+
+  const _ChapterNavButton({
+    required this.isDark,
+    required this.isPrimary,
+    required this.icon,
+    required this.label,
+    required this.chapterTitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = isPrimary ? Colors.black : (isDark ? Colors.white : Colors.black87);
+    final iconRow = label == 'Previous'
+        ? [Icon(icon, size: 15, color: fg.withOpacity(0.8)), const SizedBox(width: 6), Text(label, style: TextStyle(color: fg.withOpacity(0.8), fontSize: 11, fontWeight: FontWeight.w700))]
+        : [Text(label, style: TextStyle(color: fg.withOpacity(0.8), fontSize: 11, fontWeight: FontWeight.w700)), const SizedBox(width: 6), Icon(icon, size: 15, color: fg.withOpacity(0.8))];
+
+    return Material(
+      color: isPrimary ? AppTheme.primary : (isDark ? Colors.white.withOpacity(0.06) : Colors.black.withOpacity(0.04)),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Column(
+            crossAxisAlignment: label == 'Previous' ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: label == 'Previous' ? MainAxisAlignment.start : MainAxisAlignment.end,
+                children: iconRow,
+              ),
+              if (chapterTitle != null && chapterTitle!.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(
+                  chapterTitle!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: label == 'Previous' ? TextAlign.left : TextAlign.right,
+                  style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w800),
+                ),
+              ],
+            ],
           ),
         ),
       ),

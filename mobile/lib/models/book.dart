@@ -42,6 +42,7 @@ class Book {
   final int views;
   final double rating;
   final bool isSaved;
+  final bool isFeatured;
   final int currentChapter;
   final double scrollPosition;
   final List<Chapter> chapters;
@@ -58,6 +59,7 @@ class Book {
     required this.views,
     required this.rating,
     required this.isSaved,
+    required this.isFeatured,
     required this.currentChapter,
     required this.scrollPosition,
     required this.chapters,
@@ -77,6 +79,7 @@ class Book {
       views: json['views'] ?? 0,
       rating: double.tryParse(json['rating']?.toString() ?? '5.0') ?? 5.0,
       isSaved: json['is_saved'] ?? false,
+      isFeatured: json['is_featured'] ?? false,
       currentChapter: json['current_chapter'] ?? 1,
       scrollPosition: double.tryParse(json['scroll_position']?.toString() ?? '0.0') ?? 0.0,
       chapters: list != null ? list.map((item) => Chapter.fromJson(item)).toList() : [],
@@ -85,6 +88,7 @@ class Book {
 
   Book copyWith({
     bool? isSaved,
+    bool? isFeatured,
     int? currentChapter,
     double? scrollPosition,
   }) {
@@ -100,6 +104,7 @@ class Book {
       views: views,
       rating: rating,
       isSaved: isSaved ?? this.isSaved,
+      isFeatured: isFeatured ?? this.isFeatured,
       currentChapter: currentChapter ?? this.currentChapter,
       scrollPosition: scrollPosition ?? this.scrollPosition,
       chapters: chapters,

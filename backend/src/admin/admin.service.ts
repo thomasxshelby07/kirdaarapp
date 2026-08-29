@@ -21,8 +21,10 @@ import { OfferBannerEntity } from '../database/entities/offer-banner.entity';
 import { AdminSettingEntity } from '../database/entities/admin-setting.entity';
 import { SubscriptionPackEntity } from '../database/entities/subscription-pack.entity';
 import { RazorpayAccountEntity } from '../database/entities/razorpay-account.entity';
+import { UserSubscriptionEntity } from '../database/entities/user-subscription.entity';
 import { BookEntity } from '../database/entities/book.entity';
 import { ChapterEntity } from '../database/entities/chapter.entity';
+import { normalizeChapterParagraphs } from './gemini.service';
 import { RedisCacheService } from '../redis/redis-cache.service';
 import { RazorpayService } from '../billing/razorpay.service';
 
@@ -61,6 +63,8 @@ export class AdminService {
     private readonly subscriptionPackRepo: Repository<SubscriptionPackEntity>,
     @InjectRepository(RazorpayAccountEntity)
     private readonly razorpayAccountRepo: Repository<RazorpayAccountEntity>,
+    @InjectRepository(UserSubscriptionEntity)
+    private readonly userSubscriptionRepo: Repository<UserSubscriptionEntity>,
     @InjectRepository(BookEntity)
     private readonly bookRepo: Repository<BookEntity>,
     @InjectRepository(ChapterEntity)
@@ -381,12 +385,102 @@ export class AdminService {
       take: 10,
     });
 
+    // Every Razorpay subscription mandate this user has ever gone through
+    // (created/authenticated/active/cancelled/expired) — gives the admin
+    // real history, not just the single "current" snapshot on the user row.
+    const subscriptionHistory = await this.userSubscriptionRepo.find({
+      where: { user_id: id },
+      order: { created_at: 'DESC' },
+      take: 10,
+    });
+
     const { password_hash, ...safeUser } = user as any;
     return {
       ...safeUser,
       conversations,
       totalMessages: msgCountResult,
       recentTransactions,
+      subscriptionSummary: this.computeSubscriptionSummary(user),
+      subscriptionHistory,
+    };
+  }
+
+  // Same "used" figure BillingService.checkAndResetDailyLimit would produce
+  // for this user right now — daily_messages_sent only actually resets to 0
+  // the next time the user sends a message, so a straight read of the
+  // column can show yesterday's count to an admin checking first thing in
+  // the morning. This mirrors that reset logic for display purposes only
+  // (it never writes to the DB) so what the admin sees always matches what
+  // the user would see on their own Wallet screen.
+  private computeSubscriptionSummary(user: UserEntity) {
+    const getISTDateString = (date: Date) =>
+      date.toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata' });
+    const now = new Date();
+    const sameIstDay =
+      !!user.last_message_reset_at &&
+      getISTDateString(user.last_message_reset_at) === getISTDateString(now);
+    const messagesUsedToday = sameIstDay ? user.daily_messages_sent : 0;
+    const limit = user.subscription_limit || 0;
+    const remaining = limit > 0 ? Math.max(0, limit - messagesUsedToday) : 0;
+
+    return {
+      plan: user.subscription_plan,
+      status: user.subscription_status,
+      daily_limit: limit,
+      messages_used_today: messagesUsedToday,
+      messages_remaining_today: remaining,
+      expires_at: user.subscription_ends_at ?? null,
+      has_active_subscription:
+        (user.subscription_status === 'active' || user.subscription_status === 'trial') &&
+        user.subscription_plan !== 'none',
+    };
+  }
+
+  // Admin/Super Admin action: turns off a user's subscription immediately —
+  // clears their plan/limit/expiry in our own DB (so access is revoked the
+  // moment this returns, without waiting on Razorpay) and, best-effort,
+  // cancels the underlying Razorpay mandate(s) so the user isn't billed
+  // again next cycle. A Razorpay-side failure (already cancelled, expired,
+  // transient API error) is logged but never blocks the local deactivation
+  // — the admin's intent ("this user should lose access now") always wins.
+  async deactivateUserSubscription(id: string) {
+    const user = await this.userRepo.findOne({ where: { id } });
+    if (!user) throw new NotFoundException('User not found');
+
+    const liveSubs = await this.userSubscriptionRepo.find({
+      where: [
+        { user_id: id, status: 'active' },
+        { user_id: id, status: 'authenticated' },
+        { user_id: id, status: 'created' },
+      ],
+    });
+
+    const razorpayResults: Array<{ subscription_id: string; cancelled: boolean; error?: string }> = [];
+    for (const sub of liveSubs) {
+      try {
+        await this.razorpay.cancelSubscription(sub.razorpay_subscription_id);
+        razorpayResults.push({ subscription_id: sub.razorpay_subscription_id, cancelled: true });
+      } catch (e: any) {
+        razorpayResults.push({
+          subscription_id: sub.razorpay_subscription_id,
+          cancelled: false,
+          error: e?.message || String(e),
+        });
+      }
+      sub.status = 'cancelled';
+      await this.userSubscriptionRepo.save(sub);
+    }
+
+    user.subscription_plan = 'none';
+    user.subscription_status = 'inactive';
+    user.subscription_limit = 0;
+    user.subscription_ends_at = undefined;
+    await this.userRepo.save(user);
+
+    return {
+      success: true,
+      message: 'Subscription deactivated',
+      subscriptions_cancelled_on_razorpay: razorpayResults,
     };
   }
 
@@ -1141,7 +1235,11 @@ export class AdminService {
   async addChapter(bookId: string, body: any) {
     const book = await this.bookRepo.findOne({ where: { id: bookId } });
     if (!book) throw new NotFoundException('Book not found');
-    const chapter = this.chapterRepo.create({ ...body, book_id: bookId });
+    const normalized = { ...body };
+    if (typeof normalized.content === 'string') {
+      normalized.content = normalizeChapterParagraphs(normalized.content);
+    }
+    const chapter = this.chapterRepo.create({ ...normalized, book_id: bookId });
     const saved = await this.chapterRepo.save(chapter);
     this.invalidateCatalogCache();
     return saved;
@@ -1150,9 +1248,27 @@ export class AdminService {
   async updateChapter(id: string, body: any) {
     const existing = await this.chapterRepo.findOne({ where: { id } });
     if (!existing) throw new NotFoundException('Chapter not found');
-    await this.chapterRepo.update(id, body);
+    const normalized = { ...body };
+    if (typeof normalized.content === 'string') {
+      normalized.content = normalizeChapterParagraphs(normalized.content);
+    }
+    await this.chapterRepo.update(id, normalized);
     this.invalidateCatalogCache();
     return this.chapterRepo.findOne({ where: { id } });
+  }
+
+  // Every chapter of `bookId` numbered before `beforeChapterNumber`,
+  // ordered ascending, content included — used to feed real chapter
+  // continuity into GeminiService.generateChapterContent (see
+  // AdminController.generateBookChapter) instead of generating each
+  // chapter with no idea what earlier chapters actually said.
+  async getChaptersForContinuity(bookId: string, beforeChapterNumber: number) {
+    return this.chapterRepo
+      .createQueryBuilder('c')
+      .where('c.book_id = :bookId', { bookId })
+      .andWhere('c.chapter_number < :n', { n: beforeChapterNumber })
+      .orderBy('c.chapter_number', 'ASC')
+      .getMany();
   }
 
   async deleteChapter(id: string) {

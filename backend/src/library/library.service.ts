@@ -45,11 +45,18 @@ export class LibraryService {
         is_saved: true,
       }));
 
-    // 3. Featured Books (Popular / highly rated books)
-    const featuredBooksRaw = await this.bookRepository.find({
-      order: { rating: 'DESC', created_at: 'DESC' },
+    // 3. Featured Books (Popular / highly rated books / top 10)
+    let featuredBooksRaw = await this.bookRepository.find({
+      where: { is_featured: true },
+      order: { created_at: 'DESC' },
       take: 10,
     });
+    if (featuredBooksRaw.length === 0) {
+      featuredBooksRaw = await this.bookRepository.find({
+        order: { rating: 'DESC', created_at: 'DESC' },
+        take: 10,
+      });
+    }
 
     // Match featured books with user's saved status
     const progressMap = new Map(rawProgress.map((p) => [p.book_id, p]));

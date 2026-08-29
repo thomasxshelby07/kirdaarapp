@@ -119,6 +119,7 @@
     .badge-warning { background: rgba(245, 158, 11, 0.12); color: var(--primary); }
     .badge-info { background: rgba(56, 189, 248, 0.12); color: var(--info); }
     .badge-purple { background: rgba(167, 139, 250, 0.12); color: var(--purple); }
+    .badge-muted { background: rgba(255, 255, 255, 0.06); color: var(--muted); }
 
     /* ─── Modal ───────────────────────────────── */
     .modal-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.75); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; z-index: 1500; opacity: 0; pointer-events: none; transition: opacity 0.2s; transform: translateZ(0); }
@@ -1632,6 +1633,10 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         <div id="aiBookOutlineContainer" style="display: none; margin-top: 20px;">
           <h4 id="outlineBookTitle" style="font-weight: 700; font-size: 18px; margin-bottom: 8px;"></h4>
           <p id="outlineBookSynopsis" style="font-size: 13px; color: var(--muted); margin-bottom: 16px;"></p>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+            <span style="font-size: 12px; color: var(--muted);">Chapters are written in order so each one continues from the last — use "Generate All" for best continuity.</span>
+            <button onclick="generateAllChaptersSequentially()" class="btn btn-secondary btn-sm" id="btnGenerateAllChapters" style="font-size: 11px; padding: 4px 10px; border: 0; background-image: linear-gradient(90deg,#7c3aed,#db2777); color: #fff; white-space: nowrap;">✨ Generate All Chapters</button>
+          </div>
           <div id="outlineChaptersList" style="display: flex; flex-direction: column; gap: 12px;"></div>
           <div style="margin-top: 24px; display: flex; justify-content: space-between;">
             <button onclick="backToBookPrompt()" class="btn btn-secondary">← Back</button>
@@ -1716,8 +1721,11 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
             <label class="form-label">Number of Views (Reads)</label>
             <input type="number" id="bookViews" class="form-control" value="0" min="0">
           </div>
-          <div class="form-group" style="flex: 1;">
-            <!-- empty for balance -->
+          <div class="form-group" style="flex: 1; display: flex; align-items: center; margin-top: 24px;">
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+              <input type="checkbox" id="bookIsFeatured" style="width: 18px; height: 18px; cursor: pointer;" />
+              <span style="font-size: 13.5px; font-weight: 600; color: var(--text);">Featured Book (Top 10)</span>
+            </label>
           </div>
         </div>
         
@@ -3267,6 +3275,75 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
     // what's actually in the DB rather than trusting the request we just
     // sent, and so the underlying Users table row (loadUsers()) is kept in
     // sync too.
+    // Renders the Admin/Super Admin subscription panel inside the user
+    // detail modal — real plan/usage/expiry pulled from
+    // AdminService.getUserDetail's subscriptionSummary (never placeholder
+    // data), plus a Deactivate action and the Razorpay mandate history.
+    function renderSubscriptionSection(u) {
+      const s = u.subscriptionSummary || {};
+      const hasActive = !!s.has_active_subscription;
+      const statusLabel = s.status === 'trial' ? 'Trial' : (s.status === 'active' ? 'Active' : 'Inactive');
+      const statusBadgeClass = hasActive ? (s.status === 'trial' ? 'badge-warning' : 'badge-success') : 'badge-muted';
+      const limit = s.daily_limit || 0;
+      const used = s.messages_used_today || 0;
+      const remaining = s.messages_remaining_today || 0;
+      const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+      const expiry = s.expires_at ? new Date(s.expires_at).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' }) : null;
+
+      const history = (u.subscriptionHistory || []).map(h => `
+        <div style="padding:8px 12px;background:rgba(255,255,255,0.02);border-radius:8px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;font-size:12px;">
+          <div>
+            <span class="badge ${h.status === 'active' ? 'badge-success' : (h.status === 'cancelled' || h.status === 'expired' ? 'badge-danger' : 'badge-muted')}">${escapeHtml(h.status)}</span>
+            <span style="margin-left:8px;color:var(--muted);">${escapeHtml(h.razorpay_subscription_id)}</span>
+          </div>
+          <div style="color:var(--muted);font-size:11px;">${new Date(h.created_at).toLocaleDateString()}</div>
+        </div>
+      `).join('') || '<div style="color:var(--muted);font-size:12px;">No subscription history</div>';
+
+      return `
+        <div style="background:var(--card);border-radius:10px;padding:16px;margin-bottom:20px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
+            <h5 style="margin:0;">💳 Subscription</h5>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span class="badge ${statusBadgeClass}">${statusLabel}</span>
+              ${hasActive ? `<button onclick="deactivateSubscription('${u.id}')" class="btn btn-danger btn-sm" id="udDeactivateBtn">Deactivate Subscription</button>` : ''}
+            </div>
+          </div>
+          ${hasActive ? `
+            <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px;">
+              <div><div style="font-size:11px;color:var(--muted);">Plan</div><div style="font-weight:700;">${escapeHtml(s.plan || '—')}</div></div>
+              <div><div style="font-size:11px;color:var(--muted);">Daily Limit</div><div style="font-weight:700;">${limit || '—'}</div></div>
+              <div><div style="font-size:11px;color:var(--muted);">Used Today</div><div style="font-weight:700;">${used}</div></div>
+              <div><div style="font-size:11px;color:var(--muted);">Remaining Today</div><div style="font-weight:700;">${remaining}</div></div>
+              <div><div style="font-size:11px;color:var(--muted);">Expires</div><div style="font-weight:700;">${expiry || '—'}</div></div>
+            </div>
+            ${limit > 0 ? `
+              <div style="height:6px;border-radius:4px;background:rgba(255,255,255,0.06);overflow:hidden;margin-bottom:14px;">
+                <div style="height:100%;width:${pct}%;background:${pct >= 100 ? 'var(--danger)' : 'var(--primary)'};"></div>
+              </div>
+            ` : ''}
+          ` : `<div style="color:var(--muted);font-size:13px;margin-bottom:12px;">This user has no active subscription plan.</div>`}
+          <h6 style="margin:12px 0 8px;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:0.5px;">Mandate History</h6>
+          ${history}
+        </div>
+      `;
+    }
+
+    async function deactivateSubscription(userId) {
+      if (!confirm('Deactivate this user\'s subscription now? This immediately revokes their daily message allowance and cancels the Razorpay mandate.')) return;
+      const btn = document.getElementById('udDeactivateBtn');
+      if (btn) { btn.disabled = true; btn.innerText = 'Deactivating…'; }
+      try {
+        await apiFetch(`/admin/users/${userId}/subscription/deactivate`, { method: 'POST' });
+        showToast('Subscription deactivated');
+        await viewUserDetail(userId);
+        loadUsers();
+      } catch (e) {
+        showToast(e.message, true);
+        if (btn) { btn.disabled = false; btn.innerText = 'Deactivate Subscription'; }
+      }
+    }
+
     async function viewUserDetail(userId) {
       try {
         const u = await apiFetch(`/admin/users/${userId}`);
@@ -3286,6 +3363,8 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
             <div class="stat-card"><div class="label">Conversations</div><div class="value">${(u.conversations || []).length}</div></div>
             <div class="stat-card"><div class="label">Last Active</div><div class="value" style="font-size:14px;">${u.last_active ? new Date(u.last_active).toLocaleDateString() : '—'}</div></div>
           </div>
+
+          ${renderSubscriptionSection(u)}
 
           <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px;">
             <div style="flex:1;min-width:260px;background:var(--card);border-radius:10px;padding:16px;">
@@ -5841,12 +5920,26 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       document.getElementById('aiBookOutlineContainer').style.display = 'none';
     }
 
+    // previous_chapters is built from whatever chapters in this outline
+    // already have .content (or, failing that, their .synopsis) so the
+    // engine can continue the story instead of re-starting it every call —
+    // see gemini.service.ts buildContinuityBlock. Returns true/false instead
+    // of throwing so generateAllChaptersSequentially can keep going and
+    // report which chapters failed rather than aborting the whole batch.
     async function generateSingleChapterText(idx) {
       const ch = tempGeneratedBook.chapters[idx];
       const btn = document.getElementById(`btnGenCh-${idx}`);
-      const origText = btn.innerText;
-      btn.innerText = 'Writing...';
-      btn.disabled = true;
+      const origText = btn ? btn.innerText : '';
+      if (btn) { btn.innerText = 'Writing...'; btn.disabled = true; }
+
+      const previousChapters = tempGeneratedBook.chapters
+        .filter(c => c.chapter_number < ch.chapter_number)
+        .map(c => ({
+          chapter_number: c.chapter_number,
+          title: c.title,
+          synopsis: c.synopsis,
+          content: c.content || undefined
+        }));
 
       try {
         const res = await apiFetch('/admin/ai/generate-book-chapter', {
@@ -5857,21 +5950,56 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
             chapter_number: ch.chapter_number,
             chapter_title: ch.title,
             chapter_summary: ch.synopsis,
-            language: tempGeneratedBook.language
+            language: tempGeneratedBook.language,
+            total_chapters: tempGeneratedBook.chapters.length,
+            previous_chapters: previousChapters
           })
         });
 
         ch.content = res.content;
         const textDiv = document.getElementById(`outlineChText-${idx}`);
-        textDiv.innerText = res.content;
-        textDiv.style.display = 'block';
-        btn.innerText = '✓ Written';
-        btn.style.backgroundImage = 'none';
-        btn.style.backgroundColor = 'var(--success)';
+        if (textDiv) {
+          textDiv.innerText = res.content;
+          textDiv.style.display = 'block';
+        }
+        if (btn) {
+          btn.innerText = '✓ Written';
+          btn.style.backgroundImage = 'none';
+          btn.style.backgroundColor = 'var(--success)';
+        }
+        return true;
       } catch (e) {
         showToast(e.message, true);
-        btn.innerText = origText;
-        btn.disabled = false;
+        if (btn) { btn.innerText = origText; btn.disabled = false; }
+        return false;
+      }
+    }
+
+    // Writes every chapter in order, chapter 1 first, awaiting each call so
+    // chapter N always has chapters 1..N-1's real content available for
+    // continuity by the time it's generated — this is the reliable way to
+    // get a continuous book instead of clicking each chapter's button in
+    // whatever order and getting disconnected chapters.
+    async function generateAllChaptersSequentially() {
+      const btn = document.getElementById('btnGenerateAllChapters');
+      const origText = btn.innerText;
+      btn.disabled = true;
+
+      const chapters = [...tempGeneratedBook.chapters].sort((a, b) => a.chapter_number - b.chapter_number);
+      let failed = 0;
+      for (let i = 0; i < chapters.length; i++) {
+        const idx = tempGeneratedBook.chapters.indexOf(chapters[i]);
+        btn.innerText = `Writing ${i + 1}/${chapters.length}...`;
+        const ok = await generateSingleChapterText(idx);
+        if (!ok) failed++;
+      }
+
+      btn.disabled = false;
+      btn.innerText = origText;
+      if (failed > 0) {
+        showToast(`${failed} chapter(s) failed to generate — retry them individually`, true);
+      } else {
+        showToast('✅ All chapters written, in continuity order');
       }
     }
 
@@ -5947,6 +6075,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setVal('bookViews', '0');
         setVal('bookAuthor', 'AI Generated');
         setVal('bookRating', '5.0');
+        document.getElementById('bookIsFeatured').checked = false;
         
         setImagePreview(document.getElementById('bookCoverUrl_previewWrap'), '');
         setImagePreview(document.getElementById('bookBackgroundUrl_previewWrap'), '');
@@ -5968,6 +6097,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         setVal('bookViews', currentBookDetail.views ?? '0');
         setVal('bookAuthor', currentBookDetail.author ?? 'AI Generated');
         setVal('bookRating', currentBookDetail.rating ?? '5.0');
+        document.getElementById('bookIsFeatured').checked = !!currentBookDetail.is_featured;
 
         setImagePreview(document.getElementById('bookCoverUrl_previewWrap'), currentBookDetail.cover_url ?? '');
         setImagePreview(document.getElementById('bookBackgroundUrl_previewWrap'), currentBookDetail.background_url ?? '');
@@ -6012,7 +6142,8 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         square_url: getVal('bookSquareUrl').trim() || null,
         views: parseInt(getVal('bookViews'), 10) || 0,
         author: getVal('bookAuthor').trim() || 'AI Generated',
-        rating: parseFloat(getVal('bookRating')) || 5.0
+        rating: parseFloat(getVal('bookRating')) || 5.0,
+        is_featured: document.getElementById('bookIsFeatured').checked
       };
 
       if (!payload.title) { showToast('Book Title is required', true); return; }
@@ -6105,7 +6236,9 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
             chapter_number: num,
             chapter_title: title,
             chapter_summary: `Chapter ${num} continues the story outline. Title is ${title}.`,
-            language: 'hinglish' // Default to hinglish for rich conversational Hindi
+            language: 'hinglish', // Default to hinglish for rich conversational Hindi
+            book_id: bookId,
+            total_chapters: Math.max((currentBookDetail.chapters || []).length, num)
           })
         });
 

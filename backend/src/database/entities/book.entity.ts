@@ -38,6 +38,9 @@ export class BookEntity {
   @Column({ type: 'decimal', precision: 3, scale: 2, default: 5.0 })
   rating: number;
 
+  @Column({ type: 'boolean', default: false })
+  is_featured: boolean;
+
   @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
 

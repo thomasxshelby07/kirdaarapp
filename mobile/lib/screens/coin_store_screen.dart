@@ -3,7 +3,9 @@ import 'package:flutter/services.dart'; // added for Clipboard
 import 'dart:io'; // added for Platform check
 import 'dart:ui'; // added for ImageFilter
 import 'package:provider/provider.dart';
+import 'package:intl/intl.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
+import '../models/user.dart';
 import '../models/wallet_models.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
@@ -526,6 +528,16 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
                 ),
               ),
 
+              // ── Active Plan Status ────────────────────────────────────────────
+              // Real usage pulled straight from the user's own record
+              // (subscription_plan / subscription_limit / daily_messages_sent /
+              // subscription_ends_at on UserEntity) — no placeholder numbers.
+              const SizedBox(height: 20),
+              FadeSlideIn(
+                delay: const Duration(milliseconds: 45),
+                child: _ActivePlanStatusCard(user: user),
+              ),
+
               // ── Subscription Plans ──────────────────────────────────────────
               const SizedBox(height: 24),
               FadeSlideIn(
@@ -895,6 +907,197 @@ class _LimitedOfferCard extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+// ── Active Plan Status Card ───────────────────────────────────────────────
+// Shows the user's real, currently-active subscription (or a clean "no
+// active plan" prompt) with plan name, daily message usage, remaining
+// messages, and a plain-language expiry line — every value read straight
+// off the User model (which mirrors UserEntity.subscription_* columns),
+// never hardcoded.
+class _ActivePlanStatusCard extends StatelessWidget {
+  final User? user;
+
+  const _ActivePlanStatusCard({required this.user});
+
+  // The backend only rolls daily_messages_sent back to 0 the next time the
+  // user actually sends a message (see BillingService.checkAndResetDailyLimit)
+  // — so a user who opens the Wallet screen the morning after, before
+  // sending anything, would otherwise see yesterday's stale count. Mirror
+  // the same "new IST day -> 0" rule here so the number shown is always
+  // accurate regardless of when the user last texted.
+  int _effectiveMessagesSent() {
+    final u = user;
+    if (u == null) return 0;
+    final lastReset = u.lastMessageResetAt;
+    if (lastReset == null) return u.dailyMessagesSent;
+    final ist = const Duration(hours: 5, minutes: 30);
+    final todayIst = DateTime.now().toUtc().add(ist);
+    final lastResetIst = lastReset.toUtc().add(ist);
+    final sameDay = todayIst.year == lastResetIst.year &&
+        todayIst.month == lastResetIst.month &&
+        todayIst.day == lastResetIst.day;
+    return sameDay ? u.dailyMessagesSent : 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final u = user;
+    final hasActivePlan = u != null &&
+        (u.subscriptionStatus == 'active' || u.subscriptionStatus == 'trial') &&
+        u.subscriptionPlan != null &&
+        u.subscriptionPlan != 'none';
+
+    if (!hasActivePlan) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        decoration: BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withOpacity(0.06)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: AppTheme.primary.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.workspace_premium_rounded, color: AppTheme.primary, size: 18),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('No Active Subscription', style: TextStyle(color: AppTheme.textHigh, fontSize: 13.5, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 3),
+                  Text(
+                    'Choose a plan below to unlock a daily messages allowance.',
+                    style: TextStyle(color: AppTheme.textMuted.withOpacity(0.85), fontSize: 11.5, height: 1.3),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final limit = u.subscriptionLimit;
+    final used = _effectiveMessagesSent();
+    final remaining = (limit - used).clamp(0, limit == 0 ? 0 : limit);
+    final progress = limit > 0 ? (used / limit).clamp(0.0, 1.0) : 0.0;
+    final isTrial = u.subscriptionStatus == 'trial';
+    final endsAt = u.subscriptionEndsAt;
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: LinearGradient(
+          colors: [AppTheme.primary.withOpacity(0.16), AppTheme.surface],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        border: Border.all(color: AppTheme.primary.withOpacity(0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        u.subscriptionPlan ?? 'Premium',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: AppTheme.textHigh, fontSize: 16, fontWeight: FontWeight.w900),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: (isTrial ? Colors.amber : AppTheme.success).withOpacity(0.16),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        isTrial ? 'TRIAL' : 'ACTIVE',
+                        style: TextStyle(
+                          color: isTrial ? Colors.amber[300] : AppTheme.success,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.verified_rounded, color: AppTheme.primary, size: 20),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Daily message usage
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Daily Messages', style: TextStyle(color: AppTheme.textMuted.withOpacity(0.85), fontSize: 11.5, fontWeight: FontWeight.w700)),
+              Text(
+                limit > 0 ? '$used / $limit used' : 'Unlimited',
+                style: const TextStyle(color: AppTheme.textHigh, fontSize: 12, fontWeight: FontWeight.w800),
+              ),
+            ],
+          ),
+          if (limit > 0) ...[
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 7,
+                backgroundColor: Colors.white.withOpacity(0.08),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  progress >= 1.0 ? AppTheme.danger : AppTheme.primary,
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              remaining > 0 ? '$remaining message${remaining == 1 ? '' : 's'} remaining today' : 'Daily limit reached — resets tomorrow',
+              style: TextStyle(
+                color: remaining > 0 ? AppTheme.textMuted.withOpacity(0.8) : AppTheme.danger.withOpacity(0.9),
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+
+          if (endsAt != null) ...[
+            const SizedBox(height: 14),
+            Container(height: 1, color: Colors.white.withOpacity(0.06)),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Icon(Icons.event_available_rounded, color: AppTheme.textFaint, size: 14),
+                const SizedBox(width: 6),
+                Text(
+                  'Your plan will expire on ${DateFormat('dd MMM yyyy').format(endsAt.toLocal())}',
+                  style: TextStyle(color: AppTheme.textMuted.withOpacity(0.85), fontSize: 11.5, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

@@ -234,6 +234,52 @@ export class RazorpayService {
     };
   }
 
+  // Cancels a Razorpay subscription mandate — used by Admin Panel's
+  // "Deactivate Subscription" action (see AdminService.deactivateUserSubscription)
+  // so a subscription switched off by an admin actually stops billing the
+  // user on Razorpay's side too, not just in our own DB. Best-effort by
+  // design from the caller's side: Razorpay returns a 400 for a
+  // subscription that's already cancelled/completed/expired, which the
+  // admin action treats as a non-fatal "nothing left to cancel" rather than
+  // blocking the local deactivation on it.
+  async cancelSubscription(subscriptionId: string, cancelAtCycleEnd = false): Promise<{ id: string; status: string }> {
+    const startedAt = Date.now();
+    const auth = await this.authHeader();
+    let res: Response;
+    try {
+      res = await fetch(
+        `https://api.razorpay.com/v1/subscriptions/${subscriptionId}/cancel`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: auth,
+          },
+          body: JSON.stringify({ cancel_at_cycle_end: cancelAtCycleEnd ? 1 : 0 }),
+          signal: AbortSignal.timeout(8000),
+        },
+      );
+    } catch (err: any) {
+      const ms = Date.now() - startedAt;
+      const timedOut = err?.name === 'TimeoutError' || err?.name === 'AbortError';
+      this.logger.error(
+        `Razorpay subscription cancellation ${timedOut ? 'timed out' : 'failed to reach Razorpay'} after ${ms}ms: ${err?.message || err}`,
+      );
+      throw new ServiceUnavailableException('Could not cancel the subscription on Razorpay. Please try again.');
+    }
+
+    const data = await res.json().catch(() => ({}) as any);
+    if (!res.ok) {
+      this.logger.warn(
+        `Razorpay subscription cancellation for ${subscriptionId} returned ${res.status}: ${JSON.stringify(data)}`,
+      );
+      throw new ServiceUnavailableException(
+        data?.error?.description || 'Could not cancel the subscription on Razorpay.',
+      );
+    }
+    return { id: data.id, status: data.status };
+  }
+
   // Verifies webhook server-to-server calls using dynamic webhook secret
   async verifyWebhookSignature(rawBody: string, signature: string): Promise<boolean> {
     const activeAccount = await this.razorpayAccountRepo.findOne({ where: { is_active: true } });

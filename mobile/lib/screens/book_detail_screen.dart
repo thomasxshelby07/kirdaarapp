@@ -48,6 +48,17 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     return '$views reads';
   }
 
+  // A chapter is considered "completed" once the reader has moved past it —
+  // there's no separate per-chapter completion flag in the backend, but
+  // current_chapter only ever advances when a chapter is opened (see
+  // LibraryService.getChapter), so "chapter number < current chapter" is a
+  // reliable proxy for "already read."
+  int _completedChapterCount() {
+    if (_book.chapters.isEmpty) return 0;
+    final completed = _book.chapters.where((c) => c.chapterNumber < _book.currentChapter).length;
+    return completed.clamp(0, _book.chapters.length);
+  }
+
   @override
   Widget build(BuildContext context) {
     final library = Provider.of<LibraryProvider>(context);
@@ -239,9 +250,11 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                       const SizedBox(height: 24),
                     ],
 
-                    // Synopsis
+                    // About This Story (was "Synopsis" — a flatter, more premium label
+                    // that reads naturally whether this is the reader's first visit or a
+                    // return trip mid-book)
                     const Text(
-                      'Synopsis',
+                      'About This Story',
                       style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800),
                     ),
                     const SizedBox(height: 8),
@@ -256,11 +269,34 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                     const SizedBox(height: 28),
 
                     // Chapters Index List
-                    const Text(
-                      'Chapters',
-                      style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        const Text(
+                          'Chapters',
+                          style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800),
+                        ),
+                        const Spacer(),
+                        if (_book.chapters.isNotEmpty)
+                          Text(
+                            '${_completedChapterCount()} of ${_book.chapters.length} read',
+                            style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 11.5, fontWeight: FontWeight.w700),
+                          ),
+                      ],
                     ),
-                    const SizedBox(height: 12),
+                    if (_book.chapters.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(20),
+                        child: LinearProgressIndicator(
+                          value: _completedChapterCount() / _book.chapters.length,
+                          minHeight: 5,
+                          backgroundColor: Colors.white.withOpacity(0.06),
+                          valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.primary),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
 
                     if (_isFetchingDetails)
                       const Center(
@@ -292,6 +328,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                             child: _ChapterListTile(
                               chapter: ch,
                               book: _book,
+                              totalChapters: _book.chapters.length,
                             ),
                           );
                         },
@@ -310,12 +347,16 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
 class _ChapterListTile extends StatelessWidget {
   final Chapter chapter;
   final Book book;
+  final int totalChapters;
 
-  const _ChapterListTile({required this.chapter, required this.book});
+  const _ChapterListTile({required this.chapter, required this.book, required this.totalChapters});
 
   @override
   Widget build(BuildContext context) {
     final isCurrent = book.currentChapter == chapter.chapterNumber;
+    final isCompleted = chapter.chapterNumber < book.currentChapter;
+    final isLast = chapter.chapterNumber == totalChapters;
+
     return GestureDetector(
       onTap: () {
         Navigator.push(
@@ -324,52 +365,72 @@ class _ChapterListTile extends StatelessWidget {
         );
       },
       child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
+        margin: EdgeInsets.only(bottom: isLast ? 0 : 10),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
-          color: isCurrent ? AppTheme.primary.withOpacity(0.04) : Colors.white.withOpacity(0.02),
+          color: isCurrent ? AppTheme.primary.withOpacity(0.08) : Colors.white.withOpacity(0.02),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isCurrent ? AppTheme.primary.withOpacity(0.2) : Colors.white.withOpacity(0.04),
+            color: isCurrent ? AppTheme.primary.withOpacity(0.35) : Colors.white.withOpacity(0.04),
+            width: isCurrent ? 1.4 : 1,
           ),
         ),
         child: Row(
           children: [
             Container(
-              width: 28,
-              height: 28,
+              width: 30,
+              height: 30,
               decoration: BoxDecoration(
-                color: isCurrent ? AppTheme.primary : Colors.white.withOpacity(0.04),
+                color: isCurrent
+                    ? AppTheme.primary
+                    : isCompleted
+                        ? AppTheme.primary.withOpacity(0.14)
+                        : Colors.white.withOpacity(0.04),
                 shape: BoxShape.circle,
+                border: isCompleted && !isCurrent ? Border.all(color: AppTheme.primary.withOpacity(0.4)) : null,
               ),
               child: Center(
-                child: Text(
-                  chapter.chapterNumber.toString(),
-                  style: TextStyle(
-                    color: isCurrent ? Colors.black : Colors.white.withOpacity(0.7),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
+                child: isCompleted && !isCurrent
+                    ? const Icon(Icons.check_rounded, color: AppTheme.primary, size: 16)
+                    : Text(
+                        chapter.chapterNumber.toString(),
+                        style: TextStyle(
+                          color: isCurrent ? Colors.black : Colors.white.withOpacity(0.55),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
               ),
             ),
             const SizedBox(width: 14),
             Expanded(
-              child: Text(
-                chapter.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: isCurrent ? AppTheme.primary : Colors.white,
-                  fontSize: 13.5,
-                  fontWeight: isCurrent ? FontWeight.w800 : FontWeight.w600,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    chapter.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isCurrent ? AppTheme.primary : (isCompleted ? Colors.white.withOpacity(0.85) : Colors.white),
+                      fontSize: 13.5,
+                      fontWeight: isCurrent ? FontWeight.w800 : FontWeight.w600,
+                    ),
+                  ),
+                  if (isCurrent) ...[
+                    const SizedBox(height: 2),
+                    const Text(
+                      'Currently reading',
+                      style: TextStyle(color: AppTheme.primary, fontSize: 10.5, fontWeight: FontWeight.w700),
+                    ),
+                  ],
+                ],
               ),
             ),
             Icon(
-              Icons.chevron_right_rounded,
+              isCurrent ? Icons.play_circle_fill_rounded : Icons.chevron_right_rounded,
               color: isCurrent ? AppTheme.primary : Colors.white.withOpacity(0.3),
-              size: 20,
+              size: isCurrent ? 22 : 20,
             ),
           ],
         ),
