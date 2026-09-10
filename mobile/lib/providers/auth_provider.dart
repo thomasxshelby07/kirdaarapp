@@ -8,6 +8,12 @@ import '../services/deep_link_service.dart';
 import '../services/socket_service.dart';
 import '../services/challenge_socket_service.dart';
 import '../screens/auth_screen.dart';
+import '../utils/page_transitions.dart';
+import 'chat_provider.dart';
+import 'challenge_provider.dart';
+import 'catalog_provider.dart';
+import 'library_provider.dart';
+import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider, User;
 
 class AuthProvider with ChangeNotifier {
@@ -543,11 +549,54 @@ class AuthProvider with ChangeNotifier {
   Future<void> logout() async {
     stopProfilePolling();
     stopTokenFreshnessTimer();
+
+    // 1. Revoke refresh token on backend (best effort)
+    final currentToken = _accessToken;
+    if (currentToken != null) {
+      try {
+        await ApiService.logout(currentToken);
+      } catch (e) {
+        debugPrint('Error revoking token on server during logout: $e');
+      }
+    }
+
+    // 2. Disconnect persistent WebSockets cleanly so they don't hold stale tokens
+    try {
+      SocketService().disconnect();
+    } catch (e) {
+      debugPrint('Error disconnecting SocketService: $e');
+    }
+    try {
+      ChallengeSocketService().disconnect();
+    } catch (e) {
+      debugPrint('Error disconnecting ChallengeSocketService: $e');
+    }
+
+    // 3. Reset other provider states if BuildContext is available
+    final currentContext = DeepLinkService.navigatorKey?.currentContext;
+    if (currentContext != null) {
+      try {
+        Provider.of<ChatProvider>(currentContext, listen: false).resetState();
+      } catch (_) {}
+      try {
+        Provider.of<ChallengeProvider>(currentContext, listen: false).resetState();
+      } catch (_) {}
+      try {
+        Provider.of<CatalogProvider>(currentContext, listen: false).clearUserData();
+      } catch (_) {}
+      try {
+        Provider.of<LibraryProvider>(currentContext, listen: false).clearUserData();
+      } catch (_) {}
+    }
+
+    // 4. Firebase sign-out
     try {
       await FirebaseAuth.instance.signOut();
     } catch (e) {
       debugPrint('Error signing out of Firebase: $e');
     }
+
+    // 5. Clear local storage and tokens
     _accessToken = null;
     _refreshToken = null;
     _user = null;
@@ -555,10 +604,11 @@ class AuthProvider with ChangeNotifier {
     await prefs.clear();
     notifyListeners();
 
+    // 6. Navigate cleanly to AuthScreen
     final nav = DeepLinkService.navigatorKey?.currentState;
     if (nav != null) {
       nav.pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const AuthScreen()),
+        fastRoute(const AuthScreen()),
         (route) => false,
       );
     }

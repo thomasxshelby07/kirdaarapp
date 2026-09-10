@@ -89,28 +89,42 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
       await FirebaseAuth.instance.verifyPhoneNumber(
         phoneNumber: fullPhone,
         verificationCompleted: (PhoneAuthCredential credential) async {
+          if (!mounted || _isVerifyingOtp) return;
           try {
+            setState(() {
+              _isVerifyingOtp = true;
+              _errorMessage = null;
+            });
             final auth = FirebaseAuth.instance;
             final userCredential = await auth.signInWithCredential(credential);
             final idToken = await userCredential.user?.getIdToken();
-            if (idToken != null) {
+            if (idToken != null && mounted) {
               await _handleBackendLogin(idToken);
             }
           } catch (e) {
-            setState(() => _errorMessage = friendlyErrorMessage(e, action: 'automatic verification'));
+            if (mounted) {
+              setState(() => _errorMessage = friendlyErrorMessage(e, action: 'automatic verification'));
+            }
+          } finally {
+            if (mounted) {
+              setState(() => _isVerifyingOtp = false);
+            }
           }
         },
         verificationFailed: (FirebaseAuthException e) {
+          if (!mounted) return;
           setState(() {
             _isSendingOtp = false;
             _errorMessage = friendlyErrorMessage(e, action: 'sending OTP');
           });
         },
         codeSent: (String verificationId, int? resendToken) {
+          if (!mounted) return;
           setState(() {
             _isSendingOtp = false;
             _verificationId = verificationId;
             _currentStep = 1; // Go to OTP verification step
+            _errorMessage = null;
           });
         },
         codeAutoRetrievalTimeout: (String verificationId) {
@@ -119,10 +133,12 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
         timeout: const Duration(seconds: 60),
       );
     } catch (e) {
-      setState(() {
-        _isSendingOtp = false;
-        _errorMessage = friendlyErrorMessage(e, action: 'verifying phone number');
-      });
+      if (mounted) {
+        setState(() {
+          _isSendingOtp = false;
+          _errorMessage = friendlyErrorMessage(e, action: 'verifying phone number');
+        });
+      }
     }
   }
 
@@ -136,7 +152,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
     }
 
     if (_verificationId == null) {
-      setState(() => _errorMessage = 'Try again later');
+      setState(() => _errorMessage = 'Session expired. Please request a new OTP.');
       return;
     }
 
@@ -155,12 +171,16 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
       final userCredential = await FirebaseAuth.instance.signInWithCredential(credential);
       final idToken = await userCredential.user?.getIdToken();
       if (idToken != null) {
-        await _handleBackendLogin(idToken);
+        if (mounted) {
+          await _handleBackendLogin(idToken);
+        }
       } else {
         throw Exception('Failed to retrieve Firebase ID token');
       }
     } catch (e) {
-      setState(() => _errorMessage = friendlyErrorMessage(e, action: 'verifying OTP'));
+      if (mounted) {
+        setState(() => _errorMessage = friendlyErrorMessage(e, action: 'verifying OTP'));
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -190,7 +210,9 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
         }
       }
     } catch (e) {
-      setState(() => _errorMessage = friendlyErrorMessage(e, action: 'signing in'));
+      if (mounted) {
+        setState(() => _errorMessage = friendlyErrorMessage(e, action: 'signing in'));
+      }
     }
   }
 

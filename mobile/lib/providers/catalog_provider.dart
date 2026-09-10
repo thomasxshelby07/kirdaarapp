@@ -214,4 +214,10 @@ class CatalogProvider with ChangeNotifier {
   Future<void> refresh() async {
     await fetchCatalog(_selectedTab, genre: _selectedGenre);
   }
+
+  void clearUserData() {
+    _activeStories = [];
+    _activeStoriesLoading = false;
+    notifyListeners();
+  }
 }

@@ -7,7 +7,6 @@ import '../widgets/coin_icon.dart';
 import '../widgets/user_avatar.dart';
 import '../widgets/pressable_scale.dart';
 import '../widgets/fade_slide_in.dart';
-import 'auth_screen.dart';
 import 'edit_profile_screen.dart';
 import 'purchase_history_screen.dart';
 import 'terms_screen.dart';
@@ -158,13 +157,6 @@ class ProfileScreen extends StatelessWidget {
               label: const Text('Log Out', style: TextStyle(color: AppTheme.danger, fontWeight: FontWeight.bold)),
               onPressed: () async {
                 await authProvider.logout();
-                if (context.mounted) {
-                  Navigator.pushAndRemoveUntil(
-                    context,
-                    fastRoute(const AuthScreen()),
-                    (route) => false,
-                  );
-                }
               },
             ),
           ),

@@ -3,8 +3,6 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/chat_provider.dart';
 import '../theme/app_theme.dart';
-import '../utils/page_transitions.dart';
-import 'auth_screen.dart';
 
 /// Account Settings — Profile → Account Settings. Houses the two
 /// account-scoped destructive actions, kept deliberately separate from each
@@ -176,9 +174,6 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     setState(() => _deleting = true);
     try {
       await authProvider.deleteAccount();
-      if (mounted) {
-        Navigator.pushAndRemoveUntil(context, fastRoute(const AuthScreen()), (route) => false);
-      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

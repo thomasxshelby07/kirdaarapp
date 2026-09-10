@@ -91,6 +91,20 @@ class ApiService {
     }
   }
 
+  static Future<void> logout(String token) async {
+    try {
+      await http.post(
+        Uri.parse('$baseUrl/auth/logout'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+      );
+    } catch (_) {
+      // Best-effort — failure to reach the server on logout should not block local signout
+    }
+  }
+
   // ── Story metadata cache (instant Home-screen paint) ────────────────────
   // Story titles/covers/genres change rarely, so there's no reason a repeat
   // app open should sit on a spinner waiting for the network before showing

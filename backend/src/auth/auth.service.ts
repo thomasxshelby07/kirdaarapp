@@ -162,8 +162,7 @@ export class AuthService {
     } else if (
       !user.age ||
       !user.gender ||
-      !user.display_name ||
-      user.display_name.startsWith('User_')
+      !user.display_name
     ) {
       isNewUser = true;
     }

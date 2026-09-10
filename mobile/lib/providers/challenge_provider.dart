@@ -199,7 +199,9 @@ class ChallengeProvider with ChangeNotifier {
     _socketService.onError((data) {
       final errorMsg = data['message']?.toString() ?? '';
       if (errorMsg.contains('Session expired')) {
-        AuthProvider.instance?.logout();
+        if (AuthProvider.instance?.isAuthenticated == true) {
+          AuthProvider.instance?.logout();
+        }
         return;
       }
       _errorMessage = friendlyErrorMessage(errorMsg, action: 'the challenge');
@@ -291,9 +293,38 @@ class ChallengeProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  /// Cleans up state, active timers, and disconnects sockets on logout.
+  void resetState() {
+    _spamLockCountdown?.cancel();
+    _socketService.disconnect();
+    _messages.clear();
+    _currentChallenge = null;
+    _challengeConversationId = null;
+    _streamingText = '';
+    _isGenerating = false;
+    _isConnecting = false;
+    _score = 0;
+    _winScore = 3;
+    _loseScore = -5;
+    _messagesRemaining = 10;
+    _metricLabel = 'Points';
+    _justCompleted = false;
+    _completionResult = 'active';
+    _errorMessage = null;
+    _chatBackgroundImageUrl = null;
+    _comboStreak = 0;
+    _activeHint = null;
+    _isRequestingHint = false;
+    _turnTimerSeconds = 60;
+    _activeOptions = [];
+    _spamLockRemainingSeconds = 0;
+    notifyListeners();
+  }
+
   @override
   void dispose() {
     _spamLockCountdown?.cancel();
+    _socketService.disconnect();
     super.dispose();
   }
 }

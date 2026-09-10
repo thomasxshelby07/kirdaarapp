@@ -402,7 +402,9 @@ class ChatProvider extends ChangeNotifier {
       // payload from the server can never reach the screen either.
       final errorMsg = data['message']?.toString() ?? '';
       if (errorMsg.contains('Session expired')) {
-        AuthProvider.instance?.logout();
+        if (AuthProvider.instance?.isAuthenticated == true) {
+          AuthProvider.instance?.logout();
+        }
         return;
       }
       _errorMessage = friendlyErrorMessage(errorMsg, action: 'the story');
@@ -1043,6 +1045,51 @@ class ChatProvider extends ChangeNotifier {
 
   void clearErrorMessage() {
     _errorMessage = null;
+    notifyListeners();
+  }
+
+  /// Cleans up state, active timers, and disconnects sockets on logout.
+  void resetState() {
+    _connectTimeout?.cancel();
+    _revealTicker?.cancel();
+    _generationWatchdog?.cancel();
+    _spamLockCountdown?.cancel();
+    _socketService.disconnect();
+    _messages.clear();
+    _storyItems.clear();
+    _currentStory = null;
+    _conversationId = null;
+    _isGenerating = false;
+    _currentStreamingText = '';
+    _revealBuffer = '';
+    _pendingEndData = null;
+    _errorMessage = null;
+    _chatBackgroundImageUrl = null;
+    _spamLockRemainingSeconds = 0;
+    _activeHints = [];
+    _pendingHintCallback = null;
+    _hasRetriedConnect = false;
+    _hasMoreHistory = false;
+    _loadingEarlierMessages = false;
+    _onCoinsUpdated = null;
+    _lastToken = null;
+    _progressValue = 0;
+    _messagesRemaining = 10;
+    _winThreshold = 4;
+    _metricLabel = 'Points';
+    _justCompleted = false;
+    _completionResult = 'active';
+    _currentVariables = {};
+    _variablesConfig = [];
+    _activeCharacters = [];
+    _currentScene = '';
+    _sceneJustChanged = false;
+    _newSceneName = null;
+    _pendingSceneMarkerName = null;
+    _sceneObjective = null;
+    _playerRoleName = null;
+    _playerRoleDescription = null;
+    _missionGoal = null;
     notifyListeners();
   }
 

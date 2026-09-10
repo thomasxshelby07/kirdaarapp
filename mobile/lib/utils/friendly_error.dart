@@ -32,25 +32,36 @@ String friendlyErrorMessage(Object error, {String action = 'that'}) {
   if (lower.contains('invalid-phone-number') || lower.contains('invalid phone number') || lower.contains('invalid-phone')) {
     return 'Please enter a valid 10-digit mobile number.';
   }
-  if (lower.contains('invalid-verification-code') || lower.contains('session-expired') || lower.contains('session expired') || lower.contains('invalid-verification')) {
-    if (action.toLowerCase().contains('otp') || action.toLowerCase().contains('phone') || action.toLowerCase().contains('verification')) {
-      return 'Enter correct OTP';
-    }
-    return 'Try again later';
+  if (lower.contains('network-request-failed')) {
+    return 'Network error. Please check your internet connection and try again.';
+  }
+  if (lower.contains('quota-exceeded')) {
+    return 'SMS quota exceeded. Please try again later.';
+  }
+  if (lower.contains('invalid-verification-id')) {
+    return 'OTP session expired. Please request a new OTP.';
+  }
+  if (lower.contains('invalid-verification-code') || lower.contains('invalid-verification')) {
+    return 'Enter correct OTP';
+  }
+  if (lower.contains('session-expired') || lower.contains('session expired')) {
+    return 'Session expired. Please request a new OTP.';
+  }
+  if (lower.contains('captcha-check-failed') || lower.contains('app-not-authorized') || lower.contains('invalid-app-credential')) {
+    return 'Verification could not be completed. Please try again.';
+  }
+  if (lower.contains('user-disabled')) {
+    return 'This account has been disabled. Please contact support.';
   }
 
   if (lower.contains('taking long time') || lower.contains('longer than expected') || lower.contains('watchdog') || lower.contains('timeout')) {
     return 'Connection timed out. Please tap to retry.';
   }
 
-  // Any other Firebase Auth error code (e.g. [firebase_auth/internal-error],
-  // [firebase_auth/quota-exceeded], [firebase_auth/network-request-failed])
-  // that isn't one of the specific cases handled above. Without this, an
-  // uncommon code fell through every check below and, being under 120
-  // chars, got shown to the user nearly verbatim — a real (if rare) raw
-  // technical-error leak on the login/OTP screens.
+  // Any other Firebase Auth error code (e.g. [firebase_auth/internal-error])
+  // that isn't one of the specific cases handled above.
   if (RegExp(r'\[firebase_auth/[\w-]+\]').hasMatch(raw)) {
-    return 'Something went wrong. Please try again.';
+    return 'Verification failed. Please try again.';
   }
 
   final looksTechnical = lower.contains('socketexception') ||

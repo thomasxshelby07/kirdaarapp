@@ -147,6 +147,13 @@ class LibraryProvider with ChangeNotifier {
     }
   }
 
+  void clearUserData() {
+    _continueReading.clear();
+    _savedBooks.clear();
+    _errorMessage = null;
+    notifyListeners();
+  }
+
   void _updateBookInCaches(Book book) {
     int idx = _allBooks.indexWhere((b) => b.id == book.id);
     if (idx != -1) _allBooks[idx] = book;
