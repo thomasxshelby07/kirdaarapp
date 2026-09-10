@@ -67,7 +67,13 @@ export class UsersService {
   async deleteAccount(userId: string): Promise<void> {
     const user = await this.userRepo.findOne({ where: { id: userId } });
     if (!user) throw new NotFoundException('User not found');
-    await this.userRepo.remove(user);
+
+    // Do not permanently delete the user row to preserve Firebase Auth and account integrity.
+    // Clear conversation progress and reset activity.
+    await Promise.all([
+      this.conversationRepo.delete({ user_id: userId }),
+      this.challengeConversationRepo.delete({ user_id: userId }),
+    ]);
   }
 
   // "Erase Data" — deliberately narrower than deleteAccount above. Deletes

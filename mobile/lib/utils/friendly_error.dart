@@ -22,7 +22,37 @@ String friendlyErrorMessage(Object error, {String action = 'that'}) {
 
   final lower = raw.toLowerCase();
 
-  // Firebase/SMS Phone Auth specific overrides to hide raw technical details
+  // Firebase/SMS Phone Auth specific overrides
+  final fbMatch = RegExp(r'\[firebase_auth/([\w-]+)\]').firstMatch(raw);
+  if (fbMatch != null) {
+    final code = fbMatch.group(1);
+    debugPrint('[friendly_error] Firebase Auth Code: $code');
+    switch (code) {
+      case 'too-many-requests':
+        return 'Too many verification attempts. Please wait a few minutes and try again.';
+      case 'quota-exceeded':
+        return 'SMS quota exceeded for today. Please try again later or add a test number in Firebase Console.';
+      case 'app-not-authorized':
+      case 'invalid-app-credential':
+      case 'missing-client-identifier':
+        return 'App verification failed ($code). Please ensure SHA-256 is added in Firebase Console.';
+      case 'invalid-phone-number':
+        return 'Please enter a valid 10-digit mobile number.';
+      case 'network-request-failed':
+        return 'Network error. Please check your internet connection.';
+      case 'user-disabled':
+        return 'This account has been disabled in Firebase.';
+      case 'session-expired':
+        return 'Session expired. Please request a new OTP.';
+      case 'invalid-verification-code':
+        return 'Enter correct OTP';
+      case 'invalid-verification-id':
+        return 'OTP session expired. Please request a new OTP.';
+      default:
+        return 'Verification failed ($code). Please try again.';
+    }
+  }
+
   if (lower.contains('operation-not-allowed') || lower.contains('operation_not_allowed') || lower.contains('region enabled')) {
     return 'SMS login is temporarily unavailable. Please try again later.';
   }
@@ -47,21 +77,11 @@ String friendlyErrorMessage(Object error, {String action = 'that'}) {
   if (lower.contains('session-expired') || lower.contains('session expired')) {
     return 'Session expired. Please request a new OTP.';
   }
-  if (lower.contains('captcha-check-failed') || lower.contains('app-not-authorized') || lower.contains('invalid-app-credential')) {
-    return 'Verification could not be completed. Please try again.';
+  if (lower.contains('captcha-check-failed') || lower.contains('app-not-authorized') || lower.contains('invalid-app-credential') || lower.contains('missing-client-identifier')) {
+    return 'App verification failed. Please check Firebase Console SHA-256 configuration.';
   }
   if (lower.contains('user-disabled')) {
     return 'This account has been disabled. Please contact support.';
-  }
-
-  if (lower.contains('taking long time') || lower.contains('longer than expected') || lower.contains('watchdog') || lower.contains('timeout')) {
-    return 'Connection timed out. Please tap to retry.';
-  }
-
-  // Any other Firebase Auth error code (e.g. [firebase_auth/internal-error])
-  // that isn't one of the specific cases handled above.
-  if (RegExp(r'\[firebase_auth/[\w-]+\]').hasMatch(raw)) {
-    return 'Verification failed. Please try again.';
   }
 
   final looksTechnical = lower.contains('socketexception') ||
