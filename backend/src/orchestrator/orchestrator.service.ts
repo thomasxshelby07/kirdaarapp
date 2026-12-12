@@ -446,6 +446,34 @@ export class OrchestratorService {
         newSceneName = triggerResult.sceneTransition.name;
       }
 
+      const pendingEndingId = (conversation.hidden_flags || {})
+        .pending_ending_scene as string | undefined;
+      if (!sceneChanged && pendingEndingId) {
+        const endingScene = (story.scenes || []).find(
+          (s) => s.id === pendingEndingId && s.is_ending,
+        );
+        const floor =
+          story.min_messages_before_ending ??
+          this.DEFAULT_MIN_MESSAGES_BEFORE_ENDING;
+        if (
+          endingScene &&
+          (conversation.message_count >= floor ||
+            this.isStoryCompletionGoalMet(story, conversation))
+        ) {
+          this.markSceneCompleted(conversation, conversation.current_scene_id);
+          conversation.current_scene = endingScene.name;
+          conversation.current_scene_id = endingScene.id;
+          conversation.scene_objective = endingScene.objective;
+          sceneChanged = true;
+          newSceneName = endingScene.name;
+        }
+      }
+      if (sceneChanged && (conversation.hidden_flags || {}).pending_ending_scene) {
+        const { pending_ending_scene: _done, ...restFlags } =
+          conversation.hidden_flags || {};
+        conversation.hidden_flags = restFlags;
+      }
+
       if (triggerResult.variableUpdates) {
         const vars = conversation.current_variables || {};
         for (const [key, delta] of Object.entries(
@@ -526,7 +554,7 @@ export class OrchestratorService {
       // visible error at all. Each attempt gets its own fresh
       // streamBuffer/stateMarkerSeen/lastForwardedFormatted — those are
       // per-generation-attempt state, not per-turn.
-      const MAX_LLM_ATTEMPTS = 2;
+      const MAX_LLM_ATTEMPTS = 3;
       const LLM_RETRY_BACKOFF_MS = 500;
       let succeeded = false;
       let lastLlmError: unknown;
@@ -538,11 +566,18 @@ export class OrchestratorService {
         let chunkStreamedThisAttempt = false;
 
         let promptForAttempt = prompt;
-        let optionsForAttempt: { temperature?: number; frequency_penalty?: number } | undefined;
+        let optionsForAttempt: { temperature?: number; frequency_penalty?: number; useFallbackModel?: boolean } | undefined;
 
         if (attempt > 1) {
           promptForAttempt = `${prompt}\n\nCRITICAL RETRY INSTRUCTION: The previous generation was rejected because it repeated the exact same or very similar narration/dialogue as the last turn. You MUST move the scene forward chronologically, change the physical action/narration, and change the characters' dialogue to advance the story. Do NOT repeat or copy sentences, movements, or dialogue from the RECENT HISTORY.`;
-          optionsForAttempt = { temperature: 0.85, frequency_penalty: 0.7 };
+          optionsForAttempt = {
+            temperature: 0.85,
+            frequency_penalty: 0.7,
+            // Last attempt switches to the backup model: if the primary
+            // returned empty/repeated text twice, a different model is far
+            // more likely to succeed than a third roll of the same one.
+            useFallbackModel: attempt === MAX_LLM_ATTEMPTS,
+          };
         }
 
         try {
@@ -658,7 +693,10 @@ export class OrchestratorService {
           break;
         } catch (llmError) {
           lastLlmError = llmError;
-          const isRepetition = llmError instanceof Error && llmError.message === 'REPETITION_DETECTED';
+          const isRepetition =
+            llmError instanceof Error &&
+            (llmError.message === 'REPETITION_DETECTED' ||
+              llmError.message === 'EMPTY_GENERATION');
           const canRetry =
             (!chunkStreamedThisAttempt || isRepetition) &&
             attempt < MAX_LLM_ATTEMPTS &&
@@ -805,10 +843,35 @@ export class OrchestratorService {
                 -maxDelta,
                 Math.min(maxDelta, delta),
               );
-              const newVal = Math.min(
+              let newVal = Math.min(
                 varDef.max ?? 100,
                 Math.max(varDef.min ?? -100, current + clampedDelta),
               );
+              // Pacing ceiling for "progress" variables. Playtests showed the
+              // model awarding the maximum delta on nearly every engaged
+              // turn, so a 0-100 progress bar hit 100 by message ~15 in a
+              // story built for ~75 — every gate opened at once and the rest
+              // of the story had nothing left to earn. A progress variable
+              // may now only climb as far as the story has actually
+              // unfolded: from its starting value to its max, spread evenly
+              // across the messages before the ending floor. Downward moves
+              // and risk/resource variables are unaffected.
+              if (varDef.role === 'progress' && clampedDelta > 0) {
+                const start = varDef.initial_value ?? 0;
+                const top = varDef.max ?? 100;
+                const arc =
+                  story.min_messages_before_ending ||
+                  story.target_message_count ||
+                  60;
+                const progressShare = Math.min(
+                  1,
+                  (conversation.message_count + 4) / Math.max(1, arc),
+                );
+                const ceiling = Math.round(
+                  start + (top - start) * progressShare,
+                );
+                if (newVal > ceiling) newVal = Math.max(current, ceiling);
+              }
               vars[varDef.name] = newVal;
             }
           }
@@ -919,12 +982,18 @@ export class OrchestratorService {
               `Ignored scene_transition to already-completed scene "${sugg.scene_transition}" for conversation ${conversation.id} — staying on current scene.`,
             );
           }
-          // Only honor if exit conditions for current scene are met
-          if (
-            targetScene &&
+          const exitOk =
+            !!targetScene &&
             !alreadyCompleted &&
-            this.areExitConditionsMet(currentSceneData, conversation)
-          ) {
+            this.areExitConditionsMet(currentSceneData, conversation);
+          // An ending suggested by the model is queued, not applied: the
+          // next turn opens in the ending scene and its reply is the finale.
+          if (exitOk && targetScene.is_ending) {
+            conversation.hidden_flags = {
+              ...(conversation.hidden_flags || {}),
+              pending_ending_scene: targetScene.id,
+            };
+          } else if (exitOk) {
             this.markSceneCompleted(
               conversation,
               conversation.current_scene_id,
@@ -1040,7 +1109,9 @@ export class OrchestratorService {
 
       // ─── Step 12: Post-turn Rule Engine check (exit conditions) ─────────
       // Check if scene should advance based on updated state
-      const postTurnTrigger = this.checkTriggers(story, conversation);
+      const postTurnTrigger = this.checkTriggers(story, conversation, {
+        deferEndings: true,
+      });
       if (postTurnTrigger.sceneTransition && !sceneChanged) {
         this.markSceneCompleted(conversation, conversation.current_scene_id);
         conversation.current_scene = postTurnTrigger.sceneTransition.name;
@@ -1318,6 +1389,7 @@ export class OrchestratorService {
   private checkTriggers(
     story: StoryEntity,
     conversation: ConversationEntity,
+    opts: { deferEndings?: boolean } = {},
   ): {
     sceneTransition?: {
       id: string;
@@ -1346,6 +1418,24 @@ export class OrchestratorService {
 
     for (const trigger of triggers) {
       if (trigger.once && fired.includes(trigger.id)) continue;
+
+      // Optional scene scoping. Triggers are otherwise global, so a
+      // "go to scene 3" trigger could fire while the player was still in
+      // scene 1 and skip scene 2 entirely. `from_scene` (a scene id) limits
+      // a trigger to one scene; untouched triggers behave exactly as before.
+      if (
+        trigger.from_scene &&
+        trigger.from_scene !== conversation.current_scene_id
+      )
+        continue;
+      if (
+        trigger.action_type === 'scene_transition' &&
+        (trigger.action_value === conversation.current_scene_id ||
+          (conversation.completed_scene_ids || []).includes(
+            trigger.action_value,
+          ))
+      )
+        continue;
 
       // The multi-condition (AND) form takes precedence when authored;
       // otherwise fall back to the trigger's own single condition_type/
@@ -1403,6 +1493,12 @@ export class OrchestratorService {
           !isGoalMet
         )
           continue;
+        // After a reply has already been written, landing on an ending scene
+        // would close the story with no finale at all — the player just saw
+        // an ordinary mid-scene reply and then "story completed". Leave it
+        // unfired; the same conditions are re-checked before the NEXT turn,
+        // whose reply is then written as the actual ending.
+        if (targetScene.is_ending && opts.deferEndings) continue;
 
         firedNow.push(trigger.id);
         const priority =
@@ -1458,9 +1554,17 @@ export class OrchestratorService {
     const isMultiScene = story.scenes && story.scenes.length > 1;
 
     if (!isMultiScene) {
-      if (displayVars.length > 0) {
+      // Single-scene stories finish when their PROGRESS variables are full.
+      // Requiring every displayed bar at max meant a story with a "risk" or
+      // "trust" bar could never end unless danger also maxed out. Stories
+      // whose variables carry no role keep the old all-bars rule.
+      const progressVars = (story.variables || []).filter(
+        (v: any) => v && v.role === 'progress',
+      );
+      const goalVars = progressVars.length > 0 ? progressVars : displayVars;
+      if (goalVars.length > 0) {
         const vars = conversation.current_variables || {};
-        return displayVars.every((v: any) => {
+        return goalVars.every((v: any) => {
           const val = typeof vars[v.name] === 'number' ? vars[v.name] : 0;
           const maxLimit = typeof v.max === 'number' ? v.max : 100;
           return val >= maxLimit;
@@ -1667,10 +1771,20 @@ export class OrchestratorService {
     // Filter characters to those active in the current scene
     let sceneCharacters = allCharacters;
     const activeIdsRaw = currentSceneData?.active_character_ids;
+    // AI-generated stories can't know character ids (characters are created
+    // after the story), so they name the scene's cast instead.
+    const activeNamesRaw: string[] = currentSceneData?.active_character_names || [];
     if (activeIdsRaw && activeIdsRaw.length > 0) {
       const activeIds = new Set(activeIdsRaw.map(String));
       sceneCharacters = allCharacters.filter((c) =>
         activeIds.has(String(c.id)),
+      );
+    } else if (activeNamesRaw.length > 0) {
+      const activeNames = new Set(
+        activeNamesRaw.map((n) => String(n).trim().toLowerCase()),
+      );
+      sceneCharacters = allCharacters.filter((c) =>
+        activeNames.has(c.name.trim().toLowerCase()),
       );
     } else {
       // Smart optimization: if no active characters configured, include the primary character
@@ -1837,7 +1951,8 @@ export class OrchestratorService {
       chatLang.genderGrammarNote(playerName, playerGender),
       `You may ONLY output: narration, dialogue, and storySuggestions. Do NOT output decisions or reasoning.`,
       `PACING: Dialogue is capped at 3 lines maximum per turn (typically 1-2). If an NPC has a lot to say, save it for the next turn.`,
-      `HARD LENGTH CEILING: Visible response (narration + dialogue) MUST average 65-80 words, and NEVER exceed 90 words under any circumstances. Short turns (35-45 words) are fine.`,
+      `HARD LENGTH CEILING: Visible response (narration + dialogue) should be 55-75 words and must NEVER exceed 85 words. Short turns (35-45 words) are great. Anything longer is cut off by the app mid-thought, so finish your point inside the limit.`,
+      `CAST LOCK: ONLY these characters may speak with a name label ("Name: ..."): ${activeCharNames}. Anyone else — crowds, guards, servants, family, passers-by — never gets their own dialogue line; if they must say something, mention it briefly inside the *narration* in your own words.`,
       `STORY PROGRESSION: Pace the story naturally over ${story.target_message_count || story.min_messages_before_ending || 60} messages. Never rush to the ending.`,
       `NARRATION: Open almost every turn with one *italicized narration* line (15-25 words) showing expressions, body language, details, or environment. Do not stack bare dialogue.`,
       `MID-TURN NARRATION: Write short *narration* fragments (4-12 words) between dialogue lines if multiple characters speak or state changes.`,
@@ -1876,7 +1991,7 @@ export class OrchestratorService {
 5. Then, on its own line, the literal marker ${this.END_MARKER}
 6. Write NOTHING after ${this.END_MARKER}.
 
-Target 65-80 words total for narration + dialogue combined — narration should typically make up close to half of that, not just a short lead-in — 35-45 is completely fine for a quieter beat, but NEVER exceed 90 words — see HARD LENGTH CEILING above. Never pad with description the player didn't ask for; every narration word should show something specific (an expression, a movement, a detail), not generic filler. This exact structure matters — the player sees text 1-2 stream live as you write it, so nothing before ${this.STATE_MARKER} may be JSON or contain the marker text itself.
+Target 55-75 words total for narration + dialogue combined — narration should typically make up close to half of that, not just a short lead-in — 35-45 is completely fine for a quieter beat, but NEVER exceed 85 words — see HARD LENGTH CEILING above. Never pad with description the player didn't ask for; every narration word should show something specific (an expression, a movement, a detail), not generic filler. This exact structure matters — the player sees text 1-2 stream live as you write it, so nothing before ${this.STATE_MARKER} may be JSON or contain the marker text itself.
 
 CRITICAL — the block below (after ${this.STATE_MARKER}) is machine JSON, not story content. Its field names, brackets, colons, and example placeholder text must NEVER appear inside your narration or dialogue lines above the marker. If you see something in the schema that looks like it could describe an event ("a log entry," "a milestone," "an access record") — describe that event in your OWN plain Hinglish words in the narration/dialogue, never by echoing the schema's field names or example text.`;
 
@@ -1890,7 +2005,7 @@ STATE JSON fields (challenge mode):
 STATE JSON fields (story mode — omit any field with nothing to report):
 {"memories": ["one short fact worth remembering, max 2"], "variable_updates": {"variableName": deltaNumber}, "world_state_updates": {"key": "newValue"}, "scene_transition": "scene_id_if_exit_conditions_met"}
 
-variable_updates must only be populated when the player makes a meaningful, progressive action or choice that directly matches a variable's update rule. Do NOT update variables on normal, casual, or repeated conversation turns. When updating, use meaningful increments (e.g. +10, +15, -10, -15) rather than minor +1 or +2 guesses. If no meaningful change occurred, do not include the variable in variable_updates (or set its delta to 0).
+variable_updates must only be populated when the player makes a meaningful, progressive action or choice that directly matches a variable's update rule. Do NOT update variables on normal, casual, or repeated conversation turns. Scale the size honestly: +2 to +4 for a small but real step, +5 to +7 for a solid step, +8 or more ONLY for a genuine turning point (a major clue, a confession, a betrayal). Most turns move a variable by 0-4, and the story is meant to last ${story.target_message_count || story.min_messages_before_ending || 60} messages — a bar that climbs fast leaves nothing for the player to earn later. If no meaningful change occurred, do not include the variable in variable_updates (or set its delta to 0).
 CRITICAL — judge direction honestly, not habitually: a poor, careless, or counterproductive choice by the player should move a variable DOWN just as readily and just as often as a good choice moves it UP. Do not default to only ever increasing variables — that produces a status bar that only ever climbs regardless of how the player is actually doing, which defeats the entire point of tracking it. If the player's last message would plausibly hurt trust, raise danger, or set the investigation back, the delta must be negative for the relevant variable(s), even if earlier turns had been trending positive.
 Leave out memories, world_state_updates, and scene_transition entirely when there's nothing to report — do not fill them with placeholder text.`;
 
@@ -2037,7 +2152,20 @@ SCENE OBJECTIVE: ${conversation.scene_objective || story.about}`;
     // populated the cache entry.
     const pacingTargetArc =
       story.target_message_count || story.min_messages_before_ending || 60;
-    const pacingBlock = `STORY PACING: you are currently at message ${conversation.message_count} of a story designed to unfold over roughly ${pacingTargetArc} player messages before reaching a natural ending — pace scenes, relationships, and revelations accordingly, never rushing toward a conclusion just because a number is climbing.`;
+    let pacingBlock = `STORY PACING: you are currently at message ${conversation.message_count} of a story designed to unfold over roughly ${pacingTargetArc} messages before reaching a natural ending — pace scenes, relationships, and revelations accordingly, never rushing toward a conclusion just because a number is climbing.`;
+    // A single-scene story ends the moment its progress bar fills, with no
+    // separate ending scene — warn the model a few points early so the last
+    // replies actually build to a resolution instead of stopping mid-beat.
+    if ((story.scenes || []).length <= 1) {
+      const nearEnd = (story.variables || []).some(
+        (v: any) =>
+          v?.role === 'progress' &&
+          (vars[v.name] ?? v.initial_value ?? 0) >= (v.max ?? 100) - 12,
+      );
+      if (nearEnd) {
+        pacingBlock += `\nTHE STORY IS ABOUT TO CONCLUDE: start resolving the main conflict now — pay off the key secret or relationship, and let the next one or two replies feel like an ending, not a new beginning.`;
+      }
+    }
 
     // Variable display
     //
@@ -2186,6 +2314,11 @@ Start the opening scene in character. React to the environment and speak natural
       turnInstruction = `${playerName} says: "${userText || '(continues the scene)'}"${intentHint}
 Respond in character. React naturally and advance the story.`;
     }
+    if (currentSceneData?.is_ending) {
+      turnInstruction += `
+FINALE — THIS IS THE LAST REPLY OF THE STORY. The story has reached the ending "${currentSceneData.name}": ${currentSceneData.objective || ''}${currentSceneData.description ? ' — ' + currentSceneData.description : ''}
+Write the closing moment in character: show the consequence of what ${playerName} did across the story, give the main NPC one final line to ${playerName}, and close with one *narration* line that settles the scene. Up to 90 words. Do NOT end with a question or a new choice, and do not open a new plot thread.`;
+    }
 
     // ═══════════ ASSEMBLE ═══════════
 
@@ -2319,10 +2452,10 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
   // live streaming preview (formatPartialForDisplay) and the final saved
   // text (parseStructuredResponse) — the same function, the same rules,
   // every time — which is what guarantees the two can never disagree.
-  private readonly NARRATION_WORD_BUDGET = 50;
+  private readonly NARRATION_WORD_BUDGET = 45;
   // Applies to one CONSOLIDATED block per character (see consolidateAndBudget).
   private readonly DIALOGUE_LINE_WORD_BUDGET = 40;
-  private readonly TOTAL_TURN_WORD_BUDGET = 120;
+  private readonly TOTAL_TURN_WORD_BUDGET = 105;
   private readonly MAX_DIALOGUE_BLOCKS = 3;
 
   /**
@@ -2338,12 +2471,33 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     if (words.length <= maxWords) return trimmed;
 
     const sliced = words.slice(0, maxWords).join(' ');
-    const lastSentenceEnd = Math.max(
-      sliced.lastIndexOf('.'),
-      sliced.lastIndexOf('!'),
-      sliced.lastIndexOf('?'),
-      sliced.lastIndexOf('…'),
-    );
+    // Find the last REAL sentence end. A period that closes a title or an
+    // initial ("Dr.", "Mr.", "D. K. Verma") is not one — cutting there left
+    // turns ending in a dangling "...mortuary ke bahar. Dr." in playtests.
+    let lastSentenceEnd = -1;
+    const enders = /[.!?…।]/g;
+    let m: RegExpExecArray | null;
+    while ((m = enders.exec(sliced)) !== null) {
+      if (m[0] === '.') {
+        const before = sliced.slice(0, m.index).match(/(\S+)$/)?.[1] || '';
+        if (
+          /^(dr|mr|mrs|ms|sr|jr|st|sh|smt|prof|lt|col|capt|insp|no|vs)$/i.test(
+            before,
+          ) ||
+          /^[A-Z]$/.test(before)
+        ) {
+          continue;
+        }
+      }
+      lastSentenceEnd = m.index;
+    }
+    // Keep a closing quote or asterisk that belongs to that sentence.
+    while (
+      lastSentenceEnd >= 0 &&
+      /["'”*]/.test(sliced.charAt(lastSentenceEnd + 1))
+    ) {
+      lastSentenceEnd++;
+    }
     // Only trust the sentence boundary if it's cutting real overflow rather
     // than landing right at the start of the slice.
     if (lastSentenceEnd > sliced.length * 0.4) {
@@ -3279,8 +3433,12 @@ Output ONLY the raw suggestion(s), one per line, no bullet points, no numbering,
     let clean = this.stripScoreDeltaTag(rawText);
 
     if (userRole) {
+      // Escaped and limited to ONE line: the old pattern ([^*]*) could run
+      // across newlines and wipe the whole reply when it began with the
+      // player's role name, leaving an empty turn.
+      const escapedRole = userRole.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const userRolePattern = new RegExp(
-        `^(\\*?${userRole}[^*]*\\*?\\n?)+`,
+        `^(\\*?${escapedRole}[^*\\n]*\\*?\\n?)+`,
         'i',
       );
       clean = clean.replace(userRolePattern, '').trim();
@@ -3297,7 +3455,12 @@ Output ONLY the raw suggestion(s), one per line, no bullet points, no numbering,
     }
 
     if (!clean) {
-      clean = `*Woh tumhari taraf dekhti hai, thoda curious expression ke saath*\n\nAarohi: "Haan? Kuch kehna tha?"`;
+      // Never invent a canned line here: it used a fixed character
+      // ("Aarohi") that doesn't exist in most stories, and two empty
+      // generations in a row produced the SAME canned text, which the
+      // repetition guard then rejected — the "same reply every time" /
+      // "something went wrong" bug. An empty generation is retried instead.
+      throw new Error('EMPTY_GENERATION');
     }
 
     return clean;
@@ -3314,7 +3477,7 @@ Output ONLY the raw suggestion(s), one per line, no bullet points, no numbering,
     prompt: string,
     onChunk: (chunk: string) => void,
     signal?: AbortSignal,
-    options?: { temperature?: number; frequency_penalty?: number },
+    options?: { temperature?: number; frequency_penalty?: number; useFallbackModel?: boolean },
   ): Promise<string> {
     // The offline simulator is a genuine local-dev convenience for running
     // this backend with zero API keys configured — it must NEVER be used to

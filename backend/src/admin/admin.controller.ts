@@ -454,7 +454,7 @@ export class AdminController {
   async getOpenRouterModel(@Headers('x-admin-secret') secret: string) {
     this.checkAuth(secret);
     const model = await this.geminiService.getOpenRouterModel();
-    return { model: model || 'nousresearch/hermes-4-70b' };
+    return { model: model || 'deepseek/deepseek-v4.1-flash' };
   }
 
   @Put('settings/openrouter-model')

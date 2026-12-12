@@ -19,7 +19,13 @@ class ChatProvider extends ChangeNotifier {
   final List<Message> _messages = []; // Raw messages for non-story (challenge) fallback rendering
   final List<StoryMessageItem> _storyItems = []; // One item per AI turn or per user message
   bool _isGenerating = false;
-  String _currentStreamingText = '';
+  // The live reveal text lives in its own notifier: the reveal ticker fires
+  // ~40 times a second, and calling notifyListeners() on every tick rebuilt
+  // the ENTIRE chat screen (header, every visible bubble, input bar) that
+  // often. Now only the one streaming bubble listens to these ticks.
+  final ValueNotifier<String> streamingTextListenable = ValueNotifier<String>('');
+  String get _currentStreamingText => streamingTextListenable.value;
+  set _currentStreamingText(String v) => streamingTextListenable.value = v;
   String? _errorMessage;
   String? _chatBackgroundImageUrl;
 
@@ -816,8 +822,14 @@ class ChatProvider extends ChangeNotifier {
       }
       final nextLen = (_currentStreamingText.length + chars)
           .clamp(0, _revealBuffer.length);
+      final wasEmpty = _currentStreamingText.trim().isEmpty;
       _currentStreamingText = _revealBuffer.substring(0, nextLen);
-      notifyListeners();
+      // Only the first visible text needs a full rebuild (typing dots ->
+      // text bubble, and the list growing); later ticks reach just the
+      // streaming bubble through streamingTextListenable.
+      if (wasEmpty && _currentStreamingText.trim().isNotEmpty) {
+        notifyListeners();
+      }
       return;
     }
     if (_pendingEndData != null) {
@@ -1100,6 +1112,7 @@ class ChatProvider extends ChangeNotifier {
     _generationWatchdog?.cancel();
     _spamLockCountdown?.cancel();
     _socketService.disconnect();
+    streamingTextListenable.dispose();
     super.dispose();
   }
 }

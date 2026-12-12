@@ -5,6 +5,16 @@ allprojects {
     }
 }
 
+// Older plugins (e.g. share_plus 7.x) still declare compileSdk 33, but their
+// AndroidX deps need 34+. Force every plugin module onto a modern compileSdk.
+subprojects { sub ->
+    sub.afterEvaluate {
+        if (sub.hasProperty("android") && sub.name != "app") {
+            sub.android.compileSdkVersion 36
+        }
+    }
+}
+
 rootProject.buildDir = "../build"
 subprojects {
     project.buildDir = "${rootProject.buildDir}/${project.name}"

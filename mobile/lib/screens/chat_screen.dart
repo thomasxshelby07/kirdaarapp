@@ -1305,12 +1305,27 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
 
     // Typing indicator
     if (chat.isGenerating && index == offset) {
-      return StoryTypingIndicator(
-        characterName: story?.character?.name,
-        avatarUrl: avatarUrl,
-        streamingText: chat.currentStreamingText,
-        isChallenge: isChallenge,
-        metricLabel: chat.metricLabel,
+      return ValueListenableBuilder<String>(
+        valueListenable: chat.streamingTextListenable,
+        builder: (context, streamingText, _) {
+          // Keep the growing reply in view — but only when the player is
+          // already at the bottom, never yanking them away from history
+          // they scrolled up to read.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!_scrollController.hasClients) return;
+            final pos = _scrollController.position;
+            if (pos.maxScrollExtent - pos.pixels < 160) {
+              _scrollController.jumpTo(pos.maxScrollExtent);
+            }
+          });
+          return StoryTypingIndicator(
+          characterName: story?.character?.name,
+          avatarUrl: avatarUrl,
+          streamingText: streamingText,
+          isChallenge: isChallenge,
+          metricLabel: chat.metricLabel,
+        );
+        },
       );
     }
     if (chat.isGenerating) offset++;

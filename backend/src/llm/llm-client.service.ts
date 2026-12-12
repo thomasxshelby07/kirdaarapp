@@ -16,6 +16,9 @@ import { AdminSettingEntity } from '../database/entities/admin-setting.entity';
 // behavior is unchanged, just now callable from more than one engine.
 @Injectable()
 export class LlmClientService {
+  static readonly DEFAULT_MODEL = 'deepseek/deepseek-v4.1-flash';
+  static readonly DEFAULT_FALLBACK_MODEL = 'qwen/qwen3.8-flash';
+
   private readonly logger = new Logger(LlmClientService.name);
 
   constructor(
@@ -38,10 +41,11 @@ export class LlmClientService {
     prompt: string,
     onChunk: (chunk: string) => void,
     externalSignal?: AbortSignal,
-    options?: { temperature?: number; frequency_penalty?: number },
+    options?: { temperature?: number; frequency_penalty?: number; useFallbackModel?: boolean },
   ): Promise<string> {
     let dbOpenRouterKeys: string[] = [];
     let dbOpenRouterModel: string | null = null;
+    let dbFallbackModel: string | null = null;
 
     try {
       const keysRow = await this.settingsRepo.findOne({
@@ -55,6 +59,12 @@ export class LlmClientService {
       });
       if (modelRow?.value) {
         dbOpenRouterModel = modelRow.value.trim() || null;
+      }
+      const fallbackRow = await this.settingsRepo.findOne({
+        where: { key: 'openrouter_fallback_model' },
+      });
+      if (fallbackRow?.value) {
+        dbFallbackModel = fallbackRow.value.trim() || null;
       }
     } catch (err) {
       this.logger.error(
@@ -70,10 +80,21 @@ export class LlmClientService {
       if (openRouterFallbackKey) openRouterKeys.push(openRouterFallbackKey);
     }
 
-    const openRouterModel =
+    const primaryModel =
       dbOpenRouterModel ||
       process.env.OPENROUTER_MODEL ||
-      'nousresearch/hermes-4-70b';
+      LlmClientService.DEFAULT_MODEL;
+    // Backup model: used for the orchestrator's last retry (after the
+    // primary gave an empty/repeated reply) and whenever the primary fails
+    // outright on every key — so one model's outage or bad turn never
+    // stops a story.
+    const fallbackModel =
+      dbFallbackModel ||
+      process.env.OPENROUTER_FALLBACK_MODEL ||
+      LlmClientService.DEFAULT_FALLBACK_MODEL;
+    const openRouterModel = options?.useFallbackModel
+      ? fallbackModel
+      : primaryModel;
     const openAiKey = process.env.OPENAI_API_KEY;
 
     let anyChunkForwarded = false;
@@ -107,6 +128,29 @@ export class LlmClientService {
         this.logger.warn(
           `OpenRouter key #${i + 1} (${maskedKey}) API call failed: ` + e,
         );
+      }
+    }
+
+    if (
+      !anyChunkForwarded &&
+      openRouterKeys.length > 0 &&
+      fallbackModel &&
+      fallbackModel !== openRouterModel
+    ) {
+      try {
+        this.logger.warn(
+          `Model ${openRouterModel} failed on every key — retrying once with backup model ${fallbackModel}.`,
+        );
+        return await this.callOpenRouter(
+          prompt,
+          guardedOnChunk,
+          openRouterKeys[0],
+          fallbackModel,
+          externalSignal,
+          options,
+        );
+      } catch (e) {
+        this.logger.warn(`Backup model ${fallbackModel} also failed: ` + e);
       }
     }
 
@@ -144,7 +188,7 @@ export class LlmClientService {
     apiKey: string,
     model: string,
     externalSignal?: AbortSignal,
-    options?: { temperature?: number; frequency_penalty?: number },
+    options?: { temperature?: number; frequency_penalty?: number; useFallbackModel?: boolean },
   ): Promise<string> {
     // Idle timeout, not a single fixed deadline: the timer resets every time
     // a chunk actually arrives, so a genuinely long response can keep
@@ -183,19 +227,25 @@ export class LlmClientService {
 
     try {
       let response: Response;
-      try {
-        response = await fetch(
-          'https://openrouter.ai/api/v1/chat/completions',
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${apiKey}`,
-              'HTTP-Referer': 'https://kchat.app',
-              'X-Title': 'Kirdar Engine',
-            },
-            body: JSON.stringify({
-              model,
+      // Reasoning ("thinking") models such as DeepSeek V4.1 Flash think by
+      // default: measured ~900 of the 1024 max_tokens spent on hidden
+      // reasoning and ~5s added before the first visible word, which is
+      // what produced blank/cut-off replies ("trouble generating a reply")
+      // and the laggy feel. A roleplay turn doesn't need it, so it's turned
+      // off. Some models refuse to disable it (400 "Reasoning is
+      // mandatory") — for those the request is retried once without it.
+      const send = (disableReasoning: boolean) =>
+        fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+            'HTTP-Referer': 'https://kchat.app',
+            'X-Title': 'Kirdar Engine',
+          },
+          body: JSON.stringify({
+            model,
+            ...(disableReasoning ? { reasoning: { enabled: false } } : {}),
               messages: [{ role: 'user', content: prompt }],
               stream: true,
               temperature: options?.temperature ?? 0.65,
@@ -224,8 +274,17 @@ export class LlmClientService {
               max_tokens: 1024,
             }),
             signal: controller.signal,
-          },
-        );
+        });
+      try {
+        response = await send(true);
+        if (response.status === 400) {
+          const body = await response.text().catch(() => '');
+          if (/reasoning/i.test(body)) {
+            response = await send(false);
+          } else {
+            throw new Error(`OpenRouter status 400: ${body.slice(0, 200)}`);
+          }
+        }
       } catch (e: any) {
         clearTimeout(idleTimer);
         if (e?.name === 'AbortError') {
@@ -288,7 +347,7 @@ export class LlmClientService {
     prompt: string,
     onChunk: (chunk: string) => void,
     externalSignal?: AbortSignal,
-    options?: { temperature?: number; frequency_penalty?: number },
+    options?: { temperature?: number; frequency_penalty?: number; useFallbackModel?: boolean },
   ): Promise<string> {
     // Same idle-timeout reasoning as callOpenRouter above — resets on every
     // chunk received rather than being a single fixed deadline, so it only

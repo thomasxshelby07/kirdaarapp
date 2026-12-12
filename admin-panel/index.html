@@ -438,6 +438,24 @@
           </div>
 
           <div id="storyGuideMain">
+          <div class="table-card" style="padding: 24px; border:1px solid var(--primary);">
+            <h3 style="margin-bottom:12px;">✅ Proven recipe (tested on 10 stories, Dec 2026)</h3>
+            <div style="color:var(--muted); font-size:13px; line-height:1.8;">
+              <p><strong style="color:var(--text);">1. Ek fixed sach (Hidden Truth).</strong> Initial Context mein saaf likho "Sach: ..." — kisne kiya, kyun, kaun kya chhupa raha hai. Story Rule #1 = "FIXED TRUTH: ... never change it, reveal only through earned clues". Iske bina AI har turn naya twist bana deta hai.</p>
+              <p><strong style="color:var(--text);">2. Clue ladder.</strong> 5-7 thos clues ek rule mein list karo aur likho "ek turn mein ek hi naya clue".</p>
+              <p><strong style="color:var(--text);">3. Cast discipline.</strong> 2-3 bolne wale characters. Baaki log (bheed, parivaar, guard) sirf narration mein — ek rule mein unke naam likho. Har scene mein <em>Active Character IDs/Names</em> bharo; jo character baad mein aata hai (gayab ladki, aatma) use pehle ke scenes se bahar rakho aur hard rule do "appears only from scene X".</p>
+              <p><strong style="color:var(--text);">4. Teen variables, 0-100.</strong> Exactly ek <em>progress</em> (start 5-10), ek <em>risk</em> (start 10-20), ek <em>resource</em>/trust (start 20-35). Update hint mein badhne AUR ghatne, dono ki wajah likho. Genre Config → max_delta_per_turn = 6.</p>
+              <p><strong style="color:var(--text);">5. Message count = AI replies</strong> (har player message par +1). Multi-scene: Min Messages Before Ending 36, Target 50. Single-scene: 24-36.</p>
+              <p><strong style="color:var(--text);">6. Multi-scene shape:</strong> 3 main scenes + 3 endings (win / messy win / loss). Triggers (P=progress, R=risk, T=trust) — har ek par <em>Only From Scene</em> bharo (loss ko chhod kar):
+                s1→s2: P≥30 AND msgs≥8 · fallback msgs≥14 AND P≥0 · s2→s3: P≥55 AND msgs≥18 · fallback msgs≥27 AND P≥0 ·
+                win: P≥80 AND R≤60 AND T≥45 (priority 3) · messy: P≥62 AND msgs≥44 (priority 2) · loss: R≥85 AND msgs≥20 (priority 5, kisi bhi scene se) · final fallback: msgs≥56 AND P≥0 → messy (priority 1).
+                Scene exit conditions: s1 [P≥30, msgs≥8], s2 [P≥55, msgs≥18], s3 [P≥75, msgs≥36]. Kabhi bhi 20 se chhote threshold par scene mat badlo.</p>
+              <p><strong style="color:var(--text);">7. Single-scene shape:</strong> sirf ek scene, koi ending scene nahi — progress bar 100 hote hi story khatam. Ek rule likho ki bar 90 ke paas ho toh agle 1-2 reply mein resolution do.</p>
+              <p><strong style="color:var(--text);">8. Ending scenes</strong> ka objective/description = "kya hua" (e.g. "Qatil giraftaar, FIR 302"). Aakhri reply isi se likha jaata hai.</p>
+              <p><strong style="color:var(--text);">9. Persona</strong> "Gender: male/female." se shuru, 6-10 sentences, aur jo raaz character chhupa raha hai woh Hidden Truth se exact match kare. Appearance bhi bharo.</p>
+              <p><strong style="color:var(--text);">Engine khud sambhalta hai:</strong> progress bar story ki lambai ke hisaab se pace hota hai, reply 45-80 words, ending par alag finale reply, aur trigger kabhi completed scene par wapas nahi le jaata.</p>
+            </div>
+          </div>
           <div class="table-card" style="padding: 24px;">
             <h3 style="margin-bottom:12px;">How the Story Engine works</h3>
             <p style="color:var(--muted); font-size:13px; line-height:1.7;">
@@ -1443,7 +1461,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
               <div class="form-group">
                 <label style="margin-bottom:8px; display:block;">Default Model</label>
                 <div style="display:flex; gap:8px; align-items:center; margin-top:6px; margin-bottom:20px;">
-                  <input type="text" id="settingsOpenRouterModelInput" class="form-control" placeholder="e.g. nousresearch/hermes-4-70b" />
+                  <input type="text" id="settingsOpenRouterModelInput" class="form-control" placeholder="e.g. deepseek/deepseek-v4.1-flash" />
                   <button onclick="saveOpenRouterModel()" class="btn btn-secondary btn-sm" style="white-space:nowrap;">Save Model</button>
                 </div>
               </div>
@@ -4421,6 +4439,15 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
               <option value="false" ${data?.display === false ? 'selected' : ''}>🔒 Hidden (internal only)</option>
             </select>
           </div>
+          <div class="form-group" style="margin:0;"><label>Role</label>
+            <select class="form-control var-role">
+              <option value="" ${!data?.role ? 'selected' : ''}>— none —</option>
+              <option value="progress" ${data?.role === 'progress' ? 'selected' : ''}>📈 progress — the main bar the story climbs (exactly ONE per story)</option>
+              <option value="risk" ${data?.role === 'risk' ? 'selected' : ''}>⚠️ risk — danger / suspicion, drives the loss ending</option>
+              <option value="resource" ${data?.role === 'resource' ? 'selected' : ''}>🤝 resource — trust / relationship</option>
+            </select>
+            <div class="hint">The engine paces the progress bar to the story length and single-scene stories end when it is full.</div>
+          </div>
           <div class="form-group" style="margin:0;">
             <label>Update Hint (rule for BOTH directions)</label>
             <textarea class="form-control var-update-hint" rows="2" placeholder="Rises when the player finds real evidence or a witness cooperates. Falls when they antagonize a source, lie, or waste time on a dead end.">${data?.update_hint || ''}</textarea>
@@ -4440,6 +4467,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         min: parseInt(item.querySelector('.var-min').value) ?? -100,
         max: parseInt(item.querySelector('.var-max').value) ?? 100,
         display: item.querySelector('.var-display').value === 'true',
+        role: item.querySelector('.var-role')?.value || undefined,
         update_hint: item.querySelector('.var-update-hint').value.trim() || undefined,
       })).filter(v => v.name);
     }
@@ -4468,6 +4496,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           </div>
           <div class="form-group" style="margin:0;"><label>Relevant World State Keys (comma separated)</label><input type="text" class="form-control scene-world-keys" value="${(data?.relevant_world_keys || []).join(', ')}" placeholder="weather, time_of_day" /><div class="hint">Only these world_state keys will be injected into the LLM prompt for this scene.</div></div>
           <div class="form-group" style="margin:0;"><label>Active Character IDs (comma separated, leave empty = all characters)</label><input type="text" class="form-control scene-char-ids" value="${(data?.active_character_ids || []).join(', ')}" placeholder="Leave empty for all characters" /></div>
+          <div class="form-group" style="margin:0;"><label>Active Character Names (comma separated — used when IDs are empty)</label><input type="text" class="form-control scene-char-names" value="${(data?.active_character_names || []).join(', ')}" placeholder="Rajbir, Dr. Naaz" /><div class="hint">Only these characters can speak in this scene. Leave a late-arriving character out of earlier scenes.</div></div>
           <div class="form-group" style="margin:0;">
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
               <input type="checkbox" class="scene-is-ending" ${data?.is_ending ? 'checked' : ''} style="width:auto;margin:0;" />
@@ -4497,6 +4526,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
         try { exitConds = JSON.parse(item.querySelector('.scene-exit-conds').value || '[]'); } catch {}
         try { choices = JSON.parse(item.querySelector('.scene-choices').value || '[]'); } catch {}
         const charIdsStr = item.querySelector('.scene-char-ids').value.trim();
+        const charNamesStr = item.querySelector('.scene-char-names')?.value.trim() || '';
         const worldKeysStr = item.querySelector('.scene-world-keys').value.trim();
         return {
           id: item.querySelector('.scene-id').value.trim(),
@@ -4506,6 +4536,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           location: item.querySelector('.scene-location').value.trim(),
           relevant_world_keys: worldKeysStr ? worldKeysStr.split(',').map(s => s.trim()).filter(Boolean) : [],
           active_character_ids: charIdsStr ? charIdsStr.split(',').map(s => s.trim()).filter(Boolean) : [],
+          active_character_names: charNamesStr ? charNamesStr.split(',').map(s => s.trim()).filter(Boolean) : [],
           exit_conditions: exitConds,
           choices,
           is_ending: item.querySelector('.scene-is-ending')?.checked || false,
@@ -4562,6 +4593,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
             <div class="form-group" style="margin:0;"><label>Action Value / Scene ID</label><input type="text" class="form-control trig-action-value" value="${data?.action_value || data?.action_variable || ''}" placeholder="scene_002 or variable name" /></div>
           </div>
           <div class="form-row">
+            <div class="form-group" style="margin:0;"><label>Only From Scene (scene ID, optional)</label><input type="text" class="form-control trig-from-scene" value="${data?.from_scene || ''}" placeholder="scene_field" /><div class="hint">Trigger fires only while the player is in this scene — stops a "go to scene 3" trigger from skipping scene 2.</div></div>
             <div class="form-group" style="margin:0;"><label>Action Delta (for variable_update)</label><input type="number" class="form-control trig-action-delta" value="${data?.action_delta ?? ''}" placeholder="10" /></div>
             <div class="form-group" style="margin:0;"><label>Fire Once?</label>
               <select class="form-control trig-once">
@@ -4603,6 +4635,14 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       container.appendChild(row);
     }
 
+    // parseFloat(x) || undefined silently dropped a legitimate 0 threshold
+    // (e.g. "message_count >= 26 AND progress >= 0" pacing triggers), which
+    // the engine then treats as an unmet condition forever.
+    function numOrUndef(v) {
+      const n = parseFloat(v);
+      return Number.isFinite(n) ? n : undefined;
+    }
+
     function collectTriggers() {
       const items = document.querySelectorAll('#triggersList .dynamic-item');
       return Array.from(items).map(item => {
@@ -4610,14 +4650,14 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           condition_type: item.querySelector('.trig-cond-type').value,
           variable: item.querySelector('.trig-variable').value.trim() || undefined,
           event_id: item.querySelector('.trig-variable').value.trim() || undefined,
-          threshold: parseFloat(item.querySelector('.trig-threshold').value) || undefined,
+          threshold: numOrUndef(item.querySelector('.trig-threshold').value),
         };
         const extraRows = Array.from(item.querySelectorAll('.trig-extra-conditions .trig-cond-row'));
         const extraConditions = extraRows.map(row => ({
           condition_type: row.querySelector('.trig-extra-cond-type').value,
           variable: row.querySelector('.trig-extra-variable').value.trim() || undefined,
           event_id: row.querySelector('.trig-extra-variable').value.trim() || undefined,
-          threshold: parseFloat(row.querySelector('.trig-extra-threshold').value) || undefined,
+          threshold: numOrUndef(row.querySelector('.trig-extra-threshold').value),
         }));
         const allConditions = [cond1, ...extraConditions];
 
@@ -4637,8 +4677,9 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
           action_type: item.querySelector('.trig-action-type').value,
           action_value: item.querySelector('.trig-action-value').value.trim() || undefined,
           action_variable: item.querySelector('.trig-action-value').value.trim() || undefined,
-          action_delta: parseFloat(item.querySelector('.trig-action-delta').value) || undefined,
+          action_delta: numOrUndef(item.querySelector('.trig-action-delta').value),
           once: item.querySelector('.trig-once').value === 'true',
+          from_scene: item.querySelector('.trig-from-scene')?.value.trim() || undefined,
         };
       }).filter(t => t.id);
     }
@@ -5465,7 +5506,7 @@ Name: Prof. Verma       Type: npc | Primary: No       Role: Faculty Advisor     
       if (!inputEl) return;
       try {
         const res = await apiFetch('/admin/settings/openrouter-model');
-        inputEl.value = res.model || 'nousresearch/hermes-4-70b';
+        inputEl.value = res.model || 'deepseek/deepseek-v4.1-flash';
       } catch (e) {
         showToast('⚠️ Could not load OpenRouter model settings', true);
       }

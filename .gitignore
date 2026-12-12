@@ -43,3 +43,5 @@ backend/src/test_regex.ts
 
 # Database dumps (contain user data)
 *.dump
+.env.*
+!.env.example

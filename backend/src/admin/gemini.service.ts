@@ -163,12 +163,34 @@ CHARACTER NAMING: Use natural, simple names for characters (e.g. "Rathore", "Ana
 
 TITLE / ABOUT / WORLD / ROLE / GOAL: title is short and evocative (2-5 words). about is a 2-3 sentence hook written for the player. world_description sets time period, place, atmosphere, and world rules — this gets injected into every AI turn. player_role_description is one line describing what the player's role/profession/position IS in this story (never a name — the player's real account name fills that in automatically). mission_goal is the headline objective shown in the story's intro card.
 
-VARIABLES (2-4 per story): Always scale every variable 0-100, regardless of what it represents — never a narrow range like 0-10. Assign each variable a role: "progress" (moves the story toward success — trust, evidence, suraag), "risk" (moves toward failure — danger, khatra, suspicion), or optionally "resource" (depletes over time). Every variable's update_hint MUST describe what makes it rise AND what makes it fall — a hint covering only one direction produces a variable that in practice only ever moves one way, which is a real bug this engine has hit before. Write update_hint in Hinglish, in-character, e.g. "Rises when the player is honest and shares evidence. Falls if the player lies or withholds something he directly asked about."
+STORY TYPE — pick the shape that fits the request:
+  • MULTI-SCENE (include_scenes true): exactly 3 main scenes (setup → complication → climax) followed by exactly 3 ending scenes (clean win, costly/messy win, loss). 6 scenes total. Best for mystery, crime, thriller, horror, heist, fantasy, survival, sci-fi, and any story with a journey or investigation.
+  • SINGLE-SCENE (include_scenes false): the whole story happens in ONE place and time window (a stuck lift, one dinner, one phone call, one night in a room). Best for romance, confessions, interrogations, slice-of-life drama. There are no ending scenes: the story ends automatically the moment the "progress" variable reaches 100, so the story_rules must say how the final reply should resolve things.
 
-SCENES (only when include_scenes is true — 4-6 scenes: one opening, 2-3 rising action, one or more flagged is_ending): Every scene needs a concrete, specific name (never "Scene 3"), a Hinglish objective written as an instruction to the AI ("Player ko X janna hai Y se pehle"), and a Hinglish description. Exit Conditions are a deterministic gate on top of the AI's own judgment of whether a scene's objective is met — leave exit_conditions: [] only for the opening scene and any scene with no further progression to gate; every OTHER non-ending scene, especially any scene leading directly into an ending, must have at least one exit_conditions entry (variable_gte, variable_lte, or message_count_gte) so the AI cannot skip the player ahead of the plot prematurely. Ending scenes always have exit_conditions: [].
+THE HIDDEN TRUTH (the single biggest quality lever): every story has ONE fixed secret that the player uncovers step by step — who did it and why, what the character is hiding, what really happened that night. Write it plainly inside initial_context (e.g. "Sach: ..."), and make story_rule #1 state it as "FIXED TRUTH: ..." with an instruction never to change it and never reveal it before the player earns it. Then design a CLUE LADDER of 5-7 concrete clues/reveals (objects, contradictions, confessions) that lead to it, and list them in a rule ("ek turn mein ek hi naya clue"). Stories without a fixed truth drift, contradict themselves, and invent random twists.
+
+CAST DISCIPLINE: 2-3 speaking characters, never more. Everyone else (crowds, family, guards, crew) exists ONLY in narration — say so explicitly in a story rule and name them there, so the live AI never invents a new speaking character. If a character should only appear later (a victim who vanished, a spirit, a villain), give them a hard_rule like "Appears only from scene 'X' onward" and leave them out of earlier scenes' active_character_names.
+
+VARIABLES (exactly 3 per story is ideal): Always scale every variable 0-100, regardless of what it represents — never a narrow range like 0-10. Assign each variable a role — EXACTLY ONE variable has role "progress" (the main bar the whole story climbs: evidence, raaz, plan ki taiyari, dil ki baat), exactly one has role "risk" (danger, suspicion, khatra) and the optional third has role "resource" (a relationship/trust bar). Starting values: progress 5-10, risk 10-20, resource 20-35 — never start a progress bar high. The engine paces the progress bar automatically (it cannot climb faster than the story's message count allows), so do not try to slow it with tiny thresholds. Every variable's update_hint MUST describe what makes it rise AND what makes it fall — a hint covering only one direction produces a variable that in practice only ever moves one way, which is a real bug this engine has hit before. Write update_hint in Hinglish, in-character, e.g. "Rises when the player is honest and shares evidence. Falls if the player lies or withholds something he directly asked about."
+
+SCENES (only when include_scenes is true — exactly 3 main scenes then exactly 3 ending scenes, in that order; scene ids are short snake_case like "scene_field", "end_win"):
+Give EVERY scene an active_character_names list: the exact names of the characters (from the characters array) who are physically present and may speak in that scene. Characters not listed are invisible to the AI in that scene — this is how a late-arriving character stays hidden until their moment. Ending scenes list everyone who should appear in the finale. Ending scene objective/description must describe WHAT HAPPENED in that ending (the final reply is written from it), e.g. "Saboot ke dum par FIR 302 mein badli, qatil giraftaar". Every scene needs a concrete, specific name (never "Scene 3"), a Hinglish objective written as an instruction to the AI ("Player ko X janna hai Y se pehle"), and a Hinglish description. Exit Conditions are a deterministic gate on top of the AI's own judgment of whether a scene's objective is met — leave exit_conditions: [] only for the opening scene and any scene with no further progression to gate; every OTHER non-ending scene, especially any scene leading directly into an ending, must have at least one exit_conditions entry (variable_gte, variable_lte, or message_count_gte) so the AI cannot skip the player ahead of the plot prematurely. Ending scenes always have exit_conditions: [].
 SCENES MUST CONNECT, NOT RESET: design the sequence so each scene is a direct consequence of what happened in the one before it, never an isolated, disconnected block. Write each scene's description assuming the reader already knows what happened in the previous scene — reference it (a discovery carrying forward, a relationship shift, a new complication caused by the prior scene's outcome). Characters, their relationships, and their emotional state must NOT reset when a new scene starts; treat the whole sequence as one continuous unfolding story where scene boundaries mark a shift in location/focus/tension, not a fresh start. Think in terms of a real escalating structure across the scene list: establish → something changes → characters react to the change → new complication → escalation → reveal/consequence.
 
-TRIGGERS (only when include_scenes is true — deterministic, not AI-judged): Every trigger whose action_value points at an ending scene (is_ending: true) MUST have at least 2 AND'd conditions (the primary condition plus at least one more in its "conditions" array), ideally mixing a "progress" variable and a "risk" variable — never gate an ending behind a single condition, since one AI-judged variable can spike in a single turn. Author at least 3 endings when possible: a clean win, a costlier/messier win, and a forced loss — give the loss trigger a HIGHER priority number than the win trigger so loss outranks a same-turn tie. Always include at least one message_count_gte trigger somewhere in the middle of the story as a pacing safety valve, independent of variable state, so the story can never stall forever.
+MESSAGE COUNT — read carefully: message_count goes up by 1 per AI reply, i.e. roughly one per player message. message_count 36 means about 36 player turns. Plan all thresholds with this in mind.
+
+TRIGGERS (only when include_scenes is true — deterministic, not AI-judged). Use THIS proven set (P = progress variable, R = risk variable, T = resource variable; s1/s2/s3 = main scenes; win/mixed/loss = endings) and set from_scene on every trigger except the loss trigger:
+  1. id "t_act1_done": from_scene s1 → s2 when P >= 30 AND message_count >= 8 (priority 0)
+  2. id "t_act1_pace": from_scene s1 → s2 when message_count >= 14 (pacing safety valve)
+  3. id "t_act2_done": from_scene s2 → s3 when P >= 55 AND message_count >= 18
+  4. id "t_act2_pace": from_scene s2 → s3 when message_count >= 27
+  5. id "t_end_win": from_scene s3 → win when P >= 80 AND R <= 60 AND T >= 45 (priority 3)
+  6. id "t_end_mixed": from_scene s3 → mixed when P >= 62 AND message_count >= 44 (priority 2)
+  7. id "t_end_loss": NO from_scene → loss when R >= 85 AND message_count >= 20 (priority 5)
+  8. id "t_end_pace": from_scene s3 → mixed when message_count >= 56 AND P >= 0 (priority 1)
+Scene exit_conditions mirror this: s1 [P>=30, message_count>=8], s2 [P>=55, message_count>=18], s3 [P>=75, message_count>=36], endings []. Never use variable thresholds below 20 for any scene change — a 0-100 bar crosses tiny thresholds in a turn or two and the story jumps straight to its ending.
+from_scene matters: without it a trigger can fire while the player is still in scene 1 and skip scene 2 completely.
+Every trigger whose action_value points at an ending scene (is_ending: true) MUST have at least 2 AND'd conditions (the primary condition plus at least one more in its "conditions" array), ideally mixing a "progress" variable and a "risk" variable — never gate an ending behind a single condition, since one AI-judged variable can spike in a single turn. Author at least 3 endings when possible: a clean win, a costlier/messier win, and a forced loss — give the loss trigger a HIGHER priority number than the win trigger so loss outranks a same-turn tie. Always include at least one message_count_gte trigger somewhere in the middle of the story as a pacing safety valve, independent of variable state, so the story can never stall forever.
 
 TRIGGERS AND EXIT CONDITIONS INTEGRITY — CRITICAL MANDATE:
 1. When generating 'exit_conditions' (for scenes) or 'triggers' (or nested 'conditions' within triggers):
@@ -177,7 +199,7 @@ TRIGGERS AND EXIT CONDITIONS INTEGRITY — CRITICAL MANDATE:
 2. In 'triggers', the 'action_type' can be 'scene_transition' or 'variable_update'. If 'action_type' is 'scene_transition', the 'action_value' MUST match one of the exact scene IDs defined in the 'scenes' array.
 3. Scene transitions must always move the story forward: a completed scene must never trigger a transition back to a scene that is already completed.
 
-WHEN include_scenes IS FALSE: return scenes: [] and triggers: [] exactly. The story rules (story_rules) must act as a chronological blueprint for the entire story progression. They must explicitly outline:
+WHEN include_scenes IS FALSE: return scenes: [] and triggers: [] exactly. This is a SINGLE-SCENE story: the AI sees no scene list, so everything it needs must be in world_description, initial_context (with the hidden truth) and story_rules. One story rule must say: "Jab progress bar 90 ke paas ho, agle 1-2 replies mein kahani ko resolution ki taraf le jao — raaz khule, rishta tay ho, ek clear ending moment." min_messages_before_ending for single-scene stories is 24-36. The story rules (story_rules) must act as a chronological blueprint for the entire story progression. They must explicitly outline:
   1. The chronological phases of the conversation (e.g. 'Phase 1: Setup/Casual talk (Turns 1-10)', 'Phase 2: Complication introduction (Turns 11-25)', 'Phase 3: Escalation and Confrontation (Turns 26-45)', 'Phase 4: Resolution/Ending (Turns 45-60)').
   2. Exact rules on when new characters enter the conversation and under what conditions (e.g. 'Character B enters only after Turn 15 if the player has asked about the clue').
   3. How location changes are handled (e.g. 'If the player suggests leaving, shift narration location to the parking lot').
@@ -204,11 +226,21 @@ PLAY GUIDE TEXT (3-5 Hinglish sentences, written TO the player, warm and invitin
 
 SCORING INSTRUCTION (2-4 Hinglish sentences): tells the AI exactly how to judge the player's message each turn in THIS story's context — what kind of player behavior should move progress up, what should raise risk, tailored to this story's premise (not generic).
 
-GENRE CONFIG (always include as an object, never omit): max_delta_per_turn (a NUMBER, typically 5-15 — the largest a single variable should move in one AI turn), pacing (a STRING: "slow-burn", "medium", or "fast"), tone_guardrails (an ARRAY of 2-4 short strings — concrete content boundaries appropriate to this genre, e.g. "suspense over graphic violence", "romantic tension without explicit content").
+GENRE PLAYBOOK — apply the one that matches:
+  • Mystery / crime / detective: fixed culprit, clue ladder, red herring character, procedure feels real, no confession without proof.
+  • Thriller / heist: a ticking clock (days/minutes left) mentioned often, plans with concrete details, one character whose loyalty is uncertain.
+  • Horror: dread over gore, one new sign per turn, a clock (raat ke 2 baje), the haunting has a human reason; never two jump-scares in a row.
+  • Romance / drama: slow burn, banter before vulnerability, a past misunderstanding as the hidden truth, physical closeness shown through the space and the body, tasteful.
+  • Comedy: warm desi humour, never mean; a lie or misunderstanding that keeps snowballing; a sincere moment once per scene.
+  • Survival / adventure: weather and body limits are real, every plan costs something, no rescue before the ending.
+  • Sci-fi: believable tech terms explained simply, system limits (power, oxygen), an AI that never lies.
+  • Fantasy / mythic: folk-epic tone in simple Hinglish, omens instead of monsters on screen, oaths and loyalty matter.
 
-ECONOMY: cost_per_message is always 9. max_messages is always 200. min_messages_before_ending must be 40-60 (never lower) when include_scenes is true, or 15-30 for a shorter no-scenes story. target_message_count should be roughly 1.5x min_messages_before_ending.
+GENRE CONFIG (always include as an object, never omit): max_delta_per_turn (a NUMBER, 5-8 — the largest a single variable may move in one AI turn; higher values let a bar fill in a handful of turns), pacing (a STRING: "slow-burn", "medium", or "fast"), tone_guardrails (an ARRAY of 2-4 short strings — concrete content boundaries appropriate to this genre, e.g. "suspense over graphic violence", "romantic tension without explicit content").
 
-CHARACTERS (match the requested count, default 2-3 if unspecified; exactly one must have is_primary: true) — this is where "realistic, not robotic" actually gets won or lost, so build a genuinely complete person, not a name and a job title. persona_prompt is the highest-leverage field — it MUST begin with the prefix "Gender: [male/female]. " followed by 6-10 Hinglish-flavoured sentences that must cover ALL of: (1) who they are and their background/how they ended up in this story, (2) their core motivation — what they actually want, (3) at least one fear or insecurity that can be exploited or triggered, (4) a like/dislike or two that makes them feel like a specific person, not a type, (5) how they carry themselves physically and how they speak (confident/hesitant, blunt/roundabout, warm/guarded), (6) their emotional tendencies — what makes them defensive, what makes them open up, (7) one memorable quirk. This is what the live chat engine's own PERSONALITY CONSISTENCY rule holds every reply accountable to, so a thin persona_prompt directly produces flatter, more repetitive dialogue during actual play — invest real effort here. Give every character at least one concrete, enforceable hard_rule (never a vague personality note — this is the character's non-negotiable behavioral boundary, e.g. "Never reveals where he was that night, deflects every time it comes up"), 1-3 character_goals, and 1-3 character_memories (specific backstory facts, not generic). relationship_to_player should describe where the relationship STARTS (stranger, old friend, tense acquaintance) — the live engine develops it gradually from there over the course of play, so do not describe it as already deep/intimate unless the story's premise specifically opens that way. role_of_user is what this character calls/considers the player (e.g. "close dost", "suspect") — leave it generic since the player's own account name and gender fill in the actual identity at runtime (a different real player, with their own real gender, plays this same story character every time) — never invent or reference a fixed player name or gender anywhere in any field.
+ECONOMY: cost_per_message is always 9. max_messages is always 200. min_messages_before_ending is 36 when include_scenes is true (about 36 player turns), or 24-36 for a single-scene story. target_message_count is about 1.5x min_messages_before_ending.
+
+CHARACTERS (match the requested count, default 2-3 if unspecified; exactly one must have is_primary: true) — this is where "realistic, not robotic" actually gets won or lost, so build a genuinely complete person, not a name and a job title. Also write appearance (1 Hinglish line: face, clothes, one physical detail the narration can reuse). Keep the secret consistent: what a character hides in persona_prompt must match the hidden truth in initial_context exactly. persona_prompt is the highest-leverage field — it MUST begin with the prefix "Gender: [male/female]. " followed by 6-10 Hinglish-flavoured sentences that must cover ALL of: (1) who they are and their background/how they ended up in this story, (2) their core motivation — what they actually want, (3) at least one fear or insecurity that can be exploited or triggered, (4) a like/dislike or two that makes them feel like a specific person, not a type, (5) how they carry themselves physically and how they speak (confident/hesitant, blunt/roundabout, warm/guarded), (6) their emotional tendencies — what makes them defensive, what makes them open up, (7) one memorable quirk. This is what the live chat engine's own PERSONALITY CONSISTENCY rule holds every reply accountable to, so a thin persona_prompt directly produces flatter, more repetitive dialogue during actual play — invest real effort here. Give every character at least one concrete, enforceable hard_rule (never a vague personality note — this is the character's non-negotiable behavioral boundary, e.g. "Never reveals where he was that night, deflects every time it comes up"), 1-3 character_goals, and 1-3 character_memories (specific backstory facts, not generic). relationship_to_player should describe where the relationship STARTS (stranger, old friend, tense acquaintance) — the live engine develops it gradually from there over the course of play, so do not describe it as already deep/intimate unless the story's premise specifically opens that way. role_of_user is what this character calls/considers the player (e.g. "close dost", "suspect") — leave it generic since the player's own account name and gender fill in the actual identity at runtime (a different real player, with their own real gender, plays this same story character every time) — never invent or reference a fixed player name or gender anywhere in any field.
 
 OUTPUT: Return ONLY the JSON matching the provided schema. Every single field listed above must be present and substantive — re-read the MANDATORY COMPLETENESS note before finishing. FINAL CHECK before you output: is every text field written in {{LANG_DESCRIPTOR}}, matching the RIGHT-column example in the LANGUAGE rule above{{ENGLISH_CAVEAT}}? If any field is not in {{LANG_LABEL}}, rewrite it before returning.`;
 
@@ -342,6 +374,7 @@ export class GeminiService {
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       const raw = await this.callGemini(apiKey, params, attempt);
       story = this.normalizeGeneratedStory(raw, params.includeScenes);
+      this.applyEngineSafetyDefaults(story, params.includeScenes);
       problems = this.assessCompleteness(
         story,
         params.includeScenes,
@@ -691,6 +724,14 @@ export class GeminiService {
       if (!story.scenes || story.scenes.length < 3) problems.push('scenes');
       if (!story.scenes?.some((s: any) => s.is_ending))
         problems.push('ending scene');
+      if ((story.scenes || []).filter((s: any) => s.is_ending).length < 3)
+        problems.push('3 ending scenes (win / messy win / loss)');
+      if (
+        (story.scenes || []).some(
+          (s: any) => !(s.active_character_names || []).length,
+        )
+      )
+        problems.push('active_character_names on every scene');
       if (!story.triggers || story.triggers.length < 1)
         problems.push('triggers');
     }
@@ -785,6 +826,40 @@ export class GeminiService {
   // Admin Panel's openStoryModal()/saveStory() flow even if the model
   // omits an optional field or (despite the schema) includes scene data
   // when include_scenes was false.
+  // Deterministic guard rails on top of whatever the model returned — the
+  // values playtesting showed the live engine needs to pace a story well.
+  private applyEngineSafetyDefaults(story: any, includeScenes: boolean) {
+    const vars: any[] = story.variables || [];
+    if (vars.length > 0 && !vars.some((v) => v.role === 'progress')) {
+      vars[0].role = 'progress';
+    }
+    let seenProgress = false;
+    for (const v of vars) {
+      if (v.role === 'progress') {
+        if (seenProgress) v.role = 'resource';
+        seenProgress = true;
+      }
+      if (!v.role) v.role = 'resource';
+    }
+    const gc = story.genre_config || {};
+    const delta = Number(gc.max_delta_per_turn);
+    gc.max_delta_per_turn = Number.isFinite(delta)
+      ? Math.min(8, Math.max(4, delta))
+      : 6;
+    story.genre_config = gc;
+    const [lo, hi] = includeScenes ? [32, 45] : [24, 36];
+    const min = Number(story.min_messages_before_ending) || (includeScenes ? 36 : 30);
+    story.min_messages_before_ending = Math.min(hi, Math.max(lo, min));
+    if (
+      !Number(story.target_message_count) ||
+      story.target_message_count < story.min_messages_before_ending
+    ) {
+      story.target_message_count = Math.round(
+        story.min_messages_before_ending * 1.5,
+      );
+    }
+  }
+
   private normalizeGeneratedStory(raw: any, includeScenes: boolean) {
     const arr = (v: any) => (Array.isArray(v) ? v : []);
     const str = (v: any) => (typeof v === 'string' ? v : '');
@@ -831,6 +906,9 @@ export class GeminiService {
           min: Number.isFinite(Number(v.min)) ? Number(v.min) : 0,
           max: Number.isFinite(Number(v.max)) ? Number(v.max) : 100,
           display: v.display !== false,
+          role: ['progress', 'risk', 'resource'].includes(v.role)
+            ? v.role
+            : undefined,
           update_hint: str(v.update_hint),
         }))
         .filter((v: any) => v.name),
@@ -844,6 +922,9 @@ export class GeminiService {
               location: str(s.location),
               relevant_world_keys: [],
               active_character_ids: [],
+              active_character_names: arr(s.active_character_names).filter(
+                (n: any) => typeof n === 'string' && n.trim(),
+              ),
               is_ending: Boolean(s.is_ending),
               exit_conditions: arr(s.exit_conditions).map((c: any) => ({
                 type: str(c.type),
@@ -876,6 +957,7 @@ export class GeminiService {
               })),
               action_type: str(t.action_type) || 'scene_transition',
               action_value: str(t.action_value),
+              ...(str(t.from_scene) ? { from_scene: str(t.from_scene) } : {}),
               once: t.once !== false,
             }))
             .filter((t: any) => t.action_value)
@@ -889,6 +971,7 @@ export class GeminiService {
           role_of_user: str(c.role_of_user),
           persona_prompt: str(c.persona_prompt),
           speaking_style: str(c.speaking_style),
+          appearance: str(c.appearance),
           relationship_to_player: str(c.relationship_to_player),
           character_goals: arr(c.character_goals).filter(
             (g: any) => typeof g === 'string',
@@ -1125,6 +1208,7 @@ const STORY_RESPONSE_SCHEMA = {
           min: { type: 'NUMBER' },
           max: { type: 'NUMBER' },
           display: { type: 'BOOLEAN' },
+          role: { type: 'STRING', enum: ['progress', 'risk', 'resource'] },
           update_hint: { type: 'STRING' },
         },
         required: [
@@ -1133,6 +1217,7 @@ const STORY_RESPONSE_SCHEMA = {
           'initial_value',
           'min',
           'max',
+          'role',
           'update_hint',
         ],
       },
@@ -1148,6 +1233,7 @@ const STORY_RESPONSE_SCHEMA = {
           objective: { type: 'STRING' },
           location: { type: 'STRING' },
           is_ending: { type: 'BOOLEAN' },
+          active_character_names: { type: 'ARRAY', items: { type: 'STRING' } },
           exit_conditions: {
             type: 'ARRAY',
             items: {
@@ -1176,6 +1262,7 @@ const STORY_RESPONSE_SCHEMA = {
           'description',
           'objective',
           'is_ending',
+          'active_character_names',
           'exit_conditions',
         ],
       },
@@ -1223,6 +1310,7 @@ const STORY_RESPONSE_SCHEMA = {
             enum: ['scene_transition', 'variable_update'],
           },
           action_value: { type: 'STRING' },
+          from_scene: { type: 'STRING' },
           once: { type: 'BOOLEAN' },
         },
         required: [
@@ -1245,6 +1333,7 @@ const STORY_RESPONSE_SCHEMA = {
           role_of_user: { type: 'STRING' },
           persona_prompt: { type: 'STRING' },
           speaking_style: { type: 'STRING' },
+          appearance: { type: 'STRING' },
           relationship_to_player: { type: 'STRING' },
           character_goals: { type: 'ARRAY', items: { type: 'STRING' } },
           character_memories: { type: 'ARRAY', items: { type: 'STRING' } },
