@@ -693,6 +693,11 @@ export class OrchestratorService {
           break;
         } catch (llmError) {
           lastLlmError = llmError;
+          if (llmError instanceof Error && llmError.message === 'EMPTY_GENERATION') {
+            this.logger.warn(
+              `Empty display text on attempt ${attempt} (raw ${rawResponse?.length ?? 0} chars): ${JSON.stringify((rawResponse || '').slice(0, 300))}`,
+            );
+          }
           const isRepetition =
             llmError instanceof Error &&
             (llmError.message === 'REPETITION_DETECTED' ||

@@ -299,6 +299,14 @@ export class LlmClientService {
       }
 
       let fullText = '';
+      // OpenRouter reports a provider failure that happens AFTER the 200
+      // headers as an SSE chunk with an "error" field (and no choices).
+      // That used to be swallowed by the catch below, so the call returned
+      // an empty string after many seconds and the turn had to be retried —
+      // the "reply takes 15-20s" case. Tracked here so it can be thrown.
+      let streamError = '';
+      let provider = '';
+      let finishReason = '';
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
@@ -318,7 +326,14 @@ export class LlmClientService {
             if (trimmed.startsWith('data: ') && trimmed !== 'data: [DONE]') {
               try {
                 const data = JSON.parse(trimmed.slice(6));
-                const content = data.choices[0]?.delta?.content || '';
+                if (data.provider) provider = data.provider;
+                if (data.error) {
+                  streamError =
+                    data.error.message || JSON.stringify(data.error);
+                }
+                const choice = data.choices?.[0];
+                if (choice?.finish_reason) finishReason = choice.finish_reason;
+                const content = choice?.delta?.content || '';
                 if (content) {
                   fullText += content;
                   onChunk(content);
@@ -334,6 +349,14 @@ export class LlmClientService {
         throw e;
       } finally {
         clearTimeout(idleTimer);
+      }
+
+      if (!fullText.trim()) {
+        // Throwing (instead of returning '') lets streamCompletion move on
+        // to the next key / the backup model right away.
+        throw new Error(
+          `Empty response from ${model} (provider ${provider || 'unknown'}, finish ${finishReason || 'none'}${streamError ? `, error: ${streamError.slice(0, 200)}` : ''})`,
+        );
       }
 
       return fullText;
