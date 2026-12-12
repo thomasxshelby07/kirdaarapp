@@ -1952,6 +1952,7 @@ export class OrchestratorService {
       `You may ONLY output: narration, dialogue, and storySuggestions. Do NOT output decisions or reasoning.`,
       `PACING: Dialogue is capped at 3 lines maximum per turn (typically 1-2). If an NPC has a lot to say, save it for the next turn.`,
       `HARD LENGTH CEILING: Visible response (narration + dialogue) should be 55-75 words and must NEVER exceed 85 words. Short turns (35-45 words) are great. Anything longer is cut off by the app mid-thought, so finish your point inside the limit.`,
+      `NO DASHES: never use the dash characters "—" or "–" (or " - " between words). Use a comma, "..." or a full stop instead.`,
       `CAST LOCK: ONLY these characters may speak with a name label ("Name: ..."): ${activeCharNames}. Anyone else — crowds, guards, servants, family, passers-by — never gets their own dialogue line; if they must say something, mention it briefly inside the *narration* in your own words.`,
       `STORY PROGRESSION: Pace the story naturally over ${story.target_message_count || story.min_messages_before_ending || 60} messages. Never rush to the ending.`,
       `NARRATION: Open almost every turn with one *italicized narration* line (15-25 words) showing expressions, body language, details, or environment. Do not stack bare dialogue.`,
@@ -2857,6 +2858,24 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
    * over the total budget, drop trailing blocks (never chop one
    * mid-sentence).
    */
+  /**
+   * Removes the long dashes (— –) and spaced hyphens the model loves to use
+   * as sentence glue. Players read them as broken/odd text in Hinglish, so
+   * they're turned into a comma (or dropped next to other punctuation).
+   * Word-internal hyphens such as "shapath-bandh" are kept.
+   */
+  cleanDashes(text: string): string {
+    if (!text) return text;
+    return text
+      .replace(/(^|\n)([*\s]*)[—–]+\s*/g, '$1$2')
+      .replace(/\s*[—–]+\s*(?=[.!?…,*"]|$)/gm, '')
+      .replace(/\s*[—–]+\s*/g, ', ')
+      .replace(/\s+-{1,2}\s+/g, ', ')
+      .replace(/,\s*,/g, ',')
+      .replace(/,\s*([.!?…])/g, '$1')
+      .replace(/([?!.…])\s*,\s*/g, '$1 ');
+  }
+
   private consolidateAndBudget(
     rawNarration: string,
     rawDialogue: DialogueLine[],
@@ -2871,10 +2890,12 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     // collapseRepeatedPhrases below — this is what actually fixed the
     // "same sentence repeated 5-7 times in one message" bug seen in
     // production screenshots/logs.
-    const cleanedRawNarration = this.collapseRepeatedPhrases(rawNarration);
+    const cleanedRawNarration = this.cleanDashes(
+      this.collapseRepeatedPhrases(rawNarration),
+    );
     const cleanedRawDialogue = rawDialogue.map((line) => ({
       ...line,
-      text: this.collapseRepeatedPhrases(line.text),
+      text: this.cleanDashes(this.collapseRepeatedPhrases(line.text)),
     }));
 
     const narration = this.truncateToWordBudget(
@@ -3283,7 +3304,7 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
     });
     if (!conversation)
       return [
-        'Dekho aage kya hota hai — apne character ke hisaab se react karo.',
+        'Dekho aage kya hota hai, apne character ke hisaab se react karo.',
       ];
 
     const story = await this.storyRepo.findOne({
@@ -3320,10 +3341,25 @@ Output ONLY the compressed summary paragraph, written in Hinglish. No JSON, no f
       });
       const historyStr = recentMessages
         .reverse()
-        .map((m) => `${m.role === 'user' ? 'Player' : 'NPC'}: ${m.content}`)
+        .map((m) => `${m.role === 'user' ? `PLAYER (${hintPlayerName})` : 'STORY'}: ${m.content}`)
         .join('\n');
 
+      const hintCharacters = await this.characterRepo.find({
+        where: { story_id: story.id },
+      });
+      const hintUser = await this.userRepo
+        .findOne({ where: { id: userId } })
+        .catch(() => null);
+      const hintPlayerName =
+        hintUser?.display_name ||
+        hintUser?.username ||
+        hintCharacters.find((c) => c.is_primary)?.role_of_user ||
+        story.player_role_name ||
+        'Player';
+      const npcNames = hintCharacters.map((c) => c.name).join(', ');
       const hintPrompt = `HINT REQUEST for story "${story.title}".
+THE PLAYER (the person reading these hints) is "${hintPlayerName}". Characters may call the player by that name in the history. Write every hint TO the player as "tum" (e.g. "Rani se poocho..."). NEVER mention "${hintPlayerName}" in a hint and never suggest asking or talking to "${hintPlayerName}" — that is the player himself.
+Characters the player can talk to: ${npcNames}. Only suggest talking to these characters.
 Current scene: ${conversation.current_scene || 'Opening'}
 Current objective: ${conversation.scene_objective || story.about}
 Variables: ${JSON.stringify(conversation.current_variables || {})}
@@ -3347,8 +3383,14 @@ Output ONLY the raw suggestion(s), one per line, no bullet points, no numbering,
         const raw = await this.streamLLMResponse(hintPrompt, () => {});
         const generated = raw
           .split('\n')
-          .map((l) => l.replace(/^[-*\d.)\s]+/, '').trim())
-          .filter((l) => l.length > 0 && l.length < 140);
+          .map((l) => this.cleanDashes(l.replace(/^[-*\d.)\s]+/, '').trim()))
+          .filter((l) => l.length > 0 && l.length < 140)
+          // Belt and braces: drop any hint that still names the player.
+          .filter(
+            (l) =>
+              hintPlayerName === 'Player' ||
+              !l.toLowerCase().includes(hintPlayerName.toLowerCase()),
+          );
         hints.push(...generated.slice(0, 3 - hints.length));
       } catch {
         // fall through to fallback below if this leaves hints empty
@@ -3357,7 +3399,7 @@ Output ONLY the raw suggestion(s), one per line, no bullet points, no numbering,
 
     if (hints.length === 0) {
       hints.push(
-        `Sochiye — ${story.about?.split('.')[0] || 'ab aage kya hoga'}? Apna character naturally kaise react karega?`,
+        `Socho, ${story.about?.split('.')[0] || 'ab aage kya hoga'}? Tum kaise react karoge?`,
       );
     }
 
