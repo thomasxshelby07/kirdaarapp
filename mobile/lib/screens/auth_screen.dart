@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/gradient_button.dart';
@@ -11,12 +10,12 @@ import '../utils/page_transitions.dart';
 import '../utils/friendly_error.dart';
 
 /// Login / Sign Up — full-screen background image with a rounded auth panel
-/// that slides up from the bottom, implementing Firebase Phone Number + OTP.
+/// that slides up from the bottom. Login is by mobile number only (no OTP):
+/// the backend issues JWTs for the number and creates the account on first use.
 ///
 /// Flow:
-/// Step 0: Collect Name & Mobile Number. Click Continue to send OTP.
-/// Step 1: Verify OTP code (supports automatic SMS retrieval).
-/// Step 2 (Conditional onboarding for new users): Collect Age & Gender.
+/// Step 0: Enter mobile number → logged in (returning users go straight in).
+/// Step 1 (new / incomplete profiles only): Name, avatar, age & gender.
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
 
@@ -25,20 +24,14 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateMixin {
-  int _currentStep = 0; // 0 = Name/Phone, 1 = OTP, 2 = Onboarding (Age/Gender)
+  int _currentStep = 0; // 0 = Mobile number, 1 = Onboarding (Name/Age/Gender)
 
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
-  final _otpController = TextEditingController();
   final _ageController = TextEditingController();
-  final _otpFocusNode = FocusNode();
   String? _gender;
   int? _avatarIndex = 0;
   String? _errorMessage;
-
-  String? _verificationId;
-  bool _isSendingOtp = false;
-  bool _isVerifyingOtp = false;
 
   late final AnimationController _panelController = AnimationController(
     vsync: this,
@@ -62,152 +55,39 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
     _panelController.dispose();
     _nameController.dispose();
     _phoneController.dispose();
-    _otpController.dispose();
     _ageController.dispose();
-    _otpFocusNode.dispose();
     super.dispose();
   }
 
-  Future<void> _sendOtp() async {
-    final phoneNum = _phoneController.text.trim();
+  Future<void> _continueWithPhone() async {
+    var phoneNum = _phoneController.text.replaceAll(RegExp(r'\D'), '');
+    if (phoneNum.length == 12 && phoneNum.startsWith('91')) {
+      phoneNum = phoneNum.substring(2);
+    }
 
-    if (phoneNum.isEmpty || phoneNum.length < 10) {
+    if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phoneNum)) {
       setState(() => _errorMessage = 'Please enter a valid 10-digit mobile number');
       return;
     }
 
-    FocusScope.of(context).unfocus(); // Dismiss keyboard immediately to feel faster
+    FocusScope.of(context).unfocus();
+    setState(() => _errorMessage = null);
 
-    setState(() {
-      _errorMessage = null;
-      _isSendingOtp = true;
-    });
-
-    final fullPhone = '+91$phoneNum';
-
-    try {
-      await FirebaseAuth.instance.verifyPhoneNumber(
-        phoneNumber: fullPhone,
-        verificationCompleted: (PhoneAuthCredential credential) async {
-          if (!mounted || _isVerifyingOtp) return;
-          try {
-            setState(() {
-              _isVerifyingOtp = true;
-              _errorMessage = null;
-            });
-            final auth = FirebaseAuth.instance;
-            final userCredential = await auth.signInWithCredential(credential);
-            final idToken = await userCredential.user?.getIdToken();
-            if (idToken != null && mounted) {
-              await _handleBackendLogin(idToken);
-            }
-          } catch (e) {
-            if (mounted) {
-              setState(() => _errorMessage = friendlyErrorMessage(e, action: 'automatic verification'));
-            }
-          } finally {
-            if (mounted) {
-              setState(() => _isVerifyingOtp = false);
-            }
-          }
-        },
-        verificationFailed: (FirebaseAuthException e) {
-          if (!mounted) return;
-          setState(() {
-            _isSendingOtp = false;
-            _errorMessage = friendlyErrorMessage(e, action: 'sending OTP');
-          });
-        },
-        codeSent: (String verificationId, int? resendToken) {
-          if (!mounted) return;
-          setState(() {
-            _isSendingOtp = false;
-            _verificationId = verificationId;
-            _currentStep = 1; // Go to OTP verification step
-            _errorMessage = null;
-          });
-        },
-        codeAutoRetrievalTimeout: (String verificationId) {
-          _verificationId = verificationId;
-        },
-        timeout: const Duration(seconds: 60),
-      );
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isSendingOtp = false;
-          _errorMessage = friendlyErrorMessage(e, action: 'verifying phone number');
-        });
-      }
-    }
-  }
-
-  Future<void> _verifyOtp() async {
-    if (_isVerifyingOtp) return;
-
-    final otp = _otpController.text.trim();
-    if (otp.length < 6) {
-      setState(() => _errorMessage = 'Enter correct OTP');
-      return;
-    }
-
-    if (_verificationId == null) {
-      setState(() => _errorMessage = 'Session expired. Please request a new OTP.');
-      return;
-    }
-
-    FocusScope.of(context).unfocus(); // Dismiss keyboard immediately to feel faster
-
-    try {
-      setState(() {
-        _isVerifyingOtp = true;
-        _errorMessage = null;
-      });
-      final credential = PhoneAuthProvider.credential(
-        verificationId: _verificationId!,
-        smsCode: otp,
-      );
-
-      final userCredential = await FirebaseAuth.instance.signInWithCredential(credential);
-      final idToken = await userCredential.user?.getIdToken();
-      if (idToken != null) {
-        if (mounted) {
-          await _handleBackendLogin(idToken);
-        }
-      } else {
-        throw Exception('Failed to retrieve Firebase ID token');
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _errorMessage = friendlyErrorMessage(e, action: 'verifying OTP'));
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isVerifyingOtp = false;
-        });
-      }
-    }
-  }
-
-  Future<void> _handleBackendLogin(String idToken) async {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     try {
-      final isNewUser = await authProvider.signInWithFirebase(
-        idToken: idToken,
-      );
-
-      if (mounted) {
-        if (isNewUser) {
-          // New user -> Go to onboarding step (Age & Gender)
-          setState(() {
-            _currentStep = 2;
-            _errorMessage = null; // Clear error on transition
-          });
-        } else {
-          // Returning user -> login directly
-          Navigator.pushReplacement(context, fastRoute(const CatalogScreen()));
+      final needsOnboarding = await authProvider.signInWithPhone(phoneNum);
+      if (!mounted) return;
+      if (needsOnboarding) {
+        final existingName = authProvider.user?.displayName ?? '';
+        if (_nameController.text.isEmpty && !RegExp(r'^User_\d{4}$').hasMatch(existingName)) {
+          _nameController.text = existingName;
         }
+        setState(() {
+          _currentStep = 1;
+          _errorMessage = null;
+        });
+      } else {
+        Navigator.pushReplacement(context, fastRoute(const CatalogScreen()));
       }
     } catch (e) {
       if (mounted) {
@@ -348,29 +228,9 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
             const SizedBox(height: 20),
             Row(
               children: [
-                if (_currentStep == 1)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: GestureDetector(
-                      onTap: () => setState(() {
-                        _currentStep = 0;
-                        _errorMessage = null;
-                      }),
-                      child: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: AppTheme.surfaceElevated,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(Icons.arrow_back_rounded, color: AppTheme.textHigh, size: 16),
-                      ),
-                    ),
-                  ),
                 Expanded(
                   child: Text(
-                    _currentStep == 0
-                        ? 'Welcome to Kirdaar'
-                        : (_currentStep == 1 ? 'Verify Mobile Number' : 'Just a little more'),
+                    _currentStep == 0 ? 'Welcome to Kirdaar' : 'Just a little more',
                     style: const TextStyle(color: AppTheme.textHigh, fontSize: 21, fontWeight: FontWeight.w800),
                   ),
                 ),
@@ -378,9 +238,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
             ),
             const SizedBox(height: 4),
             Text(
-              _currentStep == 0
-                  ? 'Enter your name and mobile number to continue'
-                  : (_currentStep == 1 ? 'An OTP has been sent to +91 ${_phoneController.text}' : 'Complete your profile'),
+              _currentStep == 0 ? 'Enter your mobile number to continue' : 'Complete your profile',
               style: const TextStyle(color: AppTheme.textMuted, fontSize: 13),
             ),
             const SizedBox(height: 22),
@@ -425,9 +283,9 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
             ),
             const SizedBox(height: 26),
             GradientButton(
-              text: _currentStep == 0 ? 'Continue' : (_currentStep == 1 ? 'Verify OTP' : 'Complete Setup'),
-              isLoading: isLoading || _isSendingOtp || _isVerifyingOtp,
-              onPressed: _currentStep == 0 ? _sendOtp : (_currentStep == 1 ? _verifyOtp : _submitOnboarding),
+              text: _currentStep == 0 ? 'Continue' : 'Complete Setup',
+              isLoading: isLoading,
+              onPressed: _currentStep == 0 ? _continueWithPhone : _submitOnboarding,
             ),
             const SizedBox(height: 10),
           ],
@@ -480,16 +338,6 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
               ),
             ],
           ),
-        ],
-      );
-    } else if (_currentStep == 1) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text('Verification Code', style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
-          _otpInputWidget(),
         ],
       );
     } else {
@@ -641,89 +489,6 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
             ),
           );
         },
-      ),
-    );
-  }
-
-  Widget _otpInputWidget() {
-    final code = _otpController.text;
-    return GestureDetector(
-      onTap: () {
-        _otpFocusNode.requestFocus();
-      },
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Opacity(
-            opacity: 0,
-            child: SizedBox(
-              width: 0,
-              height: 0,
-              child: TextField(
-                controller: _otpController,
-                focusNode: _otpFocusNode,
-                keyboardType: TextInputType.number,
-                maxLength: 6,
-                autofillHints: const [AutofillHints.oneTimeCode],
-                onChanged: (val) {
-                  setState(() {});
-                  if (val.length == 6) {
-                    _verifyOtp();
-                  }
-                },
-                decoration: const InputDecoration(
-                  counterText: "",
-                ),
-              ),
-            ),
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: List.generate(6, (index) {
-              String char = "";
-              if (code.length > index) {
-                char = code[index];
-              }
-              final isFocused = _otpFocusNode.hasFocus &&
-                  (code.length == index || (index == 5 && code.length == 6));
-
-              return Expanded(
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  margin: EdgeInsets.only(right: index == 5 ? 0 : 8),
-                  height: 56,
-                  decoration: BoxDecoration(
-                    color: AppTheme.surfaceElevated,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: isFocused ? AppTheme.primary : Colors.white.withOpacity(0.07),
-                      width: isFocused ? 2 : 1,
-                    ),
-                    boxShadow: isFocused
-                        ? [
-                            BoxShadow(
-                              color: AppTheme.primary.withOpacity(0.15),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
-                            )
-                          ]
-                        : null,
-                  ),
-                  child: Center(
-                    child: Text(
-                      char,
-                      style: const TextStyle(
-                        color: AppTheme.textHigh,
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }),
-          ),
-        ],
       ),
     );
   }

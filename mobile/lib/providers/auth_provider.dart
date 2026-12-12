@@ -14,7 +14,6 @@ import 'challenge_provider.dart';
 import 'catalog_provider.dart';
 import 'library_provider.dart';
 import 'package:provider/provider.dart';
-import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider, User;
 
 class AuthProvider with ChangeNotifier {
   static AuthProvider? _instance;
@@ -488,11 +487,13 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-  Future<bool> signInWithFirebase({required String idToken, String? displayName}) async {
+  /// Logs in with just the mobile number. Returns true when the account
+  /// still needs onboarding (name / age / gender).
+  Future<bool> signInWithPhone(String phone) async {
     _isLoading = true;
     notifyListeners();
     try {
-      final res = await ApiService.loginWithFirebase(idToken, displayName: displayName);
+      final res = await ApiService.loginWithPhone(phone);
       _accessToken = res['access_token'];
       _refreshToken = res['refresh_token'];
       _user = User.fromJson(res['user']);
@@ -589,14 +590,7 @@ class AuthProvider with ChangeNotifier {
       } catch (_) {}
     }
 
-    // 4. Firebase sign-out
-    try {
-      await FirebaseAuth.instance.signOut();
-    } catch (e) {
-      debugPrint('Error signing out of Firebase: $e');
-    }
-
-    // 5. Clear local storage and tokens
+    // 4. Clear local storage and tokens
     _accessToken = null;
     _refreshToken = null;
     _user = null;
@@ -604,7 +598,7 @@ class AuthProvider with ChangeNotifier {
     await prefs.clear();
     notifyListeners();
 
-    // 6. Navigate cleanly to AuthScreen
+    // 5. Navigate cleanly to AuthScreen
     final nav = DeepLinkService.navigatorKey?.currentState;
     if (nav != null) {
       nav.pushAndRemoveUntil(

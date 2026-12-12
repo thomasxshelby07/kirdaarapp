@@ -2,6 +2,7 @@ import {
   Injectable,
   UnauthorizedException,
   ConflictException,
+  BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -172,6 +173,65 @@ export class AuthService {
 
     const tokens = await this.generateTokens(user);
 
+    return {
+      user: this.sanitizeUser(user),
+      is_new_user: isNewUser,
+      ...tokens,
+    };
+  }
+
+  // Accepts an Indian mobile number in any common shape and returns it in
+  // E.164 ("+91XXXXXXXXXX") — the same format Firebase phone auth stored,
+  // so users created before this login existed are found by the same key.
+  private normalizePhone(raw: string): string {
+    let digits = (raw || '').replace(/\D/g, '');
+    if (digits.length === 12 && digits.startsWith('91')) {
+      digits = digits.slice(2);
+    } else if (digits.length === 11 && digits.startsWith('0')) {
+      digits = digits.slice(1);
+    }
+    if (!/^[6-9]\d{9}$/.test(digits)) {
+      throw new BadRequestException(
+        'Please enter a valid 10-digit mobile number',
+      );
+    }
+    return `+91${digits}`;
+  }
+
+  async phoneLogin(rawPhone: string) {
+    const phone = this.normalizePhone(rawPhone);
+
+    let user = await this.userRepository.findOne({ where: { phone } });
+
+    if (!user) {
+      const displayName = `User_${phone.slice(-4)}`;
+      const username = await this.generateUniqueUsername(displayName);
+      user = await this.userRepository.save(
+        this.userRepository.create({
+          username,
+          phone,
+          display_name: displayName,
+          coin_balance: 100,
+        }),
+      );
+    }
+
+    if (user.status === 'suspended') {
+      throw new UnauthorizedException('This account has been suspended');
+    }
+
+    // Onboarding is needed until name, age and gender are all filled in —
+    // also covers someone who closed the app mid-onboarding last time.
+    const isNewUser =
+      !user.age ||
+      !user.gender ||
+      !user.display_name ||
+      /^User_\d{4}$/.test(user.display_name);
+
+    user.last_active = new Date();
+    await this.userRepository.save(user);
+
+    const tokens = await this.generateTokens(user);
     return {
       user: this.sanitizeUser(user),
       is_new_user: isNewUser,

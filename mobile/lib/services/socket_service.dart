@@ -1,4 +1,5 @@
 import 'package:socket_io_client/socket_io_client.dart' as io;
+import 'api_service.dart';
 
 class SocketService {
   static final SocketService _instance = SocketService._internal();
@@ -46,7 +47,7 @@ class SocketService {
 
     _tokenInUse = token;
     _socket = io.io(
-      'https://kirdaarapp-production.up.railway.app',
+      ApiService.baseUrl,
       io.OptionBuilder()
           .setTransports(['websocket'])
           .disableAutoConnect()

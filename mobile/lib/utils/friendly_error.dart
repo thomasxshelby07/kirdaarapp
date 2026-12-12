@@ -48,6 +48,12 @@ String friendlyErrorMessage(Object error, {String action = 'that'}) {
         return 'Enter correct OTP';
       case 'invalid-verification-id':
         return 'OTP session expired. Please request a new OTP.';
+      case 'unknown':
+        final detail = raw.replaceFirst(RegExp(r'\[firebase_auth/[\w-]+\]\s*'), '').trim();
+        if (detail.isNotEmpty && detail.length < 120 && !detail.toLowerCase().contains('internal error')) {
+          return 'Verification failed: $detail';
+        }
+        return 'Verification failed (Play Integrity / SHA-256). Add SHA-256 in Firebase or use a test number.';
       default:
         return 'Verification failed ($code). Please try again.';
     }

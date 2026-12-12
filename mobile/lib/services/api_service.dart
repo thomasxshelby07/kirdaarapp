@@ -21,6 +21,8 @@ class UnauthorizedException implements Exception {
 }
 
 class ApiService {
+  // The ONLY place the backend URL lives — socket services read it too.
+  // After moving to the new Railway account, change just this line.
   static const String baseUrl = 'https://kirdaarapp-production.up.railway.app';
 
   // Username is no longer collected from the user — the backend derives a
@@ -73,14 +75,13 @@ class ApiService {
     }
   }
 
-  static Future<Map<String, dynamic>> loginWithFirebase(String idToken, {String? displayName}) async {
+  /// Phone-number login (no OTP). Creates the account on first use; the
+  /// response carries `is_new_user` when onboarding is still needed.
+  static Future<Map<String, dynamic>> loginWithPhone(String phone) async {
     final response = await http.post(
-      Uri.parse('$baseUrl/auth/firebase-login'),
+      Uri.parse('$baseUrl/auth/phone-login'),
       headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'id_token': idToken,
-        if (displayName != null) 'display_name': displayName,
-      }),
+      body: jsonEncode({'phone': phone}),
     );
 
     final data = jsonDecode(response.body);

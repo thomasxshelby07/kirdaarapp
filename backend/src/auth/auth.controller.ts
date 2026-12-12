@@ -4,6 +4,7 @@ import { SignupDto } from './dto/signup.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
 import { FirebaseLoginDto } from './dto/firebase-login.dto';
+import { PhoneLoginDto } from './dto/phone-login.dto';
 import { AuthGuard } from '@nestjs/passport';
 import { RateLimitGuard, RateLimit } from '../common/rate-limit.guard';
 
@@ -37,6 +38,16 @@ export class AuthController {
     return this.authService.refresh(dto.refresh_token);
   }
 
+  // Phone-number login without OTP: creates the account on first use and
+  // returns is_new_user so the app shows onboarding (name/age/gender).
+  @UseGuards(RateLimitGuard)
+  @RateLimit(10, 60)
+  @Post('phone-login')
+  async phoneLogin(@Body() dto: PhoneLoginDto) {
+    return this.authService.phoneLogin(dto.phone);
+  }
+
+  // Kept only so app builds that still use Firebase OTP keep working.
   @UseGuards(RateLimitGuard)
   @RateLimit(15, 60)
   @Post('firebase-login')

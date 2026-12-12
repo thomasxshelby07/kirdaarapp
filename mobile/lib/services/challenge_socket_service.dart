@@ -1,4 +1,5 @@
 import 'package:socket_io_client/socket_io_client.dart' as io;
+import 'api_service.dart';
 
 // Its own socket instance on its own namespace ('/challenge-socket') —
 // deliberately not sharing SocketService's connection. A reconnect storm,
@@ -30,7 +31,7 @@ class ChallengeSocketService {
 
     _tokenInUse = token;
     _socket = io.io(
-      'https://kirdaarapp-production.up.railway.app/challenge-socket',
+      '${ApiService.baseUrl}/challenge-socket',
       io.OptionBuilder()
           .setTransports(['websocket'])
           .disableAutoConnect()

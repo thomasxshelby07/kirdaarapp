@@ -40,3 +40,6 @@ graphify-out/
 kchat_backup.dump
 backend/src/temp_check_story.ts
 backend/src/test_regex.ts
+
+# Database dumps (contain user data)
+*.dump
